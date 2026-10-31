@@ -1,0 +1,26 @@
+name: trading
+
+services:
+  postgres:
+    image: timescale/timescaledb:2.17.2-pg17
+    container_name: trading-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PG_USER:-trading}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-trading}
+      POSTGRES_DB: ${PG_DB:-trading}
+      TZ: UTC
+    command: ["postgres", "-c", "timescaledb.telemetry_level=off"]
+    ports:
+      - "${PG_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        ["CMD-SHELL", "pg_isready -U ${PG_USER:-trading} -d ${PG_DB:-trading}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

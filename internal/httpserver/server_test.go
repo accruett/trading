@@ -1,0 +1,91 @@
+package httpserver
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+func newTestRouter(ui http.Handler, checks ...Check) http.Handler {
+	return New(slog.New(slog.NewTextHandler(io.Discard, nil)), true, ui, checks...)
+}
+
+func request(h http.Handler, method, path string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), method, path, nil))
+	return rec
+}
+
+func TestUnmatchedRoutes(t *testing.T) {
+	ui := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("app")) })
+	router := newTestRouter(ui)
+
+	cases := []struct {
+		method, path string
+		code         int
+		body         string
+	}{
+		{http.MethodGet, "/orders/1", http.StatusOK, "app"},                            // client-side route → UI
+		{http.MethodGet, "/api/v1/nope", http.StatusNotFound, `{"error":"not found"}`}, // API never falls back to UI
+		{http.MethodPost, "/orders", http.StatusNotFound, `{"error":"not found"}`},     // only GET/HEAD reach the UI
+	}
+	for _, tc := range cases {
+		rec := request(router, tc.method, tc.path)
+		if rec.Code != tc.code || rec.Body.String() != tc.body {
+			t.Errorf("%s %s = %d %q, want %d %q", tc.method, tc.path, rec.Code, rec.Body.String(), tc.code, tc.body)
+		}
+	}
+
+	if rec := request(newTestRouter(nil), http.MethodGet, "/"); rec.Code != http.StatusNotFound {
+		t.Errorf("no UI: GET / = %d, want 404", rec.Code)
+	}
+}
+
+func TestReadyz(t *testing.T) {
+	ok := Check{Name: "a", Fn: func(context.Context) error { return nil }}
+	down := Check{Name: "b", Fn: func(context.Context) error { return errors.New("down") }}
+
+	if rec := request(newTestRouter(nil, ok), http.MethodGet, "/readyz"); rec.Code != http.StatusOK {
+		t.Errorf("all ok: code = %d, want 200", rec.Code)
+	}
+	rec := request(newTestRouter(nil, ok, down), http.MethodGet, "/readyz")
+	want := `{"checks":{"a":"ok","b":"down"},"status":"unavailable"}`
+	if rec.Code != http.StatusServiceUnavailable || rec.Body.String() != want {
+		t.Errorf("one down: got %d %s, want 503 %s", rec.Code, rec.Body.String(), want)
+	}
+}
+
+func TestRunFailsWhenPortInUse(t *testing.T) {
+	var lc net.ListenConfig
+	ln, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	if err := Run(context.Background(), ln.Addr().String(), http.NotFoundHandler()); err == nil {
+		t.Fatal("Run returned nil, want a listen error")
+	}
+}
+
+func TestRunStopsWhenContextCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, "127.0.0.1:0", http.NotFoundHandler()) }()
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run = %v, want nil after graceful shutdown", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after cancel")
+	}
+}

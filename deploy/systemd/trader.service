@@ -1,0 +1,32 @@
+# Install: see README "Deployment (systemd)".
+# trader does not depend on marketd: it starts and serves the UI/API while
+# marketd is down and reconnects to NATS when it comes back.
+[Unit]
+Description=Accruett trader (API + UI + trading engine)
+Wants=network-online.target
+After=network-online.target docker.service
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=trading
+Group=trading
+Environment=APP_ENV=prod LOG_FORMAT=json
+EnvironmentFile=/etc/trading/trading.env
+ExecStart=/opt/trading/bin/trader serve
+WorkingDirectory=/var/lib/trading
+StateDirectory=trading
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+LimitNOFILE=65536
+
+# hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

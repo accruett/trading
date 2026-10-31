@@ -1,0 +1,85 @@
+# CLAUDE.md
+
+Guidance for Claude Code in this repo. Read `README.md` for architecture, stack,
+setup and deployment; this file covers the rules and workflows for changing code.
+
+## What this is
+
+Algorithmic trading platform for Indian markets (Zerodha Kite). Go module
+`github.com/accruett/trading`, two binaries plus Postgres 17/TimescaleDB and an
+Angular UI. Currently **infrastructure only**; features are built on top.
+
+- `cmd/marketd`: hosts embedded NATS + JetStream, owns market data. Health on `:8081`.
+- `cmd/trader`: Gin API (`/api/v1`) + embedded Angular UI on `:8080`, trading
+  logic, owns migrations (`trader migrate up|down|status`).
+- `internal/<concern>`: one package per concern (`db`, `messaging`, `scheduler`,
+  `httpserver`, `config`, `logger`, `ui`, `buildinfo`, `heartbeat`).
+- `web/`: Angular source; `make web` builds it into `internal/ui/dist` for embedding.
+
+## Hard rules
+
+- **Public repo**: never commit secrets, API keys, `.env`, or account data.
+  New settings get a placeholder in `.env.example` only.
+- **Never edit generated sqlc code**: `internal/db/db.go`, `internal/db/models.go`,
+  `internal/db/*.sql.go`. Change `internal/db/queries/*.sql` or migrations, then `make sqlc`.
+- **Never edit an applied migration**; add a new one (`make migration name=...`).
+  Fix forward; `migrate down` is refused in prod.
+- Servers never migrate on start, and refuse to start with pending migrations.
+- The two binaries talk **only via NATS subjects and Postgres**, never directly.
+- Only `marketd` creates/updates JetStream streams (`js.CreateOrUpdateStream`
+  in its `serve()` right after the NATS client connects).
+
+## Commands
+
+```bash
+make test              # Go unit tests, -race
+make lint              # golangci-lint v2 (run via go run, pinned)
+make fmt               # gofmt + goimports grouping
+make sqlc              # regenerate internal/db from queries + migrations
+make check             # sqlc-check + lint + Go tests + Angular tests (CI)
+make up                # start local Postgres (docker compose, needs .env)
+make migrate-up        # apply migrations
+make test-integration  # //go:build integration tests; needs `make up` + migrated DB
+make web-test          # Angular unit tests (Vitest)
+go test -race -run TestName ./internal/<pkg>   # single test
+```
+
+Run `make fmt lint test` after Go changes; `make sqlc-check` if SQL changed.
+
+## Adding a feature
+
+Follow `internal/heartbeat` (the reference feature package):
+
+1. **SQL**: schema change → `make migration name=<snake_case>` in
+   `internal/db/migrations`; queries → `internal/db/queries/<feature>.sql`
+   with sqlc annotations; then `make sqlc`. Hot paths (bulk upserts, `COPY`,
+   Timescale functions) are hand-written pgx in the feature package, on the same pool.
+2. **Package** `internal/<feature>/`:
+   - jobs: `Schedule(ctx, sched, queries, ...)` registering via `scheduler.Cron/Every`;
+     jobs must honour their `ctx`.
+   - HTTP: `RegisterRoutes(api *gin.RouterGroup, ...)` with a `handler` struct
+     holding dependencies; one method per endpoint.
+3. **Wire it** in `serve()` of `cmd/trader/main.go` (or `cmd/marketd/main.go`):
+   jobs before `sched.Start()`, routes as one line in the `/api/v1` group.
+4. Config: add fields to `internal/config` (env tags via `caarlos0/env`) and
+   document them in `.env.example` (no inline comments: systemd reads them as values).
+
+## Code conventions
+
+- **Time**: store `timestamptz` only, DB sessions are UTC; use `config.IST` for
+  market-hours logic; cron expressions are evaluated in IST.
+- **API**: map DB models to response structs (DB columns are not the API).
+  Errors are JSON `{"error": "..."}`; attach the real error with `c.Error(err)`
+  (logged, never sent to the client).
+- **Transactions**: `pgx.BeginFunc` + `db.New(tx)`.
+- **NATS subjects**: `<domain>.v<N>.<type>[.<qualifier>...]`; incompatible
+  changes get a new version side by side.
+- **Lifecycle**: `defer` each component's cleanup right after it starts so
+  shutdown runs in reverse dependency order.
+- **Logging**: `log/slog`, pass `*slog.Logger` explicitly; structured key/value pairs.
+- **Errors**: wrap with `fmt.Errorf("...: %w", err)`; use `errors.Is/As` (errorlint).
+- **Imports**: three groups: stdlib / third-party / `github.com/accruett/trading`.
+- **Docs**: every package has a package comment and exported symbols are
+  documented (revive enforces it).
+- **Tests**: unit tests next to code; tests needing Postgres use
+  `//go:build integration`.

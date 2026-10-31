@@ -1,0 +1,32 @@
+version: "2"
+
+run:
+  timeout: 5m
+  build-tags: [integration] # lint integration tests too
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - errorlint # %w and errors.Is/As used correctly
+    - gosec
+    - misspell
+    - noctx # http/db calls without a context
+    - revive # exported symbols documented, package comments
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - unparam
+  exclusions:
+    generated: lax # skips sqlc output ("Code generated ... DO NOT EDIT")
+    presets:
+      - std-error-handling # e.g. unchecked Close() in defers
+      - common-false-positives
+    paths:
+      - web
+
+formatters:
+  enable: [gofmt, goimports]
+  settings:
+    goimports:
+      local-prefixes: [github.com/accruett/trading] # groups: stdlib / third-party / ours

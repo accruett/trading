@@ -1,0 +1,21 @@
+# binaries & runtime data
+/bin/
+/data/
+
+# env
+.env
+
+# angular build output (embedded into trader at build time)
+/internal/ui/dist/*
+!/internal/ui/dist/.gitkeep
+
+# angular workspace
+/web/node_modules/
+/web/.angular/
+/web/dist/
+
+# editor / os
+.idea/
+.vscode/
+*.swp
+.DS_Store

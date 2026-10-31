@@ -1,0 +1,101 @@
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+VERSION    ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT     ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
+BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+BI         := github.com/accruett/trading/internal/buildinfo
+LDFLAGS    := -s -w -X $(BI).Version=$(VERSION) -X $(BI).Commit=$(COMMIT) -X $(BI).BuildTime=$(BUILD_TIME)
+
+# Dev tools pinned per project and run via `go run`, so nothing global is
+# required (or overwritten). sqlc is the exception: it needs cgo, install it once.
+GOLANGCI := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+GOOSE    := go run github.com/pressly/goose/v3/cmd/goose@v3.29.0
+
+COMPOSE   := docker compose --env-file .env -f deploy/docker-compose.yml
+WEB_OUT   := web/dist/web/browser
+EMBED_DIR := internal/ui/dist
+
+.PHONY: help up down db-shell migrate-up migrate-down migrate-status migration \
+        sqlc sqlc-check web web-dev web-test build build-go run-marketd run-trader \
+        fmt lint test test-integration check clean
+
+help: ## list targets
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
+		awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-17s\033[0m %s\n", $$1, $$2}'
+
+# ---------- local infra ----------
+up: ## start postgres/timescale and wait until healthy
+	$(COMPOSE) up -d --wait
+
+down: ## stop local infra (data volume is kept)
+	$(COMPOSE) down
+
+db-shell: ## psql into the local database
+	docker exec -it trading-pg psql -U trading -d trading
+
+# ---------- database ----------
+migrate-up: ## apply pending migrations
+	go run ./cmd/trader migrate up
+
+migrate-down: ## roll back the last migration (dev only)
+	go run ./cmd/trader migrate down
+
+migrate-status: ## show migration status
+	go run ./cmd/trader migrate status
+
+migration: ## create a migration: make migration name=add_orders
+	@test -n "$(name)" || (echo "usage: make migration name=<snake_case_name>"; exit 1)
+	$(GOOSE) -dir internal/db/migrations -s create $(name) sql
+
+sqlc: ## regenerate internal/db query code from internal/db/queries/
+	sqlc generate
+
+sqlc-check: ## fail if generated sqlc code is out of date
+	sqlc diff
+
+# ---------- web ----------
+web: ## build Angular and copy it into the embed dir
+	@test -d web/node_modules || (cd web && npm ci)
+	cd web && npm run build
+	find $(EMBED_DIR) -mindepth 1 ! -name .gitkeep -delete
+	cp -r $(WEB_OUT)/. $(EMBED_DIR)/
+
+web-dev: ## angular dev server on :4200 (proxies /api to :8080)
+	cd web && npm start
+
+web-test: ## angular unit tests (vitest, run once)
+	@test -d web/node_modules || (cd web && npm ci)
+	cd web && npx ng test --watch=false
+
+# ---------- build / run ----------
+build: web build-go ## full build: UI + both binaries into bin/
+
+build-go: ## build both binaries (embeds whatever UI is in internal/ui/dist)
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/marketd ./cmd/marketd
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/trader ./cmd/trader
+
+run-marketd: ## run marketd from source
+	go run ./cmd/marketd
+
+run-trader: ## run trader from source
+	go run ./cmd/trader
+
+# ---------- quality ----------
+fmt: ## format code (gofmt + goimports grouping)
+	$(GOLANGCI) fmt
+
+lint: ## run linters
+	$(GOLANGCI) run
+
+test: ## unit tests with the race detector
+	go test -race -count=1 ./...
+
+test-integration: ## integration tests against the local DB (needs `make up`)
+	set -a; source .env; set +a; go test -tags integration -count=1 ./...
+
+check: sqlc-check lint test web-test ## everything CI should run
+
+clean: ## remove build output (keeps the DB volume and NATS data)
+	rm -rf bin web/dist
+	find $(EMBED_DIR) -mindepth 1 ! -name .gitkeep -delete
