@@ -1,14 +1,32 @@
 package config
 
 import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
+	"log/slog"
+	"os"
 	"strings"
 	"testing"
 	"time"
 )
 
-func TestLoadTraderDefaults(t *testing.T) {
+// testKeyBytes is a recognisable pattern: 32 × 0xAB.
+var testKeyBytes = bytes.Repeat([]byte{0xAB}, 32)
+
+var testKey = base64.StdEncoding.EncodeToString(testKeyBytes)
+
+// setRequiredEnv sets every variable Load* requires, so each test only
+// overrides what it is testing. t.Setenv restores the old values afterwards.
+func setRequiredEnv(t *testing.T) {
+	t.Helper()
 	t.Setenv("DB_URL", "postgres://u:p@localhost:5432/db")
 	t.Setenv("APP_ENV", "dev")
+	t.Setenv("SECRETS_KEY", testKey)
+}
+
+func TestLoadTraderDefaults(t *testing.T) {
+	setRequiredEnv(t)
 
 	cfg, err := LoadTrader()
 	if err != nil {
@@ -23,8 +41,7 @@ func TestLoadTraderDefaults(t *testing.T) {
 }
 
 func TestLoadMarketdDefaults(t *testing.T) {
-	t.Setenv("DB_URL", "postgres://u:p@localhost:5432/db")
-	t.Setenv("APP_ENV", "dev")
+	setRequiredEnv(t)
 
 	cfg, err := LoadMarketd()
 	if err != nil {
@@ -36,6 +53,7 @@ func TestLoadMarketdDefaults(t *testing.T) {
 }
 
 func TestLoadRequiresDBURL(t *testing.T) {
+	setRequiredEnv(t)
 	t.Setenv("DB_URL", "")
 	if _, err := LoadTrader(); err == nil || !strings.Contains(err.Error(), "DB_URL") {
 		t.Fatalf("err = %v, want an error about DB_URL", err)
@@ -43,7 +61,7 @@ func TestLoadRequiresDBURL(t *testing.T) {
 }
 
 func TestLoadRejectsBadEnv(t *testing.T) {
-	t.Setenv("DB_URL", "postgres://x")
+	setRequiredEnv(t)
 	t.Setenv("APP_ENV", "staging")
 	if _, err := LoadTrader(); err == nil || !strings.Contains(err.Error(), "APP_ENV") {
 		t.Fatalf("err = %v, want an error about APP_ENV", err)
@@ -51,8 +69,7 @@ func TestLoadRejectsBadEnv(t *testing.T) {
 }
 
 func TestLoadRejectsZeroMaxConns(t *testing.T) {
-	t.Setenv("DB_URL", "postgres://x")
-	t.Setenv("APP_ENV", "dev")
+	setRequiredEnv(t)
 	t.Setenv("DB_MAX_CONNS", "0")
 	if _, err := LoadTrader(); err == nil || !strings.Contains(err.Error(), "DB_MAX_CONNS") {
 		t.Fatalf("err = %v, want an error about DB_MAX_CONNS", err)
@@ -63,5 +80,96 @@ func TestIST(t *testing.T) {
 	_, off := time.Date(2026, 1, 1, 9, 15, 0, 0, IST).Zone()
 	if off != 5*3600+30*60 {
 		t.Errorf("IST offset = %d, want 19800", off)
+	}
+}
+
+func TestSecretsKey(t *testing.T) {
+	tests := []struct {
+		name    string
+		value   string
+		wantErr string // "" = success
+	}{
+		{"valid", testKey, ""},
+		{"bad base64", "not base64!!", "SecretsKey"},
+		{"too short", base64.StdEncoding.EncodeToString(make([]byte, 16)), "SecretsKey"},
+		{"too long", base64.StdEncoding.EncodeToString(make([]byte, 33)), "SecretsKey"},
+		{"empty", "", "SECRETS_KEY"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setRequiredEnv(t)
+			t.Setenv("SECRETS_KEY", tt.value)
+
+			cfg, err := LoadTrader()
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want it to mention %q", err, tt.wantErr)
+				}
+				if tt.value != "" && strings.Contains(err.Error(), tt.value) {
+					t.Errorf("err echoes the input value: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("LoadTrader: %v", err)
+			}
+			if !bytes.Equal(cfg.SecretsKey.Key()[:], testKeyBytes) {
+				t.Errorf("Key() = %x, want %x", cfg.SecretsKey.Key()[:], testKeyBytes)
+			}
+		})
+	}
+}
+
+func TestSecretsKeyRequired(t *testing.T) {
+	setRequiredEnv(t)
+	// t.Setenv in the helper restores the variable after the test.
+	if err := os.Unsetenv("SECRETS_KEY"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadMarketd(); err == nil || !strings.Contains(err.Error(), "SECRETS_KEY") {
+		t.Fatalf("err = %v, want an error about SECRETS_KEY", err)
+	}
+}
+
+func TestSecretsKeyRedacted(t *testing.T) {
+	setRequiredEnv(t)
+	cfg, err := LoadTrader()
+	if err != nil {
+		t.Fatalf("LoadTrader: %v", err)
+	}
+
+	var buf bytes.Buffer
+	// Drop the timestamp: its milliseconds could contain "171" and make the test flaky.
+	noTime := func(_ []string, a slog.Attr) slog.Attr {
+		if a.Key == slog.TimeKey {
+			return slog.Attr{}
+		}
+		return a
+	}
+	log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{ReplaceAttr: noTime}))
+	log.Info("cfg", "key", cfg.SecretsKey, "cfg", cfg)
+
+	outputs := map[string]string{
+		"Sprint":    fmt.Sprint(cfg.SecretsKey),
+		"%#v":       fmt.Sprintf("%#v", cfg.SecretsKey),
+		"%+v cfg":   fmt.Sprintf("%+v", cfg),
+		"slog text": buf.String(),
+	}
+	for name, out := range outputs {
+		// 0xAB prints as "171" in decimal and "ab" in hex.
+		for _, leak := range []string{"171", "abab", "ABAB", testKey} {
+			if strings.Contains(out, leak) {
+				t.Errorf("%s leaks the key (%q): %s", name, leak, out)
+			}
+		}
+		if !strings.Contains(out, "[redacted]") {
+			t.Errorf("%s: want [redacted], got %s", name, out)
+		}
+	}
+
+	// %x hex-encodes String()'s result, so it can't contain "[redacted]";
+	// it must be the hex of "[redacted]", not of the key.
+	if got, want := fmt.Sprintf("%x", cfg.SecretsKey), fmt.Sprintf("%x", "[redacted]"); got != want {
+		t.Errorf("%%x = %s, want %s", got, want)
 	}
 }

@@ -3,9 +3,11 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"time"
 
 	_ "time/tzdata" // embed the tz database so IST works even on hosts without tzdata
@@ -18,11 +20,17 @@ import (
 // market-hour logic and scheduling only.
 var IST = mustLoadLocation("Asia/Kolkata")
 
+// SecretKey is the 32-byte key used to encrypt stored secrets (broker API
+// secrets, access tokens). It is read from base64 and is never printed by
+// fmt or slog.
+type SecretKey [32]byte
+
 // Common is shared by every binary.
 type Common struct {
-	Env string `env:"APP_ENV" envDefault:"dev"` // dev | prod
-	Log Log
-	DB  DB
+	Env        string `env:"APP_ENV" envDefault:"dev"` // dev | prod
+	Log        Log
+	DB         DB
+	SecretsKey SecretKey `env:"SECRETS_KEY,required,notEmpty"`
 }
 
 // Log configures the slog logger.
@@ -75,6 +83,33 @@ func LoadTrader() (Trader, error) {
 	}
 	return cfg, cfg.validate()
 }
+
+// UnmarshalText decodes a base64 key of exactly 32 bytes. caarlos0/env calls
+// it automatically because *SecretKey implements encoding.TextUnmarshaler.
+func (k *SecretKey) UnmarshalText(text []byte) error {
+	b, err := base64.StdEncoding.DecodeString(string(text))
+	if err != nil {
+		// Don't wrap err or include text: an error must never echo the key.
+		return errors.New("secret key: invalid base64")
+	}
+	if len(b) != len(k) {
+		return fmt.Errorf("secret key: want %d bytes, got %d", len(k), len(b))
+	}
+	copy(k[:], b)
+	return nil
+}
+
+// Key returns the key in the form crypt.Encrypt/Decrypt take.
+func (k *SecretKey) Key() *[32]byte { return (*[32]byte)(k) }
+
+// String hides the key from fmt.
+func (SecretKey) String() string { return "[redacted]" }
+
+// GoString hides the key from %#v.
+func (SecretKey) GoString() string { return "[redacted]" }
+
+// LogValue hides the key from slog.
+func (SecretKey) LogValue() slog.Value { return slog.StringValue("[redacted]") }
 
 // IsProd reports whether APP_ENV is prod.
 func (c Common) IsProd() bool {
