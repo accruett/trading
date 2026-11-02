@@ -1,37 +1,73 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+  HttpTestingController,
+  TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { App } from './app';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 
-describe('App', () => {
+import { routes } from './app.routes';
+import { authInterceptor } from './core/auth/auth.interceptor';
+
+/** Waits (a few macrotasks) for the router to issue a request, then returns it. */
+async function nextRequest(http: HttpTestingController, url: string): Promise<TestRequest> {
+  for (let i = 0; i < 20; i++) {
+    const [req] = http.match(url);
+    if (req) {
+      return req;
+    }
+    await new Promise((r) => setTimeout(r));
+  }
+  return http.expectOne(url); // fails with Angular's usual message
+}
+
+describe('App routing', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [App],
-      // real HttpClient, but requests go to a fake backend we control
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter(routes),
+        // real HttpClient, but requests go to a fake backend we control
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+      ],
     });
     http = TestBed.inject(HttpTestingController);
   });
 
   afterEach(() => http.verify()); // fail if a request was made that the test didn't expect
 
-  it('shows the system status from the API', async () => {
-    const fixture = TestBed.createComponent(App);
-    http.expectOne('/api/v1/system/status').flush({ version: 'v1.2.3', services: [] });
-    await fixture.whenStable();
+  it('redirects to /login when not logged in', async () => {
+    const harness = await RouterTestingHarness.create();
+    const nav = harness.navigateByUrl('/settings/brokers');
+    (await nextRequest(http, '/api/v1/auth/me')).flush(
+      { error: 'unauthorized' },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+    await nav;
 
-    const page = fixture.nativeElement as HTMLElement;
-    expect(page.querySelector('h1')?.textContent).toContain('Accruett Trading');
-    expect(page.querySelector('pre')?.textContent).toContain('v1.2.3');
+    const page = harness.fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('input[type=password]')).toBeTruthy();
+    expect(page.querySelector('header')).toBeNull(); // login is outside the shell
   });
 
-  it('shows an error when the API is down', async () => {
-    const fixture = TestBed.createComponent(App);
-    http.expectOne('/api/v1/system/status').flush('down', { status: 503, statusText: 'Unavailable' });
-    await fixture.whenStable();
+  it('shows the shell and system status when logged in', async () => {
+    const harness = await RouterTestingHarness.create();
+    const nav = harness.navigateByUrl('/');
+    (await nextRequest(http, '/api/v1/auth/me')).flush({
+      id: 1,
+      email: 'you@example.com',
+      name: 'You',
+    });
+    await nav;
+    (await nextRequest(http, '/api/v1/system/status')).flush({ version: 'v1.2.3', services: [] });
+    await harness.fixture.whenStable();
 
-    expect((fixture.nativeElement as HTMLElement).querySelector('pre')?.textContent).toContain('error');
+    const page = harness.fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('header')?.textContent).toContain('you@example.com');
+    expect(page.querySelector('pre')?.textContent).toContain('v1.2.3');
   });
 });

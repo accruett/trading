@@ -1,22 +1,10 @@
-import { Component, inject } from '@angular/core';
-import { JsonPipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { catchError, of } from 'rxjs';
 
+/** Root component; the layout lives in Shell (logged in) or Login. */
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, JsonPipe],
-  template: `
-    <h1>Accruett Trading</h1>
-    <pre>{{ status() | json }}</pre>
-    <router-outlet />
-  `,
+  imports: [RouterOutlet],
+  template: `<router-outlet />`,
 })
-export class App {
-  private readonly http = inject(HttpClient);
-  protected readonly status = toSignal(
-    this.http.get('/api/v1/system/status').pipe(catchError((e) => of({ error: e.message }))),
-  );
-}
+export class App {}
