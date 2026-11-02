@@ -8,8 +8,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 func newTestRouter(ui http.Handler, checks ...Check) http.Handler {
@@ -87,5 +90,37 @@ func TestRunStopsWhenContextCancelled(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not return after cancel")
+	}
+}
+
+func TestBodyLimit(t *testing.T) {
+	router := New(slog.New(slog.NewTextHandler(io.Discard, nil)), true, nil)
+	router.POST("/echo", func(c *gin.Context) {
+		b, err := io.ReadAll(c.Request.Body)
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			c.Status(http.StatusRequestEntityTooLarge)
+			return
+		}
+		c.String(http.StatusOK, "%d", len(b))
+	})
+
+	for _, tc := range []struct {
+		name string
+		size int
+		code int
+	}{
+		{"at limit", maxBodyBytes, http.StatusOK},
+		{"over limit", maxBodyBytes + 1, http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/echo",
+				strings.NewReader(strings.Repeat("x", tc.size)))
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != tc.code {
+				t.Errorf("status = %d, want %d", rec.Code, tc.code)
+			}
+		})
 	}
 }

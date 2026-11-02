@@ -14,7 +14,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// New returns a router with logging, panic recovery and the health endpoints.
+// New returns a router with logging, panic recovery, a request body size cap
+// and the health endpoints.
 // Callers add their routes to it, e.g. router.Group("/api/v1").
 //
 // ui serves every unmatched GET (the Angular app and its client-side routes);
@@ -26,7 +27,7 @@ func New(log *slog.Logger, prod bool, ui http.Handler, checks ...Check) *gin.Eng
 	}
 	router := gin.New()
 	_ = router.SetTrustedProxies(nil) // not behind a proxy: ClientIP is the socket address
-	router.Use(recovery(log), requestLogger(log))
+	router.Use(recovery(log), requestLogger(log), limitBody)
 
 	router.GET("/healthz", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	router.GET("/readyz", readyHandler(checks))

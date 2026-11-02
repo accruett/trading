@@ -8,6 +8,16 @@ import (
 	"time"
 )
 
+type BrokerAccount struct {
+	ID           int64
+	UserID       int64
+	Broker       string
+	ApiKey       string
+	ApiSecretEnc []byte
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
 type ServiceHeartbeat struct {
 	Service    string
 	Instance   string
