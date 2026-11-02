@@ -14,7 +14,9 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"github.com/accruett/trading/internal/auth"
 	"github.com/accruett/trading/internal/buildinfo"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
@@ -102,6 +104,9 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger) error {
 	if err := heartbeat.Schedule(ctx, sched, queries, "trader"); err != nil {
 		return err
 	}
+	if err := auth.ScheduleCleanup(sched, queries); err != nil {
+		return err
+	}
 	sched.Start()
 
 	// 4. HTTP: every unmatched GET serves the embedded Angular UI.
@@ -113,8 +118,11 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger) error {
 		httpserver.PostgresCheck(pool), httpserver.NATSCheck(nc))
 
 	// 5. Routes: one line per feature.
-	api := router.Group("/api/v1")
-	heartbeat.RegisterRoutes(api, queries)
+	// /healthz and /readyz live on router, so they stay public.
+	api := router.Group("/api/v1", auth.CrossOrigin())
+	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
+	authed := api.Group("", auth.RequireUser(queries)) // everything below needs a login
+	heartbeat.RegisterRoutes(authed, queries)
 
 	log.Info("trader starting", "addr", cfg.HTTPAddr, "ui_embedded", uiBuilt)
 	err = httpserver.Run(ctx, cfg.HTTPAddr, router) // blocks until shutdown
