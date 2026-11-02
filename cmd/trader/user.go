@@ -18,9 +18,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/term"
 
+	"github.com/accruett/trading/internal/auth"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
-	"github.com/accruett/trading/internal/password"
 )
 
 const userUsage = `usage: trader user <command> [flags]
@@ -97,7 +97,7 @@ func userCreate(ctx context.Context, q *db.Queries, log *slog.Logger, args []str
 	if err != nil {
 		return err
 	}
-	hash, err := password.Hash(pw)
+	hash, err := auth.HashPassword(pw)
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
@@ -132,7 +132,7 @@ func userSetPassword(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, 
 	if err != nil {
 		return err
 	}
-	hash, err := password.Hash(pw)
+	hash, err := auth.HashPassword(pw)
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
@@ -274,8 +274,8 @@ func readNewPassword() (string, error) {
 	if n := utf8.RuneCountInString(pw); n < minPasswordLen {
 		return "", fmt.Errorf("password must be at least %d characters", minPasswordLen)
 	}
-	if len(pw) > password.MaxLen {
-		return "", fmt.Errorf("password must be at most %d bytes", password.MaxLen)
+	if len(pw) > auth.MaxPasswordLen {
+		return "", fmt.Errorf("password must be at most %d bytes", auth.MaxPasswordLen)
 	}
 
 	again, err := promptPassword(fd, "Repeat password: ")

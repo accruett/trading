@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/accruett/trading/internal/db"
-	"github.com/accruett/trading/internal/password"
 )
 
 // handler holds what the auth endpoints need; each method is one endpoint.
@@ -50,7 +49,7 @@ type loginRequest struct {
 // dummyHash is verified against when the email is unknown, so that case takes
 // as long as a wrong password and doesn't reveal which emails exist.
 var dummyHash = sync.OnceValue(func() string {
-	h, err := password.Hash("dummy-password-for-timing")
+	h, err := HashPassword("dummy-password-for-timing")
 	if err != nil {
 		panic(err) // only fails for input over 72 bytes; this is a constant
 	}
@@ -71,7 +70,7 @@ func (h *handler) login(c *gin.Context) {
 	u, err := h.users.GetUserByEmail(ctx, email)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		_ = password.Verify(req.Password, dummyHash())
+		_ = VerifyPassword(req.Password, dummyHash())
 		invalidLogin(c)
 		return
 	case err != nil:
@@ -81,8 +80,8 @@ func (h *handler) login(c *gin.Context) {
 	}
 
 	// Verify before the disabled check so both take the same time.
-	if err := password.Verify(req.Password, u.PasswordHash); err != nil {
-		if errors.Is(err, password.ErrFormat) {
+	if err := VerifyPassword(req.Password, u.PasswordHash); err != nil {
+		if errors.Is(err, ErrPasswordFormat) {
 			_ = c.Error(err) // corrupt hash in the DB: log it, answer like any failure
 		}
 		invalidLogin(c)

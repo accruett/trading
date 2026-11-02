@@ -17,14 +17,13 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/accruett/trading/internal/db"
-	"github.com/accruett/trading/internal/password"
 )
 
 const testPassword = "correct horse battery staple"
 
 // testHash is hashed once: bcrypt cost 12 is ~250 ms per hash.
 var testHash = sync.OnceValue(func() string {
-	h, err := password.Hash(testPassword)
+	h, err := HashPassword(testPassword)
 	if err != nil {
 		panic(err)
 	}
@@ -240,7 +239,7 @@ func TestLoginFailuresLookTheSame(t *testing.T) {
 		{"unknown email", "nobody@example.com", testPassword},
 		{"disabled user", "bob@example.com", testPassword},
 		{"empty password", "alice@example.com", ""},
-		{"too long password", "alice@example.com", strings.Repeat("a", password.MaxLen+1)},
+		{"too long password", "alice@example.com", strings.Repeat("a", MaxPasswordLen+1)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

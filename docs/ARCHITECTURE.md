@@ -68,7 +68,6 @@ flowchart LR
     internal_httpserver["httpserver"]
     internal_logger["logger"]
     internal_messaging["messaging"]
-    internal_password["password"]
     internal_scheduler["scheduler"]
     internal_ui["ui"]
   end
@@ -89,11 +88,9 @@ flowchart LR
   cmd_trader --> internal_httpserver
   cmd_trader --> internal_logger
   cmd_trader --> internal_messaging
-  cmd_trader --> internal_password
   cmd_trader --> internal_scheduler
   cmd_trader --> internal_ui
   internal_auth --> internal_db
-  internal_auth --> internal_password
   internal_auth --> internal_scheduler
   internal_brokeraccount --> internal_auth
   internal_brokeraccount --> internal_crypt
@@ -123,7 +120,6 @@ flowchart LR
 | `internal/httpserver` | Package httpserver builds the Gin router both binaries use (middleware, /healthz, /readyz, UI fallback) and runs it with graceful shutdown. |
 | `internal/logger` | Package logger builds the process-wide slog logger. |
 | `internal/messaging` | Package messaging wraps NATS: the server embedded in marketd and the client connection used by both binaries. |
-| `internal/password` | Package password hashes and verifies user passwords with bcrypt. |
 | `internal/scheduler` | Package scheduler wraps gocron v2 with the conventions every job in the system follows: IST timezone, no overlapping runs, logging, panic recovery and context cancellation on shutdown. |
 | `internal/ui` | Package ui serves the Angular app embedded into the trader binary at build time. |
 <!-- END GENERATED:table -->
@@ -133,7 +129,6 @@ Hand-written notes the generator cannot know:
 - `internal/db` also holds sqlc output (`*.sql.go`, `models.go`, `db.go`).
   Never edit those; change `queries/*.sql` or add a migration, then `make sqlc`.
 - `internal/heartbeat` is the reference layout for a new feature package.
-- `internal/contracts` is an empty placeholder for shared message schemas.
 
 ## 3. Flows
 
