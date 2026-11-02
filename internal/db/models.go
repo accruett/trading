@@ -15,3 +15,22 @@ type ServiceHeartbeat struct {
 	StartedAt  time.Time
 	LastSeenAt time.Time
 }
+
+type User struct {
+	ID           int64
+	Email        string
+	Name         string
+	PasswordHash string
+	DisabledAt   *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type UserSession struct {
+	TokenHash []byte
+	UserID    int64
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	Ip        string
+	UserAgent string
+}
