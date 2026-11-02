@@ -11,6 +11,8 @@ the reference feature package (background job + HTTP routes + sqlc queries).
 ## Architecture
 
 For diagrams of the system, packages, flows and data, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+To add a feature, follow [docs/FEATURE_GUIDE.md](docs/FEATURE_GUIDE.md): which building
+blocks to use, in what order, with diagrams.
 
 Two Go binaries from one repo, plus Postgres/TimescaleDB:
 
@@ -58,9 +60,13 @@ Two Go binaries from one repo, plus Postgres/TimescaleDB:
 cmd/marketd/main.go      market-data binary; serve() is the boot sequence
 cmd/trader/main.go       API/UI binary; serve() is the boot sequence + routes
 cmd/trader/migrate.go    `trader migrate up|down|status`
+cmd/trader/user.go       `trader user ...`: manage login users from the CLI
 internal/                one package per concern; internal/heartbeat is the reference feature
+  auth/                  login/logout, server-side sessions, RequireUser middleware, session cleanup job
+  brokeraccount/         per-user broker API credentials (secret encrypted) + /api/v1/broker-accounts
   buildinfo/             version info injected via -ldflags
   config/                typed env config per binary, IST location
+  crypt/                 encrypts small secrets at rest with SECRETS_KEY
   db/                    everything Postgres:
     migrations/          goose SQL migrations (embedded)
     queries/             SQL queries that sqlc turns into Go methods
@@ -74,6 +80,7 @@ internal/                one package per concern; internal/heartbeat is the refe
   ui/                    serves the Angular build embedded from internal/ui/dist
 web/                     Angular source
 deploy/                  docker-compose (Postgres only), systemd units
+docs/                    ARCHITECTURE.md (system diagrams), FEATURE_GUIDE.md (how to add a feature)
 ```
 
 ## Getting started

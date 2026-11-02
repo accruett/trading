@@ -53,7 +53,9 @@ Run `make fmt lint test` after Go changes; `make sqlc-check` if SQL changed.
 
 ## Adding a feature
 
-Follow `internal/heartbeat` (the reference feature package):
+Full step-by-step guide (which blocks a feature needs, build order, diagrams):
+`docs/FEATURE_GUIDE.md`. Follow `internal/heartbeat` (the reference feature
+package) and `internal/brokeraccount` (Store + handler with a consumer interface):
 
 1. **SQL**: schema change → `make migration name=<snake_case>` in
    `internal/db/migrations`; queries → `internal/db/queries/<feature>.sql`
