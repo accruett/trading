@@ -10,6 +10,8 @@ the reference feature package (background job + HTTP routes + sqlc queries).
 
 ## Architecture
 
+For diagrams of the system, packages, flows and data, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 Two Go binaries from one repo, plus Postgres/TimescaleDB:
 
 ```

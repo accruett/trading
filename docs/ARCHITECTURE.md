@@ -1,0 +1,245 @@
+# Architecture
+
+The one-page picture of what is built. Read this to get your bearings; read
+`README.md` for setup and deployment and `CLAUDE.md` for the rules.
+
+**Keeping it current:** the two `GENERATED` sections are rewritten by
+`make arch` (and `make check` fails if they are stale). Everything else is
+hand-written, so update it in the same commit when you change a flow, a NATS
+subject, a table, an API route or what a package is responsible for.
+
+Contents: [1 System](#1-system) · [2 Packages](#2-packages) ·
+[3 Flows](#3-flows) · [4 Data and messaging](#4-data-and-messaging) ·
+[5 Status](#5-status)
+
+## 1. System
+
+Two Go binaries that never call each other directly. They share only Postgres
+and NATS.
+
+```mermaid
+flowchart LR
+  Browser["Browser<br/>Angular UI"]
+  subgraph trader["cmd/trader :8080"]
+    API["Gin API /api/v1<br/>+ embedded UI"]
+    TJobs["scheduler jobs<br/>heartbeat, session cleanup"]
+    CLI["CLI: migrate, user"]
+  end
+  subgraph marketd["cmd/marketd (health :8081)"]
+    NATS[("embedded NATS<br/>+ JetStream")]
+    MJobs["scheduler jobs<br/>heartbeat"]
+  end
+  PG[("Postgres 17<br/>+ TimescaleDB")]
+  Kite["Zerodha Kite<br/>(not connected yet)"]
+
+  Browser -->|"HTTP, session cookie"| API
+  API --> PG
+  TJobs --> PG
+  CLI -->|"owns migrations"| PG
+  MJobs --> PG
+  trader -.->|"NATS client (reconnects)"| NATS
+  Kite -.->|"planned: market data"| marketd
+```
+
+Start-up order (both binaries, cleanup runs in reverse): Postgres → schema
+check (refuses to start with pending migrations) → NATS → scheduler → HTTP.
+Only `marketd` creates JetStream streams. Only `trader` migrates.
+
+## 2. Packages
+
+Arrows mean "imports". `cmd/*` wires everything; `internal/*` is one package
+per concern.
+
+<!-- BEGIN GENERATED:graph -->
+```mermaid
+flowchart LR
+  subgraph cmd
+    cmd_marketd["cmd/marketd"]
+    cmd_trader["cmd/trader"]
+  end
+  subgraph internal
+    internal_auth["auth"]
+    internal_brokeraccount["brokeraccount"]
+    internal_buildinfo["buildinfo"]
+    internal_config["config"]
+    internal_crypt["crypt"]
+    internal_db["db"]
+    internal_heartbeat["heartbeat"]
+    internal_httpserver["httpserver"]
+    internal_logger["logger"]
+    internal_messaging["messaging"]
+    internal_password["password"]
+    internal_scheduler["scheduler"]
+    internal_ui["ui"]
+  end
+  cmd_marketd --> internal_buildinfo
+  cmd_marketd --> internal_config
+  cmd_marketd --> internal_db
+  cmd_marketd --> internal_heartbeat
+  cmd_marketd --> internal_httpserver
+  cmd_marketd --> internal_logger
+  cmd_marketd --> internal_messaging
+  cmd_marketd --> internal_scheduler
+  cmd_trader --> internal_auth
+  cmd_trader --> internal_brokeraccount
+  cmd_trader --> internal_buildinfo
+  cmd_trader --> internal_config
+  cmd_trader --> internal_db
+  cmd_trader --> internal_heartbeat
+  cmd_trader --> internal_httpserver
+  cmd_trader --> internal_logger
+  cmd_trader --> internal_messaging
+  cmd_trader --> internal_password
+  cmd_trader --> internal_scheduler
+  cmd_trader --> internal_ui
+  internal_auth --> internal_db
+  internal_auth --> internal_password
+  internal_auth --> internal_scheduler
+  internal_brokeraccount --> internal_auth
+  internal_brokeraccount --> internal_crypt
+  internal_brokeraccount --> internal_db
+  internal_db --> internal_config
+  internal_heartbeat --> internal_buildinfo
+  internal_heartbeat --> internal_db
+  internal_heartbeat --> internal_scheduler
+  internal_logger --> internal_config
+  internal_messaging --> internal_config
+  internal_scheduler --> internal_config
+```
+<!-- END GENERATED:graph -->
+
+<!-- BEGIN GENERATED:table -->
+| Package | What it does |
+|---|---|
+| `cmd/marketd` | Command marketd hosts the embedded NATS server and owns market data: ticks, candle building and historical sync. |
+| `cmd/trader` | Command trader serves the API and the embedded UI, runs trading logic and owns database migrations. |
+| `internal/auth` | Package auth handles user login, server-side sessions and the RequireUser middleware. |
+| `internal/brokeraccount` | Package brokeraccount stores each user's broker API credentials. |
+| `internal/buildinfo` | Package buildinfo holds version metadata injected at build time via -ldflags. |
+| `internal/config` | Package config loads typed configuration from environment variables (and an optional .env file for local development). |
+| `internal/crypt` | Package crypt locks small secrets (broker tokens) with a 32-byte key before they are stored. |
+| `internal/db` | Package db is everything Postgres: the connection pool, migrations (migrations/*.sql) and the typed queries that sqlc generates from queries/*.sql. |
+| `internal/heartbeat` | Package heartbeat records that a process is alive in service_heartbeats, so each binary (and the UI) can see whether the other one is running. |
+| `internal/httpserver` | Package httpserver builds the Gin router both binaries use (middleware, /healthz, /readyz, UI fallback) and runs it with graceful shutdown. |
+| `internal/logger` | Package logger builds the process-wide slog logger. |
+| `internal/messaging` | Package messaging wraps NATS: the server embedded in marketd and the client connection used by both binaries. |
+| `internal/password` | Package password hashes and verifies user passwords with bcrypt. |
+| `internal/scheduler` | Package scheduler wraps gocron v2 with the conventions every job in the system follows: IST timezone, no overlapping runs, logging, panic recovery and context cancellation on shutdown. |
+| `internal/ui` | Package ui serves the Angular app embedded into the trader binary at build time. |
+<!-- END GENERATED:table -->
+
+Hand-written notes the generator cannot know:
+
+- `internal/db` also holds sqlc output (`*.sql.go`, `models.go`, `db.go`).
+  Never edit those; change `queries/*.sql` or add a migration, then `make sqlc`.
+- `internal/heartbeat` is the reference layout for a new feature package.
+- `internal/contracts` is an empty placeholder for shared message schemas.
+
+## 3. Flows
+
+### Login and an authenticated request
+
+```mermaid
+sequenceDiagram
+  participant B as Browser (Angular)
+  participant A as auth (handler, RequireUser)
+  participant P as password
+  participant D as Postgres
+  B->>A: POST /api/v1/auth/login (email, password)
+  A->>D: load user
+  A->>P: verify bcrypt hash
+  A->>D: insert user_sessions (token hash)
+  A-->>B: Set-Cookie (HttpOnly session token)
+  B->>A: GET /api/v1/... + cookie
+  A->>D: look up unexpired session
+  A-->>B: handler runs with CurrentUser(c)
+```
+
+State-changing requests also pass `auth.CrossOrigin()` (Sec-Fetch-Site /
+Origin check). `auth-session-cleanup` runs daily at 03:00 IST and deletes
+expired sessions. Users are created with `trader user`, there is no sign-up.
+
+### Saving broker credentials
+
+```mermaid
+sequenceDiagram
+  participant B as Browser (/settings/brokers)
+  participant H as brokeraccount handler
+  participant S as brokeraccount.Store
+  participant C as crypt
+  participant D as Postgres
+  B->>H: PUT /api/v1/broker-accounts/:broker (api_key, api_secret)
+  H->>S: Save(userID from session, ...)
+  S->>C: encrypt api_secret (SECRETS_KEY)
+  S->>D: upsert broker_accounts (secret as ciphertext)
+```
+
+Every lookup is scoped to the session's user ID, never an ID from the request.
+The secret is never returned to the browser.
+
+### Heartbeat and system status
+
+```mermaid
+sequenceDiagram
+  participant T as trader / marketd
+  participant D as Postgres
+  participant B as Browser
+  T->>D: every Interval: upsert service_heartbeats (last_seen_at)
+  B->>D: GET /api/v1/system/status (via trader)
+  D-->>B: which services are alive
+```
+
+### API routes
+
+| Route | Auth | Package |
+|---|---|---|
+| `GET /healthz`, `GET /readyz` | public | `httpserver` |
+| `POST /api/v1/auth/login` | public | `auth` |
+| `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` | session | `auth` |
+| `GET /api/v1/system/status` | session | `heartbeat` |
+| `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker` | session | `brokeraccount` |
+| anything else `GET` | public | `ui` (embedded Angular) |
+
+### UI routes (`web/`)
+
+`/login` (public) and, behind `authGuard` inside the shell: `/` (home) and
+`/settings/brokers`.
+
+## 4. Data and messaging
+
+### Tables (`internal/db/migrations`)
+
+```mermaid
+erDiagram
+  users ||--o{ user_sessions : "has"
+  users ||--o{ broker_accounts : "has (unique per broker)"
+  service_heartbeats {
+    text service PK
+    text instance PK
+    text version
+    timestamptz started_at
+    timestamptz last_seen_at
+  }
+```
+
+| Migration | Adds |
+|---|---|
+| `00001_init` | TimescaleDB extension |
+| `00002_service_heartbeats` | `service_heartbeats` |
+| `00003_users` | `users`, `user_sessions` |
+| `00004_broker_accounts` | `broker_accounts` (secret stored encrypted) |
+
+### NATS subjects and streams
+
+None yet. When added, they follow `<domain>.v<N>.<type>[.<qualifier>]`, are
+created by `marketd` only, and are listed here.
+
+## 5. Status
+
+| Area | State |
+|---|---|
+| Infrastructure (config, logging, DB, NATS, scheduler, HTTP, UI embed) | done |
+| Users, login, sessions | done |
+| Per-user broker credentials (encrypted) | done |
+| Kite session management (connect each user's own Kite app) | planned |
+| Market data in `marketd` (ticks, candles) | planned |

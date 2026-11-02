@@ -17,7 +17,7 @@ WEB_OUT   := web/dist/web/browser
 EMBED_DIR := internal/ui/dist
 
 .PHONY: help up down db-shell migrate-up migrate-down migrate-status migration \
-        sqlc sqlc-check web web-dev web-test build build-go run-marketd run-trader \
+        sqlc sqlc-check arch arch-check web web-dev web-test build build-go run-marketd run-trader \
         fmt lint test test-integration check clean
 
 help: ## list targets
@@ -53,6 +53,13 @@ sqlc: ## regenerate internal/db query code from internal/db/queries/
 
 sqlc-check: ## fail if generated sqlc code is out of date
 	sqlc diff
+
+# ---------- docs ----------
+arch: ## regenerate the generated sections of docs/ARCHITECTURE.md
+	go run scripts/archdoc/main.go
+
+arch-check: ## fail if docs/ARCHITECTURE.md generated sections are stale
+	go run scripts/archdoc/main.go -check
 
 # ---------- web ----------
 web: ## build Angular and copy it into the embed dir
@@ -94,7 +101,7 @@ test: ## unit tests with the race detector
 test-integration: ## integration tests against the local DB (needs `make up`)
 	set -a; source .env; set +a; go test -tags integration -count=1 ./...
 
-check: sqlc-check lint test web-test ## everything CI should run
+check: sqlc-check arch-check lint test web-test ## everything CI should run
 
 clean: ## remove build output (keeps the DB volume and NATS data)
 	rm -rf bin web/dist

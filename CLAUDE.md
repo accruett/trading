@@ -14,6 +14,10 @@ Angular UI. Currently **infrastructure only**; features are built on top.
   logic, owns migrations (`trader migrate up|down|status`).
 - `internal/<concern>`: one package per concern (`db`, `messaging`, `scheduler`,
   `httpserver`, `config`, `logger`, `ui`, `buildinfo`, `heartbeat`).
+- `docs/ARCHITECTURE.md`: diagrams of the system, packages, flows and data.
+  Keep it current: any change to a flow, route, table, NATS subject or package
+  responsibility updates it in the same commit; `make arch` refreshes the
+  generated sections and `make check` fails if they are stale.
 - `web/`: Angular source; `make web` builds it into `internal/ui/dist` for embedding.
 
 ## Hard rules
@@ -36,7 +40,8 @@ make test              # Go unit tests, -race
 make lint              # golangci-lint v2 (run via go run, pinned)
 make fmt               # gofmt + goimports grouping
 make sqlc              # regenerate internal/db from queries + migrations
-make check             # sqlc-check + lint + Go tests + Angular tests (CI)
+make arch              # regenerate the generated parts of docs/ARCHITECTURE.md
+make check             # sqlc-check + arch-check + lint + Go tests + Angular tests (CI)
 make up                # start local Postgres (docker compose, needs .env)
 make migrate-up        # apply migrations
 make test-integration  # //go:build integration tests; needs `make up` + migrated DB
@@ -61,7 +66,9 @@ Follow `internal/heartbeat` (the reference feature package):
      holding dependencies; one method per endpoint.
 3. **Wire it** in `serve()` of `cmd/trader/main.go` (or `cmd/marketd/main.go`):
    jobs before `sched.Start()`, routes as one line in the `/api/v1` group.
-4. Config: add fields to `internal/config` (env tags via `caarlos0/env`) and
+4. **Docs**: update `docs/ARCHITECTURE.md` in the same commit (flows, API/UI
+   routes, tables, NATS subjects, status), then run `make arch`.
+5. Config: add fields to `internal/config` (env tags via `caarlos0/env`) and
    document them in `.env.example` (no inline comments: systemd reads them as values).
 
 ## Code conventions
