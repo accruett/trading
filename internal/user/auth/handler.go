@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -25,7 +24,6 @@ type handler struct {
 // group. secure sets the cookie's Secure flag; now is the clock for session
 // expiry.
 func RegisterRoutes(api *gin.RouterGroup, sessions sessionStore, users userStore, secure bool, now func() time.Time) {
-	dummyHash() // pay the one-off bcrypt cost at startup, not on the first login
 	h := &handler{sessions: sessions, users: users, secure: secure, now: now}
 	g := api.Group("/auth")
 	g.POST("/login", h.login)
@@ -46,16 +44,6 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 
-// dummyHash is verified against when the email is unknown, so that case takes
-// as long as a wrong password and doesn't reveal which emails exist.
-var dummyHash = sync.OnceValue(func() string {
-	h, err := HashPassword("dummy-password-for-timing")
-	if err != nil {
-		panic(err) // only fails for input over 72 bytes; this is a constant
-	}
-	return h
-})
-
 // login checks email and password and starts a new session.
 // POST /api/v1/auth/login
 func (h *handler) login(c *gin.Context) {
@@ -70,7 +58,6 @@ func (h *handler) login(c *gin.Context) {
 	u, err := h.users.GetUserByEmail(ctx, email)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		_ = VerifyPassword(req.Password, dummyHash())
 		invalidLogin(c)
 		return
 	case err != nil:
@@ -78,16 +65,7 @@ func (h *handler) login(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "login failed"})
 		return
 	}
-
-	// Verify before the disabled check so both take the same time.
-	if err := VerifyPassword(req.Password, u.PasswordHash); err != nil {
-		if errors.Is(err, ErrPasswordFormat) {
-			_ = c.Error(err) // corrupt hash in the DB: log it, answer like any failure
-		}
-		invalidLogin(c)
-		return
-	}
-	if u.DisabledAt != nil {
+	if !CheckPassword(req.Password, u.PasswordHash) || u.DisabledAt != nil {
 		invalidLogin(c)
 		return
 	}

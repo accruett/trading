@@ -23,10 +23,6 @@ const loginMessages: Record<string, { text: (broker: string) => string; error: b
   failed: { text: (b) => `Login to ${b} failed. Try again.`, error: true },
   no_credentials: { text: (b) => `Save your ${b} API credentials before logging in.`, error: true },
   unavailable: { text: (b) => `Login to ${b} isn't available yet.`, error: true },
-  logged_out: {
-    text: (b) => `Your session ended during the ${b} login. Connect again.`,
-    error: true,
-  },
 };
 
 /**
@@ -39,23 +35,19 @@ const loginMessages: Record<string, { text: (broker: string) => string; error: b
   template: `
     <form class="card" [formGroup]="form" (ngSubmit)="save()">
       <h2>{{ broker() }}</h2>
-      @if (!supported()) {
-        <p class="muted">No longer supported; you can only delete it.</p>
-      } @else {
-        <label>
-          API key
-          <input type="text" formControlName="apiKey" autocomplete="off" />
-        </label>
-        <label>
-          API secret
-          <input
-            type="password"
-            formControlName="apiSecret"
-            autocomplete="new-password"
-            [placeholder]="account()?.secret_set ? 'Enter a new secret to replace it' : ''"
-          />
-        </label>
-      }
+      <label>
+        API key
+        <input type="text" formControlName="apiKey" autocomplete="off" />
+      </label>
+      <label>
+        API secret
+        <input
+          type="password"
+          formControlName="apiSecret"
+          autocomplete="new-password"
+          [placeholder]="account() ? 'Enter a new secret to replace it' : ''"
+        />
+      </label>
       @if (account(); as a) {
         <p class="muted">
           Secret saved · updated {{ a.updated_at | date: 'dd MMM yyyy, HH:mm' : '+0530' }} IST
@@ -65,12 +57,7 @@ const loginMessages: Record<string, { text: (broker: string) => string; error: b
         <div class="connection">
           <p>
             <span class="badge" [class]="s.state">{{ stateLabel[s.state] }}</span>
-            @if (s.state === 'stale') {
-              <span class="muted">
-                as {{ s.account_id }}{{ s.account_name ? ' (' + s.account_name + ')' : '' }} ·
-                issued for your previous API key
-              </span>
-            } @else if (s.state !== 'disconnected') {
+            @if (s.state !== 'disconnected') {
               <span class="muted">
                 as {{ s.account_id }}{{ s.account_name ? ' (' + s.account_name + ')' : '' }} ·
                 {{ s.state === 'expired' ? 'expired' : 'expires' }}
@@ -80,13 +67,9 @@ const loginMessages: Record<string, { text: (broker: string) => string; error: b
           </p>
           <div class="actions">
             @if (s.state !== 'connected') {
-              @if (s.login_available) {
-                <a class="button" [href]="loginUrl()">
-                  {{ s.state === 'disconnected' ? 'Connect' : 'Reconnect' }}
-                </a>
-              } @else {
-                <p class="muted">Login for this broker isn't available yet.</p>
-              }
+              <a class="button" [href]="loginUrl()">
+                {{ s.state === 'disconnected' ? 'Connect' : 'Reconnect' }}
+              </a>
             }
             @if (s.state !== 'disconnected') {
               <button type="button" class="danger" [disabled]="busy()" (click)="disconnect()">
@@ -100,9 +83,7 @@ const loginMessages: Record<string, { text: (broker: string) => string; error: b
         <p class="error">{{ error() }}</p>
       }
       <div class="actions">
-        @if (supported()) {
-          <button type="submit" [disabled]="form.invalid || busy()">Save</button>
-        }
+        <button type="submit" [disabled]="form.invalid || busy()">Save</button>
         @if (account()) {
           <button type="button" class="danger" [disabled]="busy()" (click)="remove()">
             Delete
@@ -150,8 +131,7 @@ const loginMessages: Record<string, { text: (broker: string) => string; error: b
       border-color: var(--accent);
       color: var(--accent);
     }
-    .badge.expired,
-    .badge.stale {
+    .badge.expired {
       border-color: var(--danger);
       color: var(--danger);
     }
@@ -169,7 +149,6 @@ export class BrokerCard {
   private readonly svc = inject(BrokerAccountsService);
 
   readonly broker = input.required<string>();
-  readonly supported = input(true);
   readonly account = input<BrokerAccount | undefined>();
   readonly session = input<BrokerSession | undefined>();
   /** Emitted after a save, delete or disconnect so the page can reload. */
@@ -184,7 +163,6 @@ export class BrokerCard {
   protected readonly stateLabel: Record<BrokerSession['state'], string> = {
     connected: 'Connected',
     expired: 'Expired',
-    stale: 'Old API key',
     disconnected: 'Not connected',
   };
 
@@ -235,7 +213,7 @@ export class BrokerCard {
   }
 }
 
-/** /settings/brokers: one card per supported broker, plus any saved for a dropped broker. */
+/** /settings/brokers: one card per supported broker. */
 @Component({
   selector: 'app-broker-accounts',
   imports: [BrokerCard],
@@ -255,7 +233,6 @@ export class BrokerCard {
       @for (b of brokers(); track b.broker) {
         <app-broker-card
           [broker]="b.broker"
-          [supported]="b.supported"
           [account]="b.account"
           [session]="b.session"
           (changed)="load()"
@@ -300,21 +277,11 @@ export class BrokerAccounts implements OnInit {
     }
     const byBroker = new Map(list.accounts.map((a) => [a.broker, a]));
     const sessionOf = new Map(this.sessionList().map((s) => [s.broker, s]));
-    const dropped = list.accounts.filter((a) => !list.supported.includes(a.broker));
-    return [
-      ...list.supported.map((broker) => ({
-        broker,
-        supported: true,
-        account: byBroker.get(broker),
-        session: sessionOf.get(broker),
-      })),
-      ...dropped.map((a) => ({
-        broker: a.broker,
-        supported: false,
-        account: a,
-        session: sessionOf.get(a.broker),
-      })),
-    ];
+    return list.supported.map((broker) => ({
+      broker,
+      account: byBroker.get(broker),
+      session: sessionOf.get(broker),
+    }));
   });
 
   /**

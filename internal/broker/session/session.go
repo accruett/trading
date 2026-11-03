@@ -19,14 +19,9 @@ import (
 // connected or already logged out).
 var ErrNoSession = errors.New("broker session: none")
 
-// ErrTokenUnreadable means a stored token couldn't be decrypted (wrong
-// SECRETS_KEY or a tampered row).
-var ErrTokenUnreadable = errors.New("broker session: token unreadable")
-
 // Session is a broker login. AccessToken is a secret.
 type Session struct {
 	Broker      string // set by this package, not the Authenticator
-	APIKey      string // key the token was issued for; set by this package
 	AccountID   string // broker's user ID, e.g. Kite "AB1234"
 	AccountName string
 	AccessToken string
@@ -38,8 +33,8 @@ const redacted = "[redacted]"
 // String hides AccessToken, so printing a Session can't leak it. It is on a
 // value receiver so copies are redacted too.
 func (s Session) String() string {
-	return fmt.Sprintf("{Broker:%s APIKey:%s AccountID:%s AccessToken:%s ExpiresAt:%s}",
-		s.Broker, s.APIKey, s.AccountID, redacted, s.ExpiresAt.Format(time.RFC3339))
+	return fmt.Sprintf("{Broker:%s AccountID:%s AccessToken:%s ExpiresAt:%s}",
+		s.Broker, s.AccountID, redacted, s.ExpiresAt.Format(time.RFC3339))
 }
 
 // GoString hides AccessToken for %#v.
@@ -49,7 +44,6 @@ func (s Session) GoString() string { return "session.Session" + s.String() }
 func (s Session) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.String("broker", s.Broker),
-		slog.String("api_key", s.APIKey),
 		slog.String("account_id", s.AccountID),
 		slog.String("access_token", redacted),
 		slog.Time("expires_at", s.ExpiresAt),
@@ -59,8 +53,7 @@ func (s Session) LogValue() slog.Value {
 // Status is a saved account's connection, without the token.
 type Status struct {
 	Broker      string
-	Connected   bool // a session row exists (maybe stale or expired)
-	Stale       bool // the session's api_key differs from the account's
+	Connected   bool // a session row exists (maybe expired)
 	AccountID   string
 	AccountName string
 	ExpiresAt   time.Time // zero when !Connected

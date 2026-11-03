@@ -75,25 +75,20 @@ func TestStore(t *testing.T) {
 	const token = "integration-token-0123456789"
 	expires := time.Now().Add(20 * time.Hour).Truncate(time.Microsecond).UTC()
 	sess := session.Session{
-		Broker: "zerodha", APIKey: "key-a", AccountID: "AB1234", AccountName: "Test",
+		Broker: "zerodha", AccountID: "AB1234", AccountName: "Test",
 		AccessToken: token, ExpiresAt: expires,
 	}
 
-	// save with no account, or with another key, is refused
+	// save with no account is refused
 	if err := store.Save(ctx, userB, sess); !errors.Is(err, account.ErrNotFound) {
 		t.Errorf("Save without account: err = %v, want account.ErrNotFound", err)
-	}
-	wrongKey := sess
-	wrongKey.APIKey = "key-other"
-	if err := store.Save(ctx, userA, wrongKey); !errors.Is(err, account.ErrNotFound) {
-		t.Errorf("Save with another key: err = %v, want account.ErrNotFound", err)
 	}
 
 	// save then list shows it
 	if err := store.Save(ctx, userA, sess); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	if list, err := store.List(ctx, userA); err != nil || len(list) != 1 || !list[0].Connected || list[0].Stale ||
+	if list, err := store.List(ctx, userA); err != nil || len(list) != 1 || !list[0].Connected ||
 		list[0].AccountID != "AB1234" || list[0].AccountName != "Test" || !list[0].ExpiresAt.Equal(expires) {
 		t.Errorf("List after login = %+v, %v; want connected AB1234 until %s", list, err, expires)
 	}
@@ -126,7 +121,7 @@ func TestStore(t *testing.T) {
 		t.Fatalf("Save (2nd): %v", err)
 	}
 	deleted, err := store.Delete(ctx, userA, "zerodha")
-	if err != nil || deleted.AccessToken != sess2.AccessToken || deleted.APIKey != "key-a" ||
+	if err != nil || deleted.AccessToken != sess2.AccessToken ||
 		!deleted.ExpiresAt.Equal(expires) || deleted.Broker != "zerodha" {
 		t.Errorf("Delete = %+v, %v; want the 2nd session's token", deleted, err)
 	}
@@ -146,31 +141,12 @@ func TestStore(t *testing.T) {
 		t.Errorf("List expired = %+v, %v; want connected with a past expiry", list, err)
 	}
 
-	// changing the account's key makes the session stale; it is still
-	// listed, and delete returns the token issued for the old key
+	// a token that can't be decrypted: an error, but the row is still deleted
 	if err := store.Save(ctx, userA, sess); err != nil {
 		t.Fatalf("Save (4th): %v", err)
 	}
-	if err := accounts.Save(ctx, userA, account.Credentials{Broker: "zerodha", APIKey: "key-new", APISecret: "s"}); err != nil {
-		t.Fatal(err)
-	}
-	if list, err := store.List(ctx, userA); err != nil || len(list) != 1 || !list[0].Connected || !list[0].Stale ||
-		list[0].AccountID != "AB1234" {
-		t.Errorf("List after key change = %+v, %v; want connected and stale", list, err)
-	}
-	deleted, err = store.Delete(ctx, userA, "zerodha")
-	if err != nil || deleted.AccessToken != token || deleted.APIKey != "key-a" {
-		t.Errorf("Delete stale = %+v, %v; want the token issued for key-a", deleted, err)
-	}
-
-	// a token that can't be decrypted: the row is still deleted
-	sess.APIKey = "key-new"
-	if err := store.Save(ctx, userA, sess); err != nil {
-		t.Fatalf("Save (5th): %v", err)
-	}
-	deleted, err = session.NewStore(queries, newKey(t)).Delete(ctx, userA, "zerodha")
-	if !errors.Is(err, session.ErrTokenUnreadable) || deleted.AccessToken != "" || deleted.APIKey != "key-new" {
-		t.Errorf("Delete with another key = %+v, %v; want ErrTokenUnreadable, no token", deleted, err)
+	if _, err := session.NewStore(queries, newKey(t)).Delete(ctx, userA, "zerodha"); err == nil {
+		t.Error("Delete with another key: no error, want a decrypt error")
 	}
 	if _, err := store.Delete(ctx, userA, "zerodha"); !errors.Is(err, session.ErrNoSession) {
 		t.Errorf("Delete after unreadable delete: err = %v, want ErrNoSession (row gone)", err)
@@ -178,7 +154,7 @@ func TestStore(t *testing.T) {
 
 	// deleting the account deletes its session
 	if err := store.Save(ctx, userA, sess); err != nil {
-		t.Fatalf("Save (6th): %v", err)
+		t.Fatalf("Save (5th): %v", err)
 	}
 	if err := accounts.Delete(ctx, userA, "zerodha"); err != nil {
 		t.Fatal(err)

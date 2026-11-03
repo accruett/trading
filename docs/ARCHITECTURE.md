@@ -202,13 +202,10 @@ sequenceDiagram
   B->>H: GET /api/v1/broker-sessions/:broker/login
   H->>A: Get(userID) → api_key, api_secret
   H->>F: Factory(creds).LoginURL(state)
-  H-->>B: Set-Cookie broker_login_state_<state prefix> (5 min, Lax) + 302
+  H-->>B: Set-Cookie broker_login_state (5 min, Lax) + 302
   B->>K: user logs in at the broker
   K-->>B: 302 to /api/v1/broker-sessions/:broker/callback?request_token=..&status=..&state=...
-  B->>H: callback + app session cookie + that login's state cookie
-  alt app session gone (expired or logged out meanwhile)
-    H-->>B: 302 /settings/brokers?broker=..&session=logged_out (guard → /login first)
-  end
+  B->>H: callback + app session cookie + state cookie
   H->>H: state matches cookie (constant time), clear that cookie
   H->>A: Get(userID)
   H->>F: Callback(callback query) → access token, expiry
@@ -217,17 +214,14 @@ sequenceDiagram
   H-->>B: 302 /settings/brokers?broker=..&session=ok|failed|no_credentials|unavailable
 ```
 
-`session.Factory` per broker is wired in `serve()` (`brokerLogins()`); a
-supported broker without one reports `login_available: false`. Login and callback are browser navigations, so they
-always answer with a redirect to the settings page (never JSON): a missing app
-session gives `session=logged_out`, an unsupported broker `session=unavailable`
-without `broker=`. Each login has its own state cookie, so logins in two tabs
-don't clash. Status is `connected`, `expired` (rows are kept so the UI can show
-it), `stale` (issued for an API key the account no longer has) or
+`session.Factory` per broker is wired in `serve()` (`brokerLogins()`); only
+brokers with a factory can log in, others get `session=unavailable`. All
+routes sit behind `auth.RequireUser` like the rest of the API, so without an
+app session login and callback answer a JSON 401. There is one state cookie,
+so a second login started in another tab replaces the first. Status is
+`connected`, `expired` (rows are kept so the UI can show it) or
 `disconnected`. Disconnecting deletes the row and revokes the token at the
-broker with the key it was issued for, best-effort; a token that can't be
-decrypted is logged and the disconnect still succeeds. The token is never
-returned by the API.
+broker, best-effort. The token is never returned by the API.
 
 **Zerodha** (`internal/broker/zerodha`, the only package importing
 `gokiteconnect`) implements `session.Authenticator`:

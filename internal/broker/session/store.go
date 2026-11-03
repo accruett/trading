@@ -25,8 +25,7 @@ func NewStore(q *db.Queries, key *[32]byte) *Store {
 }
 
 // Save stores sess for the user's sess.Broker account, encrypting the token.
-// It returns account.ErrNotFound if the user has no account for sess.Broker
-// with sess.APIKey (deleted, or the key changed while the login was running).
+// It returns account.ErrNotFound if the user has no account for sess.Broker.
 func (s *Store) Save(ctx context.Context, userID int64, sess Session) error {
 	n, err := s.q.UpsertBrokerSession(ctx, db.UpsertBrokerSessionParams{
 		AccountID:      sess.AccountID,
@@ -35,7 +34,6 @@ func (s *Store) Save(ctx context.Context, userID int64, sess Session) error {
 		ExpiresAt:      sess.ExpiresAt,
 		UserID:         userID,
 		Broker:         sess.Broker,
-		ApiKey:         sess.APIKey,
 	})
 	if err != nil {
 		return fmt.Errorf("save %s session: %w", sess.Broker, err)
@@ -58,7 +56,6 @@ func (s *Store) List(ctx context.Context, userID int64) ([]Status, error) {
 		// the s.* columns are all NULL together when there is no session row
 		if row.ExpiresAt != nil {
 			st.Connected = true
-			st.Stale = row.Stale
 			st.ExpiresAt = *row.ExpiresAt
 			st.AccountID = deref(row.AccountID)
 			st.AccountName = deref(row.AccountName)
@@ -70,9 +67,7 @@ func (s *Store) List(ctx context.Context, userID int64) ([]Status, error) {
 
 // Delete removes the user's session for broker and returns it (token
 // decrypted) so the caller can revoke it at the broker; ErrNoSession if there
-// was none. The row is deleted even when the token can't be decrypted: then
-// it returns the session without a token and an error wrapping
-// ErrTokenUnreadable.
+// was none. The row is deleted even when the token can't be decrypted.
 func (s *Store) Delete(ctx context.Context, userID int64, broker string) (Session, error) {
 	row, err := s.q.DeleteBrokerSession(ctx, db.DeleteBrokerSessionParams{UserID: userID, Broker: broker})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -81,18 +76,12 @@ func (s *Store) Delete(ctx context.Context, userID int64, broker string) (Sessio
 	if err != nil {
 		return Session{}, fmt.Errorf("delete %s session: %w", broker, err)
 	}
-	sess := Session{Broker: broker, APIKey: row.ApiKey, ExpiresAt: row.ExpiresAt}
-	sess.AccessToken, err = s.decrypt(broker, row.AccessTokenEnc)
-	return sess, err
-}
-
-func (s *Store) decrypt(broker string, enc []byte) (string, error) {
-	token, err := crypt.Decrypt(s.key, enc)
+	token, err := crypt.Decrypt(s.key, row.AccessTokenEnc)
 	if err != nil {
 		// wrong SECRETS_KEY or a tampered row
-		return "", fmt.Errorf("decrypt %s token: %w: %w", broker, ErrTokenUnreadable, err)
+		return Session{}, fmt.Errorf("decrypt %s token: %w", broker, err)
 	}
-	return string(token), nil
+	return Session{Broker: broker, AccessToken: string(token), ExpiresAt: row.ExpiresAt}, nil
 }
 
 func deref(p *string) string {

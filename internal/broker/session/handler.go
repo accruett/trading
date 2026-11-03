@@ -18,11 +18,10 @@ import (
 )
 
 const (
-	stateCookiePrefix = "broker_login_state_"
-	stateBytes        = 32
-	stateTTL          = 5 * 60 // seconds the user has to finish the broker login
-	basePath          = "/api/v1/broker-sessions"
-	settingsURL       = "/settings/brokers"
+	stateCookie = "broker_login_state"
+	stateTTL    = 5 * 60 // seconds the user has to finish the broker login
+	basePath    = "/api/v1/broker-sessions"
+	settingsURL = "/settings/brokers"
 )
 
 // Login results sent back to the UI as ?session=<result>.
@@ -31,14 +30,12 @@ const (
 	resultFailed        = "failed"
 	resultNoCredentials = "no_credentials"
 	resultUnavailable   = "unavailable"
-	resultLoggedOut     = "logged_out" // the app session ended during the broker login
 )
 
 // States in the status response.
 const (
 	stateConnected    = "connected"
 	stateExpired      = "expired"
-	stateStale        = "stale" // issued for an API key the account no longer has
 	stateDisconnected = "disconnected"
 )
 
@@ -65,40 +62,29 @@ type handler struct {
 	now       func() time.Time
 }
 
-// RegisterRoutes adds /broker-sessions to api. It adds the login check to
-// each route itself: the JSON endpoints answer 401 like the rest of the API,
-// while login and callback are browser navigations and redirect to the
-// settings page instead. factories maps a broker name to how to build its
-// Authenticator; a supported broker without one reports login_available
-// false. It panics if factories names a broker account.IsSupported rejects,
-// which is a wiring bug.
+// RegisterRoutes adds /broker-sessions to a group that is behind
+// auth.RequireUser. factories maps a broker name to how to build its
+// Authenticator; only those brokers can log in.
 func RegisterRoutes(
-	api *gin.RouterGroup, users auth.UserLookup, sessions sessionStore, creds credentialStore,
+	authed *gin.RouterGroup, sessions sessionStore, creds credentialStore,
 	factories map[string]Factory, secure bool, now func() time.Time,
 ) {
-	for name := range factories {
-		if !account.IsSupported(name) {
-			panic(fmt.Sprintf("session: factory for unsupported broker %q", name))
-		}
-	}
 	h := &handler{sessions: sessions, creds: creds, factories: factories, secure: secure, now: now}
-	needUser, needUserPage := auth.RequireUser(users), auth.RequireUserOr(users, h.noUser)
-	g := api.Group("/broker-sessions")
-	g.GET("", needUser, h.list)
-	g.GET("/:broker/login", needUserPage, h.login)
-	g.GET("/:broker/callback", needUserPage, h.callback)
-	g.DELETE("/:broker", needUser, h.disconnect)
+	g := authed.Group("/broker-sessions")
+	g.GET("", h.list)
+	g.GET("/:broker/login", h.login)
+	g.GET("/:broker/callback", h.callback)
+	g.DELETE("/:broker", h.disconnect)
 }
 
 // statusResponse is the API shape of one saved account's connection. The
 // token is never returned.
 type statusResponse struct {
-	Broker         string     `json:"broker"`
-	State          string     `json:"state"`
-	AccountID      string     `json:"account_id"`
-	AccountName    string     `json:"account_name"`
-	ExpiresAt      *time.Time `json:"expires_at"` // null when disconnected
-	LoginAvailable bool       `json:"login_available"`
+	Broker      string     `json:"broker"`
+	State       string     `json:"state"`
+	AccountID   string     `json:"account_id"`
+	AccountName string     `json:"account_name"`
+	ExpiresAt   *time.Time `json:"expires_at"` // null when disconnected
 }
 
 type listResponse struct {
@@ -117,12 +103,9 @@ func (h *handler) list(c *gin.Context) {
 	now := h.now()
 	out := make([]statusResponse, 0, len(statuses))
 	for _, s := range statuses {
-		r := statusResponse{Broker: s.Broker, State: stateDisconnected, LoginAvailable: h.factories[s.Broker] != nil}
+		r := statusResponse{Broker: s.Broker, State: stateDisconnected}
 		if s.Connected {
 			r.State = stateConnected
-			if s.Stale {
-				r.State = stateStale
-			}
 			if !s.ExpiresAt.After(now) {
 				r.State = stateExpired
 			}
@@ -139,18 +122,14 @@ func (h *handler) list(c *gin.Context) {
 // GET /api/v1/broker-sessions/:broker/login
 func (h *handler) login(c *gin.Context) {
 	broker := c.Param("broker")
-	if !account.IsSupported(broker) {
-		redirectResult(c, "", resultUnavailable)
-		return
-	}
-	bl, result, err := h.authenticator(c, broker)
+	authn, result, err := h.authenticator(c, broker)
 	if result != "" {
 		fail(c, broker, result, err)
 		return
 	}
 	state := newState()
-	h.setStateCookie(c, broker, stateCookieName(state), state, stateTTL)
-	c.Redirect(http.StatusFound, bl.authn.LoginURL(state))
+	h.setStateCookie(c, state, stateTTL)
+	c.Redirect(http.StatusFound, authn.LoginURL(state))
 }
 
 // callback is where the broker sends the browser back after login: check the
@@ -158,38 +137,26 @@ func (h *handler) login(c *gin.Context) {
 // GET /api/v1/broker-sessions/:broker/callback
 func (h *handler) callback(c *gin.Context) {
 	broker := c.Param("broker")
-	if !account.IsSupported(broker) {
-		redirectResult(c, "", resultUnavailable)
-		return
-	}
-	got := c.Query("state")
-	if !validState(got) {
-		fail(c, broker, resultFailed, errors.New("broker callback: missing or malformed state"))
-		return
-	}
 	// one use only, whatever happens next
-	name := stateCookieName(got)
-	want, cookieErr := c.Cookie(name)
-	h.setStateCookie(c, broker, name, "", -1)
-	if cookieErr != nil || subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
+	want, _ := c.Cookie(stateCookie)
+	h.setStateCookie(c, "", -1)
+	got := c.Query("state")
+	if want == "" || subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
 		fail(c, broker, resultFailed, errors.New("broker callback: missing or mismatched state"))
 		return
 	}
 
-	bl, result, err := h.authenticator(c, broker)
+	authn, result, err := h.authenticator(c, broker)
 	if result != "" {
 		fail(c, broker, result, err)
 		return
 	}
-	sess, err := bl.authn.Callback(c.Request.Context(), c.Request.URL.Query())
-	if err == nil && (sess.AccessToken == "" || !sess.ExpiresAt.After(h.now())) {
-		err = errors.New("broker returned an empty or already expired session")
-	}
+	sess, err := authn.Callback(c.Request.Context(), c.Request.URL.Query())
 	if err != nil {
 		fail(c, broker, resultFailed, fmt.Errorf("%s callback: %w", broker, err))
 		return
 	}
-	sess.Broker, sess.APIKey = broker, bl.apiKey
+	sess.Broker = broker
 	if err := h.sessions.Save(c.Request.Context(), auth.CurrentUser(c).ID, sess); err != nil {
 		fail(c, broker, resultFailed, err)
 		return
@@ -197,38 +164,19 @@ func (h *handler) callback(c *gin.Context) {
 	redirectResult(c, broker, resultOK)
 }
 
-// noUser answers login and callback when there is no valid app session:
-// back to the settings page, whose route guard sends the user to /login first.
-func (h *handler) noUser(c *gin.Context, err error) {
-	broker := c.Param("broker")
-	if !account.IsSupported(broker) {
-		broker = ""
-	}
-	if err != nil {
-		fail(c, broker, resultFailed, err)
-		return
-	}
-	redirectResult(c, broker, resultLoggedOut)
-}
-
 // disconnect deletes the user's session and revokes it at the broker
-// (best-effort: a failed revoke, or a token that can't be decrypted, is
-// logged; the local session is gone either way). Disconnecting when not
-// connected is not an error. Like account's remove it accepts any broker name.
+// (best-effort: a failed revoke is logged; the local session is gone either
+// way). Disconnecting when not connected is not an error.
 // DELETE /api/v1/broker-sessions/:broker
 func (h *handler) disconnect(c *gin.Context) {
 	broker := c.Param("broker")
 	userID := auth.CurrentUser(c).ID
 	sess, err := h.sessions.Delete(c.Request.Context(), userID, broker)
-	switch {
-	case errors.Is(err, ErrNoSession):
+	if errors.Is(err, ErrNoSession) {
 		c.Status(http.StatusNoContent)
 		return
-	case errors.Is(err, ErrTokenUnreadable):
-		_ = c.Error(err) // the row is gone; there's no token to revoke with
-		c.Status(http.StatusNoContent)
-		return
-	case err != nil:
+	}
+	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to disconnect"})
 		return
@@ -251,59 +199,35 @@ func (h *handler) revoke(c *gin.Context, userID int64, sess Session) error {
 	if err != nil {
 		return fmt.Errorf("revoke %s session: %w", sess.Broker, err)
 	}
-	// the token belongs to the key it was issued for, which may differ from
-	// the one saved now
-	creds.APIKey = sess.APIKey
 	if err := factory(creds).Revoke(c.Request.Context(), sess.AccessToken); err != nil {
 		return fmt.Errorf("revoke %s session: %w", sess.Broker, err)
 	}
 	return nil
 }
 
-// brokerLogin is the user's Authenticator for one broker and the API key it
-// was built from.
-type brokerLogin struct {
-	authn  Authenticator
-	apiKey string
-}
-
-// authenticator builds the user's brokerLogin for broker. When it can't,
+// authenticator builds the user's Authenticator for broker. When it can't,
 // result is the login result to redirect with, and err (if any) is the error
 // to log.
-func (h *handler) authenticator(c *gin.Context, broker string) (bl brokerLogin, result string, err error) {
+func (h *handler) authenticator(c *gin.Context, broker string) (authn Authenticator, result string, err error) {
 	factory := h.factories[broker]
 	if factory == nil {
-		return brokerLogin{}, resultUnavailable, nil
+		return nil, resultUnavailable, nil
 	}
 	creds, err := h.creds.Get(c.Request.Context(), auth.CurrentUser(c).ID, broker)
 	if errors.Is(err, account.ErrNotFound) {
-		return brokerLogin{}, resultNoCredentials, nil
+		return nil, resultNoCredentials, nil
 	}
 	if err != nil {
-		return brokerLogin{}, resultFailed, err
+		return nil, resultFailed, err
 	}
-	return brokerLogin{authn: factory(creds), apiKey: creds.APIKey}, "", nil
+	return factory(creds), "", nil
 }
 
-// stateCookieName names a login's state cookie after the first 16 characters
-// (96 bits) of its state, so logins started in other tabs don't overwrite
-// each other. state must pass validState or come from newState.
-func stateCookieName(state string) string { return stateCookiePrefix + state[:16] }
-
-// validState reports whether s looks like a newState value, so it is safe to
-// put in a cookie name.
-func validState(s string) bool {
-	b, err := base64.RawURLEncoding.DecodeString(s)
-	return err == nil && len(b) == stateBytes
-}
-
-// setStateCookie sets (or with maxAge -1 clears) a login's CSRF state cookie.
-// It is scoped to this broker's paths, so one broker's state can't complete
-// another broker's login. Lax, so it comes back on the broker's top-level
-// redirect.
-func (h *handler) setStateCookie(c *gin.Context, broker, name, value string, maxAge int) {
+// setStateCookie sets (or with maxAge -1 clears) the login's CSRF state
+// cookie. Lax, so it comes back on the broker's top-level redirect.
+func (h *handler) setStateCookie(c *gin.Context, value string, maxAge int) {
 	c.SetSameSite(http.SameSiteLaxMode)
-	c.SetCookie(name, value, maxAge, basePath+"/"+url.PathEscape(broker), "", h.secure, true)
+	c.SetCookie(stateCookie, value, maxAge, basePath, "", h.secure, true)
 }
 
 // fail logs err (if any) and redirects with result.
@@ -315,18 +239,15 @@ func fail(c *gin.Context, broker, result string, err error) {
 }
 
 // redirectResult sends the browser back to the broker settings page with the
-// login result. An empty broker is left out of the URL.
+// login result.
 func redirectResult(c *gin.Context, broker, result string) {
-	q := url.Values{"session": {result}}
-	if broker != "" {
-		q.Set("broker", broker)
-	}
+	q := url.Values{"session": {result}, "broker": {broker}}
 	c.Redirect(http.StatusFound, settingsURL+"?"+q.Encode())
 }
 
-// newState returns stateBytes random bytes, base64url, for the login CSRF state.
+// newState returns 32 random bytes, base64url, for the login CSRF state.
 func newState() string {
-	b := make([]byte, stateBytes)
+	b := make([]byte, 32)
 	_, _ = rand.Read(b) // never returns an error (Go 1.24+)
 	return base64.RawURLEncoding.EncodeToString(b)
 }

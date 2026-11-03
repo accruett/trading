@@ -29,7 +29,6 @@ describe('BrokerAccountsService', () => {
         {
           broker: 'zerodha',
           api_key: 'k',
-          secret_set: true,
           updated_at: '2026-11-02T04:30:00Z',
         },
       ],
@@ -66,7 +65,6 @@ describe('BrokerAccountsService', () => {
           account_id: 'AB1234',
           account_name: 'Test',
           expires_at: '2026-11-04T00:30:00Z',
-          login_available: true,
         },
       ],
     };

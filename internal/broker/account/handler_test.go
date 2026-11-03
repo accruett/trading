@@ -174,8 +174,8 @@ func TestListNeverReturnsSecret(t *testing.T) {
 	if len(resp.Supported) != 1 || resp.Supported[0] != "zerodha" {
 		t.Errorf("supported = %v, want [zerodha]", resp.Supported)
 	}
-	if len(resp.Accounts) != 1 || resp.Accounts[0].APIKey != "key1" || !resp.Accounts[0].SecretSet {
-		t.Errorf("accounts = %+v, want one zerodha account with key1 and secret_set", resp.Accounts)
+	if len(resp.Accounts) != 1 || resp.Accounts[0].APIKey != "key1" {
+		t.Errorf("accounts = %+v, want one zerodha account with key1", resp.Accounts)
 	}
 }
 

@@ -268,9 +268,7 @@ user scoping: user B must not see user A's rows.
   type, not an embedded `*Store`.
 - `RegisterRoutes(group *gin.RouterGroup, deps...)` builds the handler and
   maps routes to methods. Pass the `authed` group unless the route must work
-  without a login, or is a browser navigation that must redirect instead of
-  answering 401 JSON: then take `api` and a `users auth.UserLookup`, and add
-  `auth.RequireUser` / `auth.RequireUserOr` per route (see `broker/session`).
+  without a login: then take `api`.
 - Routes follow resources: `GET /things`, `GET /things/:id`,
   `PUT /things/:id` (upsert), `POST /things` (create, server picks the ID),
   `DELETE /things/:id`.

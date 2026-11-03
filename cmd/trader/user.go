@@ -6,15 +6,12 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
-	"net/mail"
 	"os"
 	"strings"
 	"text/tabwriter"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/term"
 
@@ -30,11 +27,8 @@ const userUsage = `usage: trader user <command> [flags]
   enable        --email E
   list`
 
-// minPasswordLen is the minimum password length in characters (runes).
+// minPasswordLen is the minimum password length in bytes.
 const minPasswordLen = 12
-
-// pgUniqueViolation is the Postgres SQLSTATE for a UNIQUE constraint failure.
-const pgUniqueViolation = "23505"
 
 // runUser manages user accounts. Passwords are only ever read from the
 // terminal, never from flags, so they don't end up in shell history or ps.
@@ -53,11 +47,7 @@ func runUser(ctx context.Context, cfg config.Trader, log *slog.Logger, args []st
 		return err
 	}
 
-	err = runUserCommand(ctx, pool, log, args)
-	if errors.Is(err, errHelpShown) {
-		return nil
-	}
-	return err
+	return runUserCommand(ctx, pool, log, args)
 }
 
 func runUserCommand(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, args []string) error {
@@ -99,7 +89,7 @@ func userCreate(ctx context.Context, q *db.Queries, log *slog.Logger, args []str
 	}
 	hash, err := auth.HashPassword(pw)
 	if err != nil {
-		return fmt.Errorf("hash password: %w", err)
+		return err
 	}
 
 	id, err := q.CreateUser(ctx, db.CreateUserParams{
@@ -108,11 +98,7 @@ func userCreate(ctx context.Context, q *db.Queries, log *slog.Logger, args []str
 		PasswordHash: hash,
 	})
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == pgUniqueViolation {
-			return fmt.Errorf("user %s already exists", addr)
-		}
-		return fmt.Errorf("create user: %w", err)
+		return fmt.Errorf("create user %s: %w", addr, err)
 	}
 	log.Info("user created", "id", id, "email", addr)
 	return nil
@@ -134,7 +120,7 @@ func userSetPassword(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, 
 	}
 	hash, err := auth.HashPassword(pw)
 	if err != nil {
-		return fmt.Errorf("hash password: %w", err)
+		return err
 	}
 
 	// One transaction: if deleting sessions failed after the password
@@ -227,16 +213,10 @@ func userFromEmailFlag(ctx context.Context, q *db.Queries, name string, args []s
 	return u, nil
 }
 
-// errHelpShown means -h was given and usage was printed; the caller exits 0.
-var errHelpShown = errors.New("help shown")
-
 // parseFlags parses args and rejects leftover positional arguments, which
 // usually mean a mistyped flag.
 func parseFlags(fs *flag.FlagSet, args []string) error {
 	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return errHelpShown
-		}
 		return err
 	}
 	if fs.NArg() > 0 {
@@ -245,37 +225,29 @@ func parseFlags(fs *flag.FlagSet, args []string) error {
 	return nil
 }
 
-// normalizeEmail trims and lowercases s and requires a bare address:
-// mail.ParseAddress also accepts "Bob <bob@x.com>", which we reject.
+// normalizeEmail trims and lowercases s, the form login looks emails up in.
 func normalizeEmail(s string) (string, error) {
 	e := strings.ToLower(strings.TrimSpace(s))
 	if e == "" {
 		return "", errors.New("--email is required")
 	}
-	addr, err := mail.ParseAddress(e)
-	if err != nil || addr.Address != e {
+	if !strings.Contains(e, "@") {
 		return "", fmt.Errorf("invalid email %q", s)
 	}
 	return e, nil
 }
 
-// readNewPassword prompts twice on the terminal (no echo) and checks length.
-// Prompts go to stderr so stdout stays clean.
+// readNewPassword prompts twice on the terminal (no echo) and checks the
+// minimum length; HashPassword rejects one that is too long. Prompts go to
+// stderr so stdout stays clean.
 func readNewPassword() (string, error) {
 	fd := int(os.Stdin.Fd())
-	if !term.IsTerminal(fd) {
-		return "", errors.New("password must be entered on a terminal")
-	}
-
 	pw, err := promptPassword(fd, "Password: ")
 	if err != nil {
 		return "", err
 	}
-	if n := utf8.RuneCountInString(pw); n < minPasswordLen {
+	if len(pw) < minPasswordLen {
 		return "", fmt.Errorf("password must be at least %d characters", minPasswordLen)
-	}
-	if len(pw) > auth.MaxPasswordLen {
-		return "", fmt.Errorf("password must be at most %d bytes", auth.MaxPasswordLen)
 	}
 
 	again, err := promptPassword(fd, "Repeat password: ")

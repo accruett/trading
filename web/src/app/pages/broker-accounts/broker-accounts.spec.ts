@@ -10,7 +10,7 @@ import { BrokerAccountList, BrokerSession } from './broker-accounts.service';
 const accounts: BrokerAccountList = {
   supported: ['zerodha'],
   accounts: [
-    { broker: 'zerodha', api_key: 'k', secret_set: true, updated_at: '2026-11-02T04:30:00Z' },
+    { broker: 'zerodha', api_key: 'k', updated_at: '2026-11-02T04:30:00Z' },
   ],
 };
 
@@ -21,7 +21,6 @@ function session(state: BrokerSession['state']): BrokerSession {
     account_id: 'AB1234',
     account_name: 'Test',
     expires_at: state === 'disconnected' ? null : '2026-11-04T00:30:00Z',
-    login_available: true,
   };
 }
 
@@ -83,15 +82,9 @@ describe('BrokerAccounts', () => {
     expect(text()).not.toContain('evil.example');
   });
 
-  it('explains a login cut short by the app session ending', async () => {
-    const { text } = await open('/settings/brokers?session=logged_out&broker=zerodha', []);
-    expect(text()).toContain('Your session ended during the zerodha login.');
-  });
-
-  it('offers Reconnect and Disconnect for a stale session', async () => {
-    const { el, text } = await open('/settings/brokers', [session('stale')]);
-    expect(text()).toContain('Old API key');
-    expect(text()).toContain('issued for your previous API key');
+  it('offers Reconnect and Disconnect for an expired session', async () => {
+    const { el, text } = await open('/settings/brokers', [session('expired')]);
+    expect(text()).toContain('Expired');
     expect(el.querySelector('a.button')?.textContent?.trim()).toBe('Reconnect');
     const buttons = [...el.querySelectorAll('.connection button')].map((b) => b.textContent?.trim());
     expect(buttons).toContain('Disconnect');

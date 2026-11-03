@@ -129,7 +129,7 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger) error {
 	accounts := account.NewStore(queries, cfg.SecretsKey.Key())
 	account.RegisterRoutes(authed, accounts)
 	sessions := session.NewStore(queries, cfg.SecretsKey.Key())
-	session.RegisterRoutes(api, queries, sessions, accounts, brokerLogins(), cfg.IsProd(), time.Now) // own auth per route
+	session.RegisterRoutes(authed, sessions, accounts, brokerLogins(), cfg.IsProd(), time.Now)
 
 	log.Info("trader starting", "addr", cfg.HTTPAddr, "ui_embedded", uiBuilt)
 	err = httpserver.Run(ctx, cfg.HTTPAddr, router) // blocks until shutdown

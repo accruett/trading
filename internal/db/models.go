@@ -20,7 +20,6 @@ type BrokerAccount struct {
 
 type BrokerSession struct {
 	BrokerAccountID int64
-	ApiKey          string
 	AccountID       string
 	AccountName     string
 	AccessTokenEnc  []byte

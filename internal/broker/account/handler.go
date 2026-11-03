@@ -48,7 +48,6 @@ func RegisterRoutes(authed *gin.RouterGroup, store accountStore) {
 type summaryResponse struct {
 	Broker    string    `json:"broker"`
 	APIKey    string    `json:"api_key"`
-	SecretSet bool      `json:"secret_set"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
@@ -73,8 +72,7 @@ func (h *handler) list(c *gin.Context) {
 	}
 	accounts := make([]summaryResponse, 0, len(sums))
 	for _, s := range sums {
-		// a row can't exist without a secret, so secret_set is always true
-		accounts = append(accounts, summaryResponse{Broker: s.Broker, APIKey: s.APIKey, SecretSet: true, UpdatedAt: s.UpdatedAt})
+		accounts = append(accounts, summaryResponse(s))
 	}
 	c.JSON(http.StatusOK, listResponse{Supported: Supported(), Accounts: accounts})
 }
@@ -107,9 +105,7 @@ func (h *handler) save(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// remove deletes the user's credentials for a broker. Unlike save it accepts
-// any broker name, so rows for a broker that was later dropped from Supported
-// (which list still returns) can be deleted.
+// remove deletes the user's credentials for a broker.
 // DELETE /api/v1/broker-accounts/:broker
 func (h *handler) remove(c *gin.Context) {
 	err := h.store.Delete(c.Request.Context(), auth.CurrentUser(c).ID, c.Param("broker"))
@@ -125,7 +121,7 @@ func (h *handler) remove(c *gin.Context) {
 }
 
 // supportedParam returns the :broker path parameter, or answers 404 when the
-// broker is not supported. Only save uses it; see remove.
+// broker is not supported.
 func supportedParam(c *gin.Context) (string, bool) {
 	broker := c.Param("broker")
 	if !IsSupported(broker) {

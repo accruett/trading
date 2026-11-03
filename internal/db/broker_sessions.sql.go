@@ -14,7 +14,7 @@ const deleteBrokerSession = `-- name: DeleteBrokerSession :one
 DELETE FROM broker_sessions s
 USING broker_accounts a
 WHERE s.broker_account_id = a.id AND a.user_id = $1 AND a.broker = $2
-RETURNING s.api_key, s.access_token_enc, s.expires_at
+RETURNING s.access_token_enc, s.expires_at
 `
 
 type DeleteBrokerSessionParams struct {
@@ -23,7 +23,6 @@ type DeleteBrokerSessionParams struct {
 }
 
 type DeleteBrokerSessionRow struct {
-	ApiKey         string
 	AccessTokenEnc []byte
 	ExpiresAt      time.Time
 }
@@ -32,13 +31,12 @@ type DeleteBrokerSessionRow struct {
 func (q *Queries) DeleteBrokerSession(ctx context.Context, arg DeleteBrokerSessionParams) (DeleteBrokerSessionRow, error) {
 	row := q.db.QueryRow(ctx, deleteBrokerSession, arg.UserID, arg.Broker)
 	var i DeleteBrokerSessionRow
-	err := row.Scan(&i.ApiKey, &i.AccessTokenEnc, &i.ExpiresAt)
+	err := row.Scan(&i.AccessTokenEnc, &i.ExpiresAt)
 	return i, err
 }
 
 const listBrokerSessionStatus = `-- name: ListBrokerSessionStatus :many
-SELECT a.broker, s.account_id, s.account_name, s.expires_at,
-       COALESCE(s.api_key <> a.api_key, false)::boolean AS stale
+SELECT a.broker, s.account_id, s.account_name, s.expires_at
 FROM broker_accounts a
 LEFT JOIN broker_sessions s ON s.broker_account_id = a.id
 WHERE a.user_id = $1
@@ -50,11 +48,9 @@ type ListBrokerSessionStatusRow struct {
 	AccountID   *string
 	AccountName *string
 	ExpiresAt   *time.Time
-	Stale       bool
 }
 
 // One row per saved account; s.* columns are NULL when not connected.
-// stale: the session was issued for an API key the account no longer has.
 func (q *Queries) ListBrokerSessionStatus(ctx context.Context, userID int64) ([]ListBrokerSessionStatusRow, error) {
 	rows, err := q.db.Query(ctx, listBrokerSessionStatus, userID)
 	if err != nil {
@@ -69,7 +65,6 @@ func (q *Queries) ListBrokerSessionStatus(ctx context.Context, userID int64) ([]
 			&i.AccountID,
 			&i.AccountName,
 			&i.ExpiresAt,
-			&i.Stale,
 		); err != nil {
 			return nil, err
 		}
@@ -83,12 +78,12 @@ func (q *Queries) ListBrokerSessionStatus(ctx context.Context, userID int64) ([]
 
 const upsertBrokerSession = `-- name: UpsertBrokerSession :execrows
 
-INSERT INTO broker_sessions (broker_account_id, api_key, account_id, account_name, access_token_enc, expires_at)
-SELECT a.id, a.api_key, $1::text, $2::text, $3::bytea, $4::timestamptz
+INSERT INTO broker_sessions (broker_account_id, account_id, account_name, access_token_enc, expires_at)
+SELECT a.id, $1::text, $2::text, $3::bytea, $4::timestamptz
 FROM broker_accounts a
-WHERE a.user_id = $5 AND a.broker = $6 AND a.api_key = $7
+WHERE a.user_id = $5 AND a.broker = $6
 ON CONFLICT (broker_account_id) DO UPDATE
-SET api_key = EXCLUDED.api_key, account_id = EXCLUDED.account_id,
+SET account_id = EXCLUDED.account_id,
     account_name = EXCLUDED.account_name, access_token_enc = EXCLUDED.access_token_enc,
     expires_at = EXCLUDED.expires_at, created_at = now()
 `
@@ -100,11 +95,10 @@ type UpsertBrokerSessionParams struct {
 	ExpiresAt      time.Time
 	UserID         int64
 	Broker         string
-	ApiKey         string
 }
 
 // Every query filters by user_id through broker_accounts; callers take it from the session.
-// 0 rows: no account for that broker, or its api_key changed since login started.
+// 0 rows: the user has no account for that broker.
 func (q *Queries) UpsertBrokerSession(ctx context.Context, arg UpsertBrokerSessionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, upsertBrokerSession,
 		arg.AccountID,
@@ -113,7 +107,6 @@ func (q *Queries) UpsertBrokerSession(ctx context.Context, arg UpsertBrokerSessi
 		arg.ExpiresAt,
 		arg.UserID,
 		arg.Broker,
-		arg.ApiKey,
 	)
 	if err != nil {
 		return 0, err

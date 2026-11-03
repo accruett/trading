@@ -2,11 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-/** A saved broker account. The secret is never returned, only whether one is set. */
+/** A saved broker account. The secret is never returned. */
 export interface BrokerAccount {
   broker: string;
   api_key: string;
-  secret_set: boolean;
   updated_at: string;
 }
 
@@ -19,14 +18,11 @@ export interface BrokerAccountList {
 /** A saved account's connection to its broker. The access token is never returned. */
 export interface BrokerSession {
   broker: string;
-  /** stale: issued for an API key the account no longer has (Disconnect revokes it) */
-  state: 'connected' | 'expired' | 'stale' | 'disconnected';
+  state: 'connected' | 'expired' | 'disconnected';
   account_id: string;
   account_name: string;
   /** null when disconnected */
   expires_at: string | null;
-  /** false until the server can log in to this broker */
-  login_available: boolean;
 }
 
 /** GET /api/v1/broker-sessions: one entry per saved account. */

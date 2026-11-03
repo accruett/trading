@@ -239,7 +239,6 @@ func TestLoginFailuresLookTheSame(t *testing.T) {
 		{"unknown email", "nobody@example.com", testPassword},
 		{"disabled user", "bob@example.com", testPassword},
 		{"empty password", "alice@example.com", ""},
-		{"too long password", "alice@example.com", strings.Repeat("a", MaxPasswordLen+1)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
