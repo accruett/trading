@@ -58,8 +58,7 @@ flowchart LR
     cmd_trader["cmd/trader"]
   end
   subgraph internal
-    internal_auth["auth"]
-    internal_brokeraccount["brokeraccount"]
+    internal_broker_account["broker/account"]
     internal_buildinfo["buildinfo"]
     internal_config["config"]
     internal_crypt["crypt"]
@@ -70,6 +69,7 @@ flowchart LR
     internal_messaging["messaging"]
     internal_scheduler["scheduler"]
     internal_ui["ui"]
+    internal_user_auth["user/auth"]
   end
   cmd_marketd --> internal_buildinfo
   cmd_marketd --> internal_config
@@ -79,8 +79,7 @@ flowchart LR
   cmd_marketd --> internal_logger
   cmd_marketd --> internal_messaging
   cmd_marketd --> internal_scheduler
-  cmd_trader --> internal_auth
-  cmd_trader --> internal_brokeraccount
+  cmd_trader --> internal_broker_account
   cmd_trader --> internal_buildinfo
   cmd_trader --> internal_config
   cmd_trader --> internal_db
@@ -90,11 +89,10 @@ flowchart LR
   cmd_trader --> internal_messaging
   cmd_trader --> internal_scheduler
   cmd_trader --> internal_ui
-  internal_auth --> internal_db
-  internal_auth --> internal_scheduler
-  internal_brokeraccount --> internal_auth
-  internal_brokeraccount --> internal_crypt
-  internal_brokeraccount --> internal_db
+  cmd_trader --> internal_user_auth
+  internal_broker_account --> internal_crypt
+  internal_broker_account --> internal_db
+  internal_broker_account --> internal_user_auth
   internal_db --> internal_config
   internal_heartbeat --> internal_buildinfo
   internal_heartbeat --> internal_db
@@ -102,6 +100,8 @@ flowchart LR
   internal_logger --> internal_config
   internal_messaging --> internal_config
   internal_scheduler --> internal_config
+  internal_user_auth --> internal_db
+  internal_user_auth --> internal_scheduler
 ```
 <!-- END GENERATED:graph -->
 
@@ -110,8 +110,7 @@ flowchart LR
 |---|---|
 | `cmd/marketd` | Command marketd hosts the embedded NATS server and owns market data: ticks, candle building and historical sync. |
 | `cmd/trader` | Command trader serves the API and the embedded UI, runs trading logic and owns database migrations. |
-| `internal/auth` | Package auth handles user login, server-side sessions and the RequireUser middleware. |
-| `internal/brokeraccount` | Package brokeraccount stores each user's broker API credentials. |
+| `internal/broker/account` | Package account stores each user's broker API credentials. |
 | `internal/buildinfo` | Package buildinfo holds version metadata injected at build time via -ldflags. |
 | `internal/config` | Package config loads typed configuration from environment variables (and an optional .env file for local development). |
 | `internal/crypt` | Package crypt locks small secrets (broker tokens) with a 32-byte key before they are stored. |
@@ -122,6 +121,7 @@ flowchart LR
 | `internal/messaging` | Package messaging wraps NATS: the server embedded in marketd and the client connection used by both binaries. |
 | `internal/scheduler` | Package scheduler wraps gocron v2 with the conventions every job in the system follows: IST timezone, no overlapping runs, logging, panic recovery and context cancellation on shutdown. |
 | `internal/ui` | Package ui serves the Angular app embedded into the trader binary at build time. |
+| `internal/user/auth` | Package auth handles user login, server-side sessions and the RequireUser middleware. |
 <!-- END GENERATED:table -->
 
 Hand-written notes the generator cannot know:
@@ -137,7 +137,7 @@ Hand-written notes the generator cannot know:
 ```mermaid
 sequenceDiagram
   participant B as Browser (Angular)
-  participant A as auth (handler, RequireUser)
+  participant A as user/auth (handler, RequireUser)
   participant P as password
   participant D as Postgres
   B->>A: POST /api/v1/auth/login (email, password)
@@ -159,8 +159,8 @@ expired sessions. Users are created with `trader user`, there is no sign-up.
 ```mermaid
 sequenceDiagram
   participant B as Browser (/settings/brokers)
-  participant H as brokeraccount handler
-  participant S as brokeraccount.Store
+  participant H as account handler
+  participant S as account.Store
   participant C as crypt
   participant D as Postgres
   B->>H: PUT /api/v1/broker-accounts/:broker (api_key, api_secret)
@@ -189,10 +189,10 @@ sequenceDiagram
 | Route | Auth | Package |
 |---|---|---|
 | `GET /healthz`, `GET /readyz` | public | `httpserver` |
-| `POST /api/v1/auth/login` | public | `auth` |
-| `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` | session | `auth` |
+| `POST /api/v1/auth/login` | public | `user/auth` |
+| `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` | session | `user/auth` |
 | `GET /api/v1/system/status` | session | `heartbeat` |
-| `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker` | session | `brokeraccount` |
+| `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker` | session | `broker/account` |
 | anything else `GET` | public | `ui` (embedded Angular) |
 
 ### UI routes (`web/`)

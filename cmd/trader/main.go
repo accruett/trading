@@ -16,8 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/accruett/trading/internal/auth"
-	"github.com/accruett/trading/internal/brokeraccount"
+	"github.com/accruett/trading/internal/broker/account"
 	"github.com/accruett/trading/internal/buildinfo"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
@@ -27,6 +26,7 @@ import (
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
 	"github.com/accruett/trading/internal/ui"
+	"github.com/accruett/trading/internal/user/auth"
 )
 
 func main() {
@@ -124,7 +124,7 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger) error {
 	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
 	authed := api.Group("", auth.RequireUser(queries)) // everything below needs a login
 	heartbeat.RegisterRoutes(authed, queries)
-	brokeraccount.RegisterRoutes(authed, brokeraccount.NewStore(queries, cfg.SecretsKey.Key()))
+	account.RegisterRoutes(authed, account.NewStore(queries, cfg.SecretsKey.Key()))
 
 	log.Info("trader starting", "addr", cfg.HTTPAddr, "ui_embedded", uiBuilt)
 	err = httpserver.Run(ctx, cfg.HTTPAddr, router) // blocks until shutdown

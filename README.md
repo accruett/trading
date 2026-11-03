@@ -62,8 +62,8 @@ cmd/trader/main.go       API/UI binary; serve() is the boot sequence + routes
 cmd/trader/migrate.go    `trader migrate up|down|status`
 cmd/trader/user.go       `trader user ...`: manage login users from the CLI
 internal/                one package per concern; internal/heartbeat is the reference feature
-  auth/                  login/logout, server-side sessions, RequireUser middleware, session cleanup job
-  brokeraccount/         per-user broker API credentials (secret encrypted) + /api/v1/broker-accounts
+  broker/                everything about broker connections
+    account/             per-user broker API credentials (secret encrypted) + /api/v1/broker-accounts
   buildinfo/             version info injected via -ldflags
   config/                typed env config per binary, IST location
   crypt/                 encrypts small secrets at rest with SECRETS_KEY
@@ -78,6 +78,8 @@ internal/                one package per concern; internal/heartbeat is the refe
   messaging/             NATS: embedded server, client (reconnect/drain)
   scheduler/             gocron wrapper
   ui/                    serves the Angular build embedded from internal/ui/dist
+  user/                  everything about app users
+    auth/                login/logout, server-side sessions, RequireUser middleware, session cleanup job
 web/                     Angular source
 deploy/                  docker-compose (Postgres only), systemd units
 docs/                    ARCHITECTURE.md (system diagrams), FEATURE_GUIDE.md (how to add a feature)

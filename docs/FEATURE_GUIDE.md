@@ -227,7 +227,7 @@ sync time, a key). Built before the Store, handler or job that reads it.
 
 There is a middle ground: when the only need is testing a handler without a
 DB, declare a consumer interface over the `*db.Queries` methods you use and
-skip the Store. `internal/auth` does this (`sessionStore`, `userStore`).
+skip the Store. `internal/user/auth` does this (`sessionStore`, `userStore`).
 
 **Files:** `internal/<feature>/store.go` (named after the type it holds).
 
@@ -235,10 +235,10 @@ skip the Store. `internal/auth` does this (`sessionStore`, `userStore`).
 - Package comment at the top of the package's main file.
 - Sentinel errors: `var ErrNotFound = errors.New("<feature>: not found")`.
 - Domain types: plain Go names (`APIKey`, not `ApiKey`), no `json` tags.
-  Separate types when callers need different views (`Account` has the secret,
+  Separate types when callers need different views (`Credentials` has the secret,
   `Summary` does not).
 - Types holding secrets implement `String`, `GoString` and `LogValue` to
-  redact them (see `brokeraccount.Account`, `config.SecretKey`).
+  redact them (see `account.Credentials`, `config.SecretKey`).
 - `type Store struct` with unexported dependency fields, and a
   `NewStore(deps...) *Store` constructor. Return the concrete type.
 - One method per operation; `ctx context.Context` first, `userID` next for
@@ -253,7 +253,7 @@ skip the Store. `internal/auth` does this (`sessionStore`, `userStore`).
 the real DB (`make up`, `make migrate-up`, `make test-integration`). Cover the
 user scoping: user B must not see user A's rows.
 
-**Reference:** `internal/brokeraccount/store.go`.
+**Reference:** `internal/broker/account/store.go`.
 
 ### Step 6: Handler + RegisterRoutes
 
@@ -286,7 +286,7 @@ user scoping: user B must not see user A's rows.
 `httptest` requests through a real Gin router. Cover 400/404/500 paths, and
 assert secrets never appear in responses.
 
-**Reference:** `internal/brokeraccount/handler.go`, `internal/heartbeat/handler.go`.
+**Reference:** `internal/broker/account/handler.go`, `internal/heartbeat/handler.go`.
 
 ### Step 7: Scheduled job
 
@@ -312,7 +312,7 @@ end-of-day reports.
 **Test:** unit-test the job function directly with a fake; the scheduler
 wrapper is already tested.
 
-**Reference:** `internal/heartbeat/heartbeat.go`, `internal/auth/cleanup.go`.
+**Reference:** `internal/heartbeat/heartbeat.go`, `internal/user/auth/cleanup.go`.
 
 ### Step 8: NATS subject
 
@@ -347,7 +347,7 @@ In `cmd/trader/main.go` (or `cmd/marketd/main.go`), `serve()` is the boot
 sequence. Constructing things here is the dependency injection; there is no
 container.
 
-- Construct the Store next to its use: `brokeraccount.NewStore(queries, key)`.
+- Construct the Store next to its use: `account.NewStore(queries, key)`.
 - Jobs: `Schedule(...)` **before** `sched.Start()`.
 - Routes: one line in the `/api/v1` group, `authed` unless public.
 - Anything with a cleanup: `defer` it right after it starts.
@@ -414,12 +414,17 @@ sequenceDiagram
 
 ## Naming conventions
 
-- **Packages**: short, lowercase, singular, no underscores: `brokeraccount`.
+- **Packages**: short, lowercase, singular, no underscores: `account`.
+- **Nested packages**: packages may nest under a domain directory
+  (`broker/account`, `user/auth`). The package name is always the leaf
+  directory name. Leaf names must be unique across `internal/`, so no import
+  ever needs an alias. Where the leaf name alone is vague, put the context in
+  identifiers (`auth.CurrentUser`), never in the package name.
 - **Files**: named after what they contain (`store.go` holds `Store`,
   `handler.go` holds `handler`, `cleanup.go` holds the cleanup job). Go
   ignores file names except `_test.go` and build suffixes like `_linux.go`.
-- **No stutter**: names are read with the package, so `brokeraccount.Store`,
-  not `brokeraccount.BrokerAccountStore`; `auth.CurrentUser`.
+- **No stutter**: names are read with the package, so `account.Store`,
+  not `account.AccountStore`; `auth.CurrentUser`.
 - **Constructors**: `NewX`; just `New` when the type matches the package
   (`scheduler.New`).
 - **Exported vs unexported**: capitalised names are the package's API. Keep
@@ -443,9 +448,9 @@ not commitments.
 | Feature | Binary | 1-2 SQL | 3 pgx | 4 Config | 5 Store | 6 Handler | 7 Job | 8 NATS |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `heartbeat` | both | ✓ | — | — | — (queries direct) | ✓ | ✓ | — |
-| `auth` | trader | ✓ | — | — | — (interfaces over queries) | ✓ | ✓ cleanup | — |
-| `brokeraccount` | trader | ✓ | — | ✓ `SECRETS_KEY` | ✓ encryption, ErrNotFound | ✓ | — | — |
-| Kite login (planned) | trader | ✓ access token | — | ✓ | ✓ `Service`: Kite `Client` + stores | ✓ redirect/callback | ✓ expiry | — |
+| `user/auth` | trader | ✓ | — | — | — (interfaces over queries) | ✓ | ✓ cleanup | — |
+| `broker/account` | trader | ✓ | — | ✓ `SECRETS_KEY` | ✓ encryption, ErrNotFound | ✓ | — | — |
+| `broker/session`: Kite login (planned) | trader | ✓ access token | — | ✓ | ✓ `Service`: Kite `Client` + stores | ✓ redirect/callback | ✓ expiry | — |
 | Instruments sync (planned) | marketd | ✓ | ✓ bulk upsert | — | ✓ | later | ✓ daily | ✓ updated event |
 | Live ticks → live candles (planned) | marketd | — (ticks not stored) | — | — | — (in-memory candle builder) | — | — | ✓ `market.v1.tick.*` / candle subjects |
 

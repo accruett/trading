@@ -1,4 +1,4 @@
-package brokeraccount
+package account
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/accruett/trading/internal/auth"
+	"github.com/accruett/trading/internal/user/auth"
 )
 
 // maxFieldLen caps api_key and api_secret (in characters).
@@ -21,7 +21,7 @@ var errFieldMsg = fmt.Sprintf("api_key and api_secret are required, at most %d c
 
 // accountStore is the part of *Store the handlers use; tests pass a fake.
 type accountStore interface {
-	Save(ctx context.Context, userID int64, a Account) error
+	Save(ctx context.Context, userID int64, a Credentials) error
 	List(ctx context.Context, userID int64) ([]Summary, error)
 	Delete(ctx context.Context, userID int64, broker string) error
 }
@@ -98,7 +98,7 @@ func (h *handler) save(c *gin.Context) {
 		return
 	}
 	err := h.store.Save(c.Request.Context(), auth.CurrentUser(c).ID,
-		Account{Broker: broker, APIKey: apiKey, APISecret: apiSecret})
+		Credentials{Broker: broker, APIKey: apiKey, APISecret: apiSecret})
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save broker account"})

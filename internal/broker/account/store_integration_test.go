@@ -1,6 +1,6 @@
 //go:build integration
 
-package brokeraccount_test
+package account_test
 
 import (
 	"bytes"
@@ -10,7 +10,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/accruett/trading/internal/brokeraccount"
+	"github.com/accruett/trading/internal/broker/account"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/crypt"
 	"github.com/accruett/trading/internal/db"
@@ -56,9 +56,9 @@ func TestStore(t *testing.T) {
 		t.Fatalf("CreateUser B: %v", err)
 	}
 
-	store := brokeraccount.NewStore(queries, newKey(t))
+	store := account.NewStore(queries, newKey(t))
 	const secret = "integration-secret-0123456789"
-	acct := brokeraccount.Account{Broker: "zerodha", APIKey: "key-a", APISecret: secret}
+	acct := account.Credentials{Broker: "zerodha", APIKey: "key-a", APISecret: secret}
 
 	// save then get round-trips
 	if err := store.Save(ctx, userA, acct); err != nil {
@@ -84,7 +84,7 @@ func TestStore(t *testing.T) {
 	}
 
 	// saving again updates the row instead of adding one
-	acct2 := brokeraccount.Account{Broker: "zerodha", APIKey: "key-a2", APISecret: secret + "-v2"}
+	acct2 := account.Credentials{Broker: "zerodha", APIKey: "key-a2", APISecret: secret + "-v2"}
 	if err := store.Save(ctx, userA, acct2); err != nil {
 		t.Fatalf("Save (2nd): %v", err)
 	}
@@ -100,13 +100,13 @@ func TestStore(t *testing.T) {
 	}
 
 	// user B can't get, list or delete user A's account
-	if _, err := store.Get(ctx, userB, "zerodha"); !errors.Is(err, brokeraccount.ErrNotFound) {
+	if _, err := store.Get(ctx, userB, "zerodha"); !errors.Is(err, account.ErrNotFound) {
 		t.Errorf("Get as B: err = %v, want ErrNotFound", err)
 	}
 	if list, err := store.List(ctx, userB); err != nil || len(list) != 0 {
 		t.Errorf("List as B = %v, %v; want empty", list, err)
 	}
-	if err := store.Delete(ctx, userB, "zerodha"); !errors.Is(err, brokeraccount.ErrNotFound) {
+	if err := store.Delete(ctx, userB, "zerodha"); !errors.Is(err, account.ErrNotFound) {
 		t.Errorf("Delete as B: err = %v, want ErrNotFound", err)
 	}
 	if _, err := store.Get(ctx, userA, "zerodha"); err != nil {
@@ -123,7 +123,7 @@ func TestStore(t *testing.T) {
 	}
 
 	// a different key can't decrypt
-	other := brokeraccount.NewStore(queries, newKey(t))
+	other := account.NewStore(queries, newKey(t))
 	if _, err := other.Get(ctx, userA, "zerodha"); !errors.Is(err, crypt.ErrDecrypt) {
 		t.Errorf("Get with wrong key: err = %v, want ErrDecrypt", err)
 	}
@@ -132,7 +132,7 @@ func TestStore(t *testing.T) {
 	if err := store.Delete(ctx, userA, "zerodha"); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if _, err := store.Get(ctx, userA, "zerodha"); !errors.Is(err, brokeraccount.ErrNotFound) {
+	if _, err := store.Get(ctx, userA, "zerodha"); !errors.Is(err, account.ErrNotFound) {
 		t.Errorf("Get after delete: err = %v, want ErrNotFound", err)
 	}
 }

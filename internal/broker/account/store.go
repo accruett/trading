@@ -1,7 +1,7 @@
-// Package brokeraccount stores each user's broker API credentials. The API
+// Package account stores each user's broker API credentials. The API
 // secret is encrypted with internal/crypt; Store is the only code that sees
 // the ciphertext, and every lookup is scoped to a user ID.
-package brokeraccount
+package account
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 )
 
 // ErrNotFound means the user has no account for that broker.
-var ErrNotFound = errors.New("brokeraccount: not found")
+var ErrNotFound = errors.New("broker account: not found")
 
 // supported lists the brokers a user can save credentials for. It lives in Go
 // rather than a DB CHECK so adding a broker needs no migration.
@@ -30,9 +30,9 @@ func Supported() []string { return slices.Clone(supported) }
 // IsSupported reports whether broker is one of Supported().
 func IsSupported(broker string) bool { return slices.Contains(supported, broker) }
 
-// Account is a full set of broker credentials, secret included. It is for
+// Credentials is a full set of broker credentials, secret included. It is for
 // server-side use (building a broker client); never send it to a client.
-type Account struct {
+type Credentials struct {
 	Broker    string
 	APIKey    string
 	APISecret string
@@ -40,17 +40,17 @@ type Account struct {
 
 const redacted = "[redacted]"
 
-// String hides APISecret, so printing an Account can't leak it. It is on a
+// String hides APISecret, so printing Credentials can't leak it. It is on a
 // value receiver so copies are redacted too.
-func (a Account) String() string {
+func (a Credentials) String() string {
 	return fmt.Sprintf("{Broker:%s APIKey:%s APISecret:%s}", a.Broker, a.APIKey, redacted)
 }
 
 // GoString hides APISecret for %#v.
-func (a Account) GoString() string { return "brokeraccount.Account" + a.String() }
+func (a Credentials) GoString() string { return "account.Credentials" + a.String() }
 
 // LogValue hides APISecret in slog output.
-func (a Account) LogValue() slog.Value {
+func (a Credentials) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.String("broker", a.Broker),
 		slog.String("api_key", a.APIKey),
@@ -77,7 +77,7 @@ func NewStore(q *db.Queries, key *[32]byte) *Store {
 }
 
 // Save creates or replaces the user's account for a.Broker.
-func (s *Store) Save(ctx context.Context, userID int64, a Account) error {
+func (s *Store) Save(ctx context.Context, userID int64, a Credentials) error {
 	err := s.q.UpsertBrokerAccount(ctx, db.UpsertBrokerAccountParams{
 		UserID:       userID,
 		Broker:       a.Broker,
@@ -92,20 +92,20 @@ func (s *Store) Save(ctx context.Context, userID int64, a Account) error {
 
 // Get returns the user's account for broker with the secret decrypted, or
 // ErrNotFound.
-func (s *Store) Get(ctx context.Context, userID int64, broker string) (Account, error) {
+func (s *Store) Get(ctx context.Context, userID int64, broker string) (Credentials, error) {
 	row, err := s.q.GetBrokerAccount(ctx, db.GetBrokerAccountParams{UserID: userID, Broker: broker})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Account{}, ErrNotFound
+		return Credentials{}, ErrNotFound
 	}
 	if err != nil {
-		return Account{}, fmt.Errorf("get %s account: %w", broker, err)
+		return Credentials{}, fmt.Errorf("get %s account: %w", broker, err)
 	}
 	secret, err := crypt.Decrypt(s.key, row.ApiSecretEnc)
 	if err != nil {
 		// wrong SECRETS_KEY or a tampered row
-		return Account{}, fmt.Errorf("decrypt %s secret: %w", broker, err)
+		return Credentials{}, fmt.Errorf("decrypt %s secret: %w", broker, err)
 	}
-	return Account{Broker: row.Broker, APIKey: row.ApiKey, APISecret: string(secret)}, nil
+	return Credentials{Broker: row.Broker, APIKey: row.ApiKey, APISecret: string(secret)}, nil
 }
 
 // List returns the user's accounts without secrets, ordered by broker.

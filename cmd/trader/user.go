@@ -18,9 +18,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/term"
 
-	"github.com/accruett/trading/internal/auth"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/user/auth"
 )
 
 const userUsage = `usage: trader user <command> [flags]

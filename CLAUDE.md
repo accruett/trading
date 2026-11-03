@@ -13,7 +13,10 @@ Angular UI. Currently **infrastructure only**; features are built on top.
 - `cmd/trader`: Gin API (`/api/v1`) + embedded Angular UI on `:8080`, trading
   logic, owns migrations (`trader migrate up|down|status`).
 - `internal/<concern>`: one package per concern (`db`, `messaging`, `scheduler`,
-  `httpserver`, `config`, `logger`, `ui`, `buildinfo`, `heartbeat`).
+  `httpserver`, `config`, `logger`, `ui`, `buildinfo`, `heartbeat`). Related
+  concerns nest under a domain directory: `internal/broker/account` (broker API
+  credentials), `internal/user/auth` (app login and sessions). The package name
+  is the leaf directory name, and leaf names are unique across `internal/`.
 - `docs/ARCHITECTURE.md`: diagrams of the system, packages, flows and data.
   Keep it current: any change to a flow, route, table, NATS subject or package
   responsibility updates it in the same commit; `make arch` refreshes the
@@ -55,7 +58,7 @@ Run `make fmt lint test` after Go changes; `make sqlc-check` if SQL changed.
 
 Full step-by-step guide (which blocks a feature needs, build order, diagrams):
 `docs/FEATURE_GUIDE.md`. Follow `internal/heartbeat` (the reference feature
-package) and `internal/brokeraccount` (Store + handler with a consumer interface):
+package) and `internal/broker/account` (Store + handler with a consumer interface):
 
 1. **SQL**: schema change → `make migration name=<snake_case>` in
    `internal/db/migrations`; queries → `internal/db/queries/<feature>.sql`

@@ -1,4 +1,4 @@
-package brokeraccount
+package account
 
 import (
 	"bytes"
@@ -16,8 +16,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/accruett/trading/internal/auth"
 	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/user/auth"
 )
 
 const (
@@ -38,22 +38,22 @@ func (fakeSessions) DeleteUserSession(context.Context, []byte) error            
 // fakeStore keeps accounts in memory, keyed by user then broker.
 type fakeStore struct {
 	mu       sync.Mutex
-	accounts map[int64]map[string]Account
+	accounts map[int64]map[string]Credentials
 	err      error // returned by every call when set
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{accounts: map[int64]map[string]Account{}}
+	return &fakeStore{accounts: map[int64]map[string]Credentials{}}
 }
 
-func (f *fakeStore) Save(_ context.Context, userID int64, a Account) error {
+func (f *fakeStore) Save(_ context.Context, userID int64, a Credentials) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return f.err
 	}
 	if f.accounts[userID] == nil {
-		f.accounts[userID] = map[string]Account{}
+		f.accounts[userID] = map[string]Credentials{}
 	}
 	f.accounts[userID][a.Broker] = a
 	return nil
@@ -148,7 +148,7 @@ func TestSaveTrimsAndUsesSessionUser(t *testing.T) {
 		t.Fatalf("status = %d, want 204", w.Code)
 	}
 	got := store.accounts[testUserID]["zerodha"]
-	want := Account{Broker: "zerodha", APIKey: "key1", APISecret: testSecret}
+	want := Credentials{Broker: "zerodha", APIKey: "key1", APISecret: testSecret}
 	if got != want {
 		t.Errorf("saved %#v, want broker=zerodha key=key1 and trimmed secret", got)
 	}
@@ -197,7 +197,7 @@ func TestDelete(t *testing.T) {
 	}
 
 	// a row for a broker no longer in Supported can still be deleted
-	store.accounts[testUserID] = map[string]Account{"retired": {Broker: "retired", APIKey: "k", APISecret: "s"}}
+	store.accounts[testUserID] = map[string]Credentials{"retired": {Broker: "retired", APIKey: "k", APISecret: "s"}}
 	if w := do(t, r, http.MethodDelete, "/api/v1/broker-accounts/retired", ""); w.Code != http.StatusNoContent {
 		t.Errorf("delete retired broker: status = %d, want 204", w.Code)
 	}
@@ -233,7 +233,7 @@ func TestStoreErrorsAre500WithoutDetails(t *testing.T) {
 }
 
 func TestAccountRedaction(t *testing.T) {
-	a := Account{Broker: "zerodha", APIKey: "key1", APISecret: testSecret}
+	a := Credentials{Broker: "zerodha", APIKey: "key1", APISecret: testSecret}
 	var logBuf bytes.Buffer
 	slog.New(slog.NewTextHandler(&logBuf, nil)).Info("acct", "a", a)
 	for name, s := range map[string]string{
