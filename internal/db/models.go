@@ -6,6 +6,8 @@ package db
 
 import (
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type BrokerAccount struct {
@@ -25,6 +27,21 @@ type BrokerSession struct {
 	AccessTokenEnc  []byte
 	ExpiresAt       time.Time
 	CreatedAt       time.Time
+}
+
+type Instrument struct {
+	InstrumentToken int64
+	ExchangeToken   int64
+	Exchange        string
+	Tradingsymbol   string
+	Name            string
+	Segment         string
+	InstrumentType  string
+	Expiry          pgtype.Date
+	StrikePaise     int64
+	TickSizePaise   int64
+	LotSize         int64
+	SyncedAt        time.Time
 }
 
 type ServiceHeartbeat struct {

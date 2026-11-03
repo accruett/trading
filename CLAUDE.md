@@ -81,7 +81,8 @@ package) and `internal/broker/account` (Store + handler with a consumer interfac
 
 ## Code conventions
 
-- **Time**: store `timestamptz` only, DB sessions are UTC; use `config.IST` for
+- **Time**: store `timestamptz` only, DB sessions are UTC; calendar days with no
+  time of day (instrument expiry) are `date`. Use `config.IST` for
   market-hours logic; cron expressions are evaluated in IST.
 - **API**: map DB models to response structs (DB columns are not the API).
   Errors are JSON `{"error": "..."}`; attach the real error with `c.Error(err)`

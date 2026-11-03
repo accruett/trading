@@ -149,6 +149,8 @@ database, applied by `trader migrate`, even for tables only `marketd` uses.
 **Checklist:**
 - `-- +goose Up` and `-- +goose Down` sections; Down must undo Up.
 - Times are `timestamptz`; sessions are UTC.
+- A calendar day with no time of day (an instrument's expiry) is `date`, not
+  `timestamptz`, so it can't shift a day between IST and UTC.
 - Foreign keys to `users(id)` with `ON DELETE CASCADE` for per-user data.
 - Unique constraints that encode business rules (one account per user per
   broker = `UNIQUE (user_id, broker)`), so the DB enforces them.
@@ -459,8 +461,8 @@ not commitments.
 | `user/auth` | trader | ✓ | — | — | — (interfaces over queries) | ✓ | ✓ cleanup | — |
 | `broker/account` | trader | ✓ | — | ✓ `SECRETS_KEY` | ✓ encryption, ErrNotFound | ✓ | — | — |
 | `broker/session` | trader | ✓ access token | — | — | ✓ encryption, `Authenticator` interface | ✓ login/callback/status/disconnect | — (expiry check planned) | — (session event planned) |
-| `broker/zerodha`: Kite authenticator (planned) | trader | — | — | — | — (implements `session.Authenticator`) | — | — | — |
-| Instruments sync (planned) | marketd | ✓ | ✓ bulk upsert | — | ✓ | later | ✓ daily | ✓ updated event |
+| `broker/zerodha` | trader + marketd | — | — | — | — (implements `session.Authenticator` and `instrument.Fetcher`) | — | — | — |
+| `market/instrument` | marketd | ✓ table only (no queries yet) | ✓ COPY replace | — | ✓ `Replace` in one tx, `Fetcher` type | later (search) | ✓ daily 08:30 IST + on start | — (event when the ticker needs it) |
 | Live ticks → live candles (planned) | marketd | — (ticks not stored) | — | — | — (in-memory candle builder) | — | — | ✓ `market.v1.tick.*` / candle subjects |
 
 ## Trading-specific checks

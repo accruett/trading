@@ -13,10 +13,12 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/accruett/trading/internal/broker/zerodha"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
 	"github.com/accruett/trading/internal/logger"
+	"github.com/accruett/trading/internal/market/instrument"
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
 	"github.com/accruett/trading/internal/system/buildinfo"
@@ -86,6 +88,9 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 	}
 	defer sched.Stop()
 	if err := heartbeat.Schedule(ctx, sched, queries, "marketd"); err != nil {
+		return err
+	}
+	if err := instrument.Schedule(ctx, sched, instrument.NewStore(pool), zerodha.Instruments, log); err != nil {
 		return err
 	}
 	sched.Start()

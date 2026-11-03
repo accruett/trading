@@ -27,7 +27,7 @@ flowchart LR
   end
   subgraph marketd["cmd/marketd (health :8081)"]
     NATS[("embedded NATS<br/>+ JetStream")]
-    MJobs["scheduler jobs<br/>heartbeat"]
+    MJobs["scheduler jobs<br/>heartbeat, instruments sync"]
   end
   PG[("Postgres 17<br/>+ TimescaleDB")]
   Kite["Zerodha Kite<br/>Connect API"]
@@ -39,7 +39,8 @@ flowchart LR
   MJobs --> PG
   trader -.->|"NATS client (reconnects)"| NATS
   API -->|"login, callback, revoke<br/>(gokiteconnect)"| Kite
-  Kite -.->|"planned: market data"| marketd
+  MJobs -->|"instruments file, daily + on start<br/>(public, gokiteconnect)"| Kite
+  Kite -.->|"planned: ticks"| marketd
 ```
 
 Start-up order (both binaries, cleanup runs in reverse): Postgres → schema
@@ -67,6 +68,7 @@ flowchart LR
     internal_db["db"]
     internal_httpserver["httpserver"]
     internal_logger["logger"]
+    internal_market_instrument["market/instrument"]
     internal_messaging["messaging"]
     internal_scheduler["scheduler"]
     internal_system_buildinfo["system/buildinfo"]
@@ -74,10 +76,12 @@ flowchart LR
     internal_ui["ui"]
     internal_user_auth["user/auth"]
   end
+  cmd_marketd --> internal_broker_zerodha
   cmd_marketd --> internal_config
   cmd_marketd --> internal_db
   cmd_marketd --> internal_httpserver
   cmd_marketd --> internal_logger
+  cmd_marketd --> internal_market_instrument
   cmd_marketd --> internal_messaging
   cmd_marketd --> internal_scheduler
   cmd_marketd --> internal_system_buildinfo
@@ -105,8 +109,10 @@ flowchart LR
   internal_broker_zerodha --> internal_broker_account
   internal_broker_zerodha --> internal_broker_session
   internal_broker_zerodha --> internal_config
+  internal_broker_zerodha --> internal_market_instrument
   internal_db --> internal_config
   internal_logger --> internal_config
+  internal_market_instrument --> internal_scheduler
   internal_messaging --> internal_config
   internal_scheduler --> internal_config
   internal_system_heartbeat --> internal_db
@@ -130,6 +136,7 @@ flowchart LR
 | `internal/db` | Package db is everything Postgres: the connection pool, migrations (migrations/*.sql) and the typed queries that sqlc generates from queries/*.sql. |
 | `internal/httpserver` | Package httpserver builds the Gin router both binaries use (middleware, /healthz, /readyz, UI fallback) and runs it with graceful shutdown. |
 | `internal/logger` | Package logger builds the process-wide slog logger. |
+| `internal/market/instrument` | Package instrument keeps today's tradable instruments (stocks, indices, futures, options) in Postgres. |
 | `internal/messaging` | Package messaging wraps NATS: the server embedded in marketd and the client connection used by both binaries. |
 | `internal/scheduler` | Package scheduler wraps gocron v2 with the conventions every job in the system follows: IST timezone, no overlapping runs, logging, panic recovery and context cancellation on shutdown. |
 | `internal/system/buildinfo` | Package buildinfo holds version metadata injected at build time via -ldflags. |
@@ -143,7 +150,7 @@ Hand-written notes the generator cannot know:
 - `internal/db` also holds sqlc output (`*.sql.go`, `models.go`, `db.go`).
   Never edit those; change `queries/*.sql` or add a migration, then `make sqlc`.
 - `internal/system/heartbeat` is the reference layout for a new feature package.
-- Features live under `internal/<domain>/<feature>` (`broker`, `user`,
+- Features live under `internal/<domain>/<feature>` (`broker`, `market`, `user`,
   `system`); shared infrastructure stays flat at `internal/<name>`.
 
 ## 3. Flows
@@ -234,6 +241,30 @@ broker, best-effort. The token is never returned by the API.
   06:00 IST, when Kite invalidates every access token.
 - `Revoke`: `DELETE /session/token`.
 
+### Instruments sync
+
+```mermaid
+sequenceDiagram
+  participant J as instrument job (marketd)
+  participant Z as zerodha.Instruments
+  participant K as Kite /instruments (public)
+  participant S as instrument.Store
+  participant D as Postgres
+  J->>Z: on marketd start, then daily 08:30 IST
+  Z->>K: GET /instruments (no API key or token)
+  K-->>Z: CSV, all exchanges
+  Z->>Z: keep NSE, BSE, NFO, BFO; rupees → paise; expiry → date
+  Z-->>J: []Instrument (empty → error, table kept)
+  J->>S: Replace(list)
+  S->>D: one tx: DELETE instruments + COPY new rows
+```
+
+The table mirrors today's file: expired contracts disappear on the next sync,
+so nothing may hold a foreign key to `instruments`. A failed first sync is
+logged and marketd starts anyway with yesterday's rows. CDS is skipped because
+its ₹0.0025 tick doesn't fit paise. The download gets a 1-minute timeout
+(gokiteconnect's default is 7s).
+
 ### Heartbeat and system status
 
 ```mermaid
@@ -280,6 +311,15 @@ erDiagram
     timestamptz started_at
     timestamptz last_seen_at
   }
+  instruments {
+    bigint instrument_token PK
+    text exchange "unique with tradingsymbol"
+    text tradingsymbol
+    date expiry "NULL for cash/index"
+    bigint tick_size_paise
+    bigint lot_size
+    timestamptz synced_at
+  }
 ```
 
 | Migration | Adds |
@@ -289,6 +329,7 @@ erDiagram
 | `00003_users` | `users`, `user_sessions` |
 | `00004_broker_accounts` | `broker_accounts` (secret stored encrypted) |
 | `00005_broker_sessions` | `broker_sessions` (access token stored encrypted) |
+| `00006_instruments` | `instruments` (replaced daily by marketd; prices in paise) |
 
 ### NATS subjects and streams
 
@@ -304,4 +345,5 @@ created by `marketd` only, and are listed here.
 | Per-user broker credentials (encrypted) | done |
 | Broker session management (login/callback, encrypted token, status, disconnect; broker-neutral) | done |
 | Kite authenticator (`gokiteconnect`) for broker sessions | done |
+| Instruments sync in `marketd` (NSE/BSE/NFO/BFO, daily + on start) | done |
 | Market data in `marketd` (ticks, candles) | planned |
