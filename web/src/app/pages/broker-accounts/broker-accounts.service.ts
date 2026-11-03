@@ -64,4 +64,9 @@ export class BrokerAccountsService {
   loginUrl(broker: string): string {
     return `${this.sessionsBase}/${encodeURIComponent(broker)}/login`;
   }
+
+  /** The absolute URL the broker redirects back to; registered in the broker's developer app. */
+  callbackUrl(broker: string): string {
+    return `${window.location.origin}${this.sessionsBase}/${encodeURIComponent(broker)}/callback`;
+  }
 }

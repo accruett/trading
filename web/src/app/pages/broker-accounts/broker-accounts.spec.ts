@@ -9,9 +9,7 @@ import { BrokerAccountList, BrokerSession } from './broker-accounts.service';
 
 const accounts: BrokerAccountList = {
   supported: ['zerodha'],
-  accounts: [
-    { broker: 'zerodha', api_key: 'k', updated_at: '2026-11-02T04:30:00Z' },
-  ],
+  accounts: [{ broker: 'zerodha', api_key: 'k', updated_at: '2026-11-02T04:30:00Z' }],
 };
 
 function session(state: BrokerSession['state']): BrokerSession {
@@ -68,6 +66,13 @@ describe('BrokerAccounts', () => {
     expect(el.querySelector('.connection')).toBeNull();
   });
 
+  it('shows the redirect URL to register with the broker', async () => {
+    const { el } = await open('/settings/brokers', []);
+    expect(el.querySelector('.redirect code')?.textContent?.trim()).toBe(
+      `${window.location.origin}/api/v1/broker-sessions/zerodha/callback`,
+    );
+  });
+
   it('shows a supported broker name in the login notice', async () => {
     const { text } = await open('/settings/brokers?session=ok&broker=zerodha', []);
     expect(text()).toContain('Connected to zerodha.');
@@ -86,7 +91,9 @@ describe('BrokerAccounts', () => {
     const { el, text } = await open('/settings/brokers', [session('expired')]);
     expect(text()).toContain('Expired');
     expect(el.querySelector('a.button')?.textContent?.trim()).toBe('Reconnect');
-    const buttons = [...el.querySelectorAll('.connection button')].map((b) => b.textContent?.trim());
+    const buttons = [...el.querySelectorAll('.connection button')].map((b) =>
+      b.textContent?.trim(),
+    );
     expect(buttons).toContain('Disconnect');
   });
 });

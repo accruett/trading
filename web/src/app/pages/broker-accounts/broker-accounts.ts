@@ -48,6 +48,15 @@ const loginMessages: Record<string, { text: (broker: string) => string; error: b
           [placeholder]="account() ? 'Enter a new secret to replace it' : ''"
         />
       </label>
+      <div class="redirect">
+        <span class="muted">Redirect URL for your {{ broker() }} developer app:</span>
+        <div class="actions">
+          <code>{{ callbackUrl() }}</code>
+          <button type="button" class="secondary" (click)="copyCallbackUrl()">
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        </div>
+      </div>
       @if (account(); as a) {
         <p class="muted">
           Secret saved · updated {{ a.updated_at | date: 'dd MMM yyyy, HH:mm' : '+0530' }} IST
@@ -108,6 +117,18 @@ const loginMessages: Record<string, { text: (broker: string) => string; error: b
       align-items: center;
       gap: 0.5rem;
     }
+    .redirect {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      font-size: 0.9rem;
+    }
+    .redirect code {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      user-select: all;
+    }
     .connection {
       display: flex;
       flex-direction: column;
@@ -166,8 +187,18 @@ export class BrokerCard {
     disconnected: 'Not connected',
   };
 
+  protected readonly copied = signal(false);
+
   protected loginUrl(): string {
     return this.svc.loginUrl(this.broker());
+  }
+
+  protected callbackUrl(): string {
+    return this.svc.callbackUrl(this.broker());
+  }
+
+  protected copyCallbackUrl(): void {
+    void navigator.clipboard.writeText(this.callbackUrl()).then(() => this.copied.set(true));
   }
 
   constructor() {
