@@ -13,14 +13,14 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/accruett/trading/internal/buildinfo"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
-	"github.com/accruett/trading/internal/heartbeat"
 	"github.com/accruett/trading/internal/httpserver"
 	"github.com/accruett/trading/internal/logger"
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
+	"github.com/accruett/trading/internal/system/buildinfo"
+	"github.com/accruett/trading/internal/system/heartbeat"
 )
 
 func main() {

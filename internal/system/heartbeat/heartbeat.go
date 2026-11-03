@@ -11,9 +11,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/accruett/trading/internal/buildinfo"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/scheduler"
+	"github.com/accruett/trading/internal/system/buildinfo"
 )
 
 // Interval between heartbeats. A row older than ~3×Interval means the service is down.

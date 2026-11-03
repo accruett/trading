@@ -4,7 +4,7 @@ SHELL := /bin/bash
 VERSION    ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT     ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
-BI         := github.com/accruett/trading/internal/buildinfo
+BI         := github.com/accruett/trading/internal/system/buildinfo
 LDFLAGS    := -s -w -X $(BI).Version=$(VERSION) -X $(BI).Commit=$(COMMIT) -X $(BI).BuildTime=$(BUILD_TIME)
 
 # Dev tools pinned per project and run via `go run`, so nothing global is

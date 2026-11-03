@@ -6,8 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/accruett/trading/internal/buildinfo"
 	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/system/buildinfo"
 )
 
 // handler is this feature's "controller": it holds what the actions need,

@@ -26,14 +26,14 @@ Steps are numbered in build order: each one only depends on steps before it.
 
 ## Mental model
 
-A feature is a Go package, `internal/<feature>/`, grouped by **what it is
+A feature is a Go package, `internal/<domain>/<feature>/`, grouped by **what it is
 about**, not by role. Inside it, each layer translates data and errors into its
 own vocabulary and knows nothing about the layers above it:
 
 | Layer | Speaks | Data shape | Errors |
 | --- | --- | --- | --- |
 | sqlc (`internal/db`) | SQL rows | `db.BrokerAccount` (generated) | `pgx.ErrNoRows`, driver errors |
-| Store (`store.go`) | the domain | `Account`, `Summary` | `ErrNotFound`, wrapped errors |
+| Store (`store.go`) | the domain | `Credentials`, `Summary` | `ErrNotFound`, wrapped errors |
 | Handler (`handler.go`) | HTTP | `summaryResponse` (JSON tags) | status codes + `{"error": "..."}` |
 
 If `store.go` imports `gin`, or `handler.go` imports `pgx`, a layer is leaking.
@@ -229,7 +229,7 @@ There is a middle ground: when the only need is testing a handler without a
 DB, declare a consumer interface over the `*db.Queries` methods you use and
 skip the Store. `internal/user/auth` does this (`sessionStore`, `userStore`).
 
-**Files:** `internal/<feature>/store.go` (named after the type it holds).
+**Files:** `internal/<domain>/<feature>/store.go` (named after the type it holds).
 
 **Checklist:**
 - Package comment at the top of the package's main file.
@@ -259,7 +259,7 @@ user scoping: user B must not see user A's rows.
 
 **When:** the UI or an API client needs the feature.
 
-**Files:** `internal/<feature>/handler.go`.
+**Files:** `internal/<domain>/<feature>/handler.go`.
 
 **Checklist:**
 - Consumer interface in this file, unexported, listing **only** the methods
@@ -286,14 +286,14 @@ user scoping: user B must not see user A's rows.
 `httptest` requests through a real Gin router. Cover 400/404/500 paths, and
 assert secrets never appear in responses.
 
-**Reference:** `internal/broker/account/handler.go`, `internal/heartbeat/handler.go`.
+**Reference:** `internal/broker/account/handler.go`, `internal/system/heartbeat/handler.go`.
 
 ### Step 7: Scheduled job
 
 **When:** something runs on a timer: daily instrument sync, session cleanup,
 end-of-day reports.
 
-**Files:** `internal/<feature>/<feature>.go` or a file named after the job
+**Files:** `internal/<domain>/<feature>/<feature>.go` or a file named after the job
 (`cleanup.go`).
 
 **Checklist:**
@@ -312,7 +312,7 @@ end-of-day reports.
 **Test:** unit-test the job function directly with a fake; the scheduler
 wrapper is already tested.
 
-**Reference:** `internal/heartbeat/heartbeat.go`, `internal/user/auth/cleanup.go`.
+**Reference:** `internal/system/heartbeat/heartbeat.go`, `internal/user/auth/cleanup.go`.
 
 ### Step 8: NATS subject
 
@@ -415,8 +415,15 @@ sequenceDiagram
 ## Naming conventions
 
 - **Packages**: short, lowercase, singular, no underscores: `account`.
-- **Nested packages**: packages may nest under a domain directory
-  (`broker/account`, `user/auth`). The package name is always the leaf
+- **Where a package goes**: features (packages that own data, routes or jobs
+  for one area of the business) live under a domain directory,
+  `internal/<domain>/<feature>` (`broker/account`, `user/auth`,
+  `system/heartbeat`). Shared infrastructure that features build on (`config`,
+  `crypt`, `db`, `httpserver`, `logger`, `messaging`, `scheduler`, `ui`) stays
+  flat at `internal/<name>`. A new domain gets its own directory with its first
+  feature (e.g. `market/instruments`); don't create empty domain directories
+  or wrapper directories like `platform/` or `infra/`.
+- **Nested packages**: the package name is always the leaf
   directory name. Leaf names must be unique across `internal/`, so no import
   ever needs an alias. Where the leaf name alone is vague, put the context in
   identifiers (`auth.CurrentUser`), never in the package name.
@@ -447,7 +454,7 @@ not commitments.
 
 | Feature | Binary | 1-2 SQL | 3 pgx | 4 Config | 5 Store | 6 Handler | 7 Job | 8 NATS |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `heartbeat` | both | ✓ | — | — | — (queries direct) | ✓ | ✓ | — |
+| `system/heartbeat` | both | ✓ | — | — | — (queries direct) | ✓ | ✓ | — |
 | `user/auth` | trader | ✓ | — | — | — (interfaces over queries) | ✓ | ✓ cleanup | — |
 | `broker/account` | trader | ✓ | — | ✓ `SECRETS_KEY` | ✓ encryption, ErrNotFound | ✓ | — | — |
 | `broker/session`: Kite login (planned) | trader | ✓ access token | — | ✓ | ✓ `Service`: Kite `Client` + stores | ✓ redirect/callback | ✓ expiry | — |

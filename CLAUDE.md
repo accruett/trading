@@ -12,11 +12,14 @@ Angular UI. Currently **infrastructure only**; features are built on top.
 - `cmd/marketd`: hosts embedded NATS + JetStream, owns market data. Health on `:8081`.
 - `cmd/trader`: Gin API (`/api/v1`) + embedded Angular UI on `:8080`, trading
   logic, owns migrations (`trader migrate up|down|status`).
-- `internal/<concern>`: one package per concern (`db`, `messaging`, `scheduler`,
-  `httpserver`, `config`, `logger`, `ui`, `buildinfo`, `heartbeat`). Related
-  concerns nest under a domain directory: `internal/broker/account` (broker API
-  credentials), `internal/user/auth` (app login and sessions). The package name
-  is the leaf directory name, and leaf names are unique across `internal/`.
+- `internal/<name>`: shared infrastructure, flat (`config`, `crypt`, `db`,
+  `httpserver`, `logger`, `messaging`, `scheduler`, `ui`).
+- `internal/<domain>/<feature>`: features, grouped by business domain:
+  `broker/account` (broker API credentials), `user/auth` (app login and
+  sessions), `system/{heartbeat,buildinfo}` (process health and version).
+  A new domain gets a directory with its first feature. The package name is
+  the leaf directory name; leaf names are unique across `internal/`. Rules:
+  `docs/FEATURE_GUIDE.md` → Naming conventions.
 - `docs/ARCHITECTURE.md`: diagrams of the system, packages, flows and data.
   Keep it current: any change to a flow, route, table, NATS subject or package
   responsibility updates it in the same commit; `make arch` refreshes the
@@ -57,14 +60,14 @@ Run `make fmt lint test` after Go changes; `make sqlc-check` if SQL changed.
 ## Adding a feature
 
 Full step-by-step guide (which blocks a feature needs, build order, diagrams):
-`docs/FEATURE_GUIDE.md`. Follow `internal/heartbeat` (the reference feature
+`docs/FEATURE_GUIDE.md`. Follow `internal/system/heartbeat` (the reference feature
 package) and `internal/broker/account` (Store + handler with a consumer interface):
 
 1. **SQL**: schema change → `make migration name=<snake_case>` in
    `internal/db/migrations`; queries → `internal/db/queries/<feature>.sql`
    with sqlc annotations; then `make sqlc`. Hot paths (bulk upserts, `COPY`,
    Timescale functions) are hand-written pgx in the feature package, on the same pool.
-2. **Package** `internal/<feature>/`:
+2. **Package** `internal/<domain>/<feature>/`:
    - jobs: `Schedule(ctx, sched, queries, ...)` registering via `scheduler.Cron/Every`;
      jobs must honour their `ctx`.
    - HTTP: `RegisterRoutes(api *gin.RouterGroup, ...)` with a `handler` struct

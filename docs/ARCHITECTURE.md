@@ -59,47 +59,47 @@ flowchart LR
   end
   subgraph internal
     internal_broker_account["broker/account"]
-    internal_buildinfo["buildinfo"]
     internal_config["config"]
     internal_crypt["crypt"]
     internal_db["db"]
-    internal_heartbeat["heartbeat"]
     internal_httpserver["httpserver"]
     internal_logger["logger"]
     internal_messaging["messaging"]
     internal_scheduler["scheduler"]
+    internal_system_buildinfo["system/buildinfo"]
+    internal_system_heartbeat["system/heartbeat"]
     internal_ui["ui"]
     internal_user_auth["user/auth"]
   end
-  cmd_marketd --> internal_buildinfo
   cmd_marketd --> internal_config
   cmd_marketd --> internal_db
-  cmd_marketd --> internal_heartbeat
   cmd_marketd --> internal_httpserver
   cmd_marketd --> internal_logger
   cmd_marketd --> internal_messaging
   cmd_marketd --> internal_scheduler
+  cmd_marketd --> internal_system_buildinfo
+  cmd_marketd --> internal_system_heartbeat
   cmd_trader --> internal_broker_account
-  cmd_trader --> internal_buildinfo
   cmd_trader --> internal_config
   cmd_trader --> internal_db
-  cmd_trader --> internal_heartbeat
   cmd_trader --> internal_httpserver
   cmd_trader --> internal_logger
   cmd_trader --> internal_messaging
   cmd_trader --> internal_scheduler
+  cmd_trader --> internal_system_buildinfo
+  cmd_trader --> internal_system_heartbeat
   cmd_trader --> internal_ui
   cmd_trader --> internal_user_auth
   internal_broker_account --> internal_crypt
   internal_broker_account --> internal_db
   internal_broker_account --> internal_user_auth
   internal_db --> internal_config
-  internal_heartbeat --> internal_buildinfo
-  internal_heartbeat --> internal_db
-  internal_heartbeat --> internal_scheduler
   internal_logger --> internal_config
   internal_messaging --> internal_config
   internal_scheduler --> internal_config
+  internal_system_heartbeat --> internal_db
+  internal_system_heartbeat --> internal_scheduler
+  internal_system_heartbeat --> internal_system_buildinfo
   internal_user_auth --> internal_db
   internal_user_auth --> internal_scheduler
 ```
@@ -111,15 +111,15 @@ flowchart LR
 | `cmd/marketd` | Command marketd hosts the embedded NATS server and owns market data: ticks, candle building and historical sync. |
 | `cmd/trader` | Command trader serves the API and the embedded UI, runs trading logic and owns database migrations. |
 | `internal/broker/account` | Package account stores each user's broker API credentials. |
-| `internal/buildinfo` | Package buildinfo holds version metadata injected at build time via -ldflags. |
 | `internal/config` | Package config loads typed configuration from environment variables (and an optional .env file for local development). |
 | `internal/crypt` | Package crypt locks small secrets (broker tokens) with a 32-byte key before they are stored. |
 | `internal/db` | Package db is everything Postgres: the connection pool, migrations (migrations/*.sql) and the typed queries that sqlc generates from queries/*.sql. |
-| `internal/heartbeat` | Package heartbeat records that a process is alive in service_heartbeats, so each binary (and the UI) can see whether the other one is running. |
 | `internal/httpserver` | Package httpserver builds the Gin router both binaries use (middleware, /healthz, /readyz, UI fallback) and runs it with graceful shutdown. |
 | `internal/logger` | Package logger builds the process-wide slog logger. |
 | `internal/messaging` | Package messaging wraps NATS: the server embedded in marketd and the client connection used by both binaries. |
 | `internal/scheduler` | Package scheduler wraps gocron v2 with the conventions every job in the system follows: IST timezone, no overlapping runs, logging, panic recovery and context cancellation on shutdown. |
+| `internal/system/buildinfo` | Package buildinfo holds version metadata injected at build time via -ldflags. |
+| `internal/system/heartbeat` | Package heartbeat records that a process is alive in service_heartbeats, so each binary (and the UI) can see whether the other one is running. |
 | `internal/ui` | Package ui serves the Angular app embedded into the trader binary at build time. |
 | `internal/user/auth` | Package auth handles user login, server-side sessions and the RequireUser middleware. |
 <!-- END GENERATED:table -->
@@ -128,7 +128,9 @@ Hand-written notes the generator cannot know:
 
 - `internal/db` also holds sqlc output (`*.sql.go`, `models.go`, `db.go`).
   Never edit those; change `queries/*.sql` or add a migration, then `make sqlc`.
-- `internal/heartbeat` is the reference layout for a new feature package.
+- `internal/system/heartbeat` is the reference layout for a new feature package.
+- Features live under `internal/<domain>/<feature>` (`broker`, `user`,
+  `system`); shared infrastructure stays flat at `internal/<name>`.
 
 ## 3. Flows
 
@@ -191,7 +193,7 @@ sequenceDiagram
 | `GET /healthz`, `GET /readyz` | public | `httpserver` |
 | `POST /api/v1/auth/login` | public | `user/auth` |
 | `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` | session | `user/auth` |
-| `GET /api/v1/system/status` | session | `heartbeat` |
+| `GET /api/v1/system/status` | session | `system/heartbeat` |
 | `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker` | session | `broker/account` |
 | anything else `GET` | public | `ui` (embedded Angular) |
 
