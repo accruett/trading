@@ -65,6 +65,7 @@ internal/                features under <domain>/<feature>, shared infrastructur
   broker/                everything about broker connections
     account/             per-user broker API credentials (secret encrypted) + /api/v1/broker-accounts
     session/             broker login/callback, encrypted access token, connection status + /api/v1/broker-sessions
+    zerodha/             Kite Connect: login URL, callback (request token → access token), revoke (only gokiteconnect importer)
   config/                typed env config per binary, IST location
   crypt/                 encrypts small secrets at rest with SECRETS_KEY
   db/                    everything Postgres:
@@ -105,6 +106,11 @@ make web-dev                  # optional: Angular hot reload on :4200, /api prox
 The UI at `:8080` is whatever was last copied into `internal/ui/dist`; run
 `make web` once (or use `make web-dev`) to see it. In dev mode Gin prints every
 registered route at startup.
+
+To connect Zerodha, create a Kite Connect app at <https://developers.kite.trade>
+with redirect URL `http://localhost:8080/api/v1/broker-sessions/zerodha/callback`
+(your host in production), save its API key and secret under Settings → Brokers,
+then click Connect. Kite access tokens expire daily at 06:00 IST.
 
 `make help` lists every target. The ones you'll use most:
 

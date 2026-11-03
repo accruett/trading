@@ -30,7 +30,7 @@ flowchart LR
     MJobs["scheduler jobs<br/>heartbeat"]
   end
   PG[("Postgres 17<br/>+ TimescaleDB")]
-  Kite["Zerodha Kite<br/>(not connected yet)"]
+  Kite["Zerodha Kite<br/>Connect API"]
 
   Browser -->|"HTTP, session cookie"| API
   API --> PG
@@ -38,6 +38,7 @@ flowchart LR
   CLI -->|"owns migrations"| PG
   MJobs --> PG
   trader -.->|"NATS client (reconnects)"| NATS
+  API -->|"login, callback, revoke<br/>(gokiteconnect)"| Kite
   Kite -.->|"planned: market data"| marketd
 ```
 
@@ -60,6 +61,7 @@ flowchart LR
   subgraph internal
     internal_broker_account["broker/account"]
     internal_broker_session["broker/session"]
+    internal_broker_zerodha["broker/zerodha"]
     internal_config["config"]
     internal_crypt["crypt"]
     internal_db["db"]
@@ -82,6 +84,7 @@ flowchart LR
   cmd_marketd --> internal_system_heartbeat
   cmd_trader --> internal_broker_account
   cmd_trader --> internal_broker_session
+  cmd_trader --> internal_broker_zerodha
   cmd_trader --> internal_config
   cmd_trader --> internal_db
   cmd_trader --> internal_httpserver
@@ -99,6 +102,9 @@ flowchart LR
   internal_broker_session --> internal_crypt
   internal_broker_session --> internal_db
   internal_broker_session --> internal_user_auth
+  internal_broker_zerodha --> internal_broker_account
+  internal_broker_zerodha --> internal_broker_session
+  internal_broker_zerodha --> internal_config
   internal_db --> internal_config
   internal_logger --> internal_config
   internal_messaging --> internal_config
@@ -118,6 +124,7 @@ flowchart LR
 | `cmd/trader` | Command trader serves the API and the embedded UI, runs trading logic and owns database migrations. |
 | `internal/broker/account` | Package account stores each user's broker API credentials. |
 | `internal/broker/session` | Package session connects a user's broker account: the broker login redirect and callback, the encrypted access token, connection status and logout. |
+| `internal/broker/zerodha` | Package zerodha is the Zerodha Kite Connect integration. |
 | `internal/config` | Package config loads typed configuration from environment variables (and an optional .env file for local development). |
 | `internal/crypt` | Package crypt locks small secrets (broker tokens) with a 32-byte key before they are stored. |
 | `internal/db` | Package db is everything Postgres: the connection pool, migrations (migrations/*.sql) and the typed queries that sqlc generates from queries/*.sql. |
@@ -188,8 +195,8 @@ sequenceDiagram
   participant B as Browser (/settings/brokers)
   participant H as session handler
   participant A as account.Store
-  participant F as Authenticator (per broker, per user)
-  participant K as Broker login page
+  participant F as Authenticator (zerodha, per user)
+  participant K as Broker login page (Kite)
   participant S as session.Store
   participant D as Postgres
   B->>H: GET /api/v1/broker-sessions/:broker/login
@@ -197,22 +204,21 @@ sequenceDiagram
   H->>F: Factory(creds).LoginURL(state)
   H-->>B: Set-Cookie broker_login_state_<state prefix> (5 min, Lax) + 302
   B->>K: user logs in at the broker
-  K-->>B: 302 to /api/v1/broker-sessions/:broker/callback?state=...
+  K-->>B: 302 to /api/v1/broker-sessions/:broker/callback?request_token=..&status=..&state=...
   B->>H: callback + app session cookie + that login's state cookie
   alt app session gone (expired or logged out meanwhile)
     H-->>B: 302 /settings/brokers?broker=..&session=logged_out (guard → /login first)
   end
   H->>H: state matches cookie (constant time), clear that cookie
   H->>A: Get(userID)
-  H->>F: Exchange(callback query) → access token, expiry
+  H->>F: Callback(callback query) → access token, expiry
   H->>S: Save(userID, session)
   S->>D: upsert broker_sessions (token encrypted, SECRETS_KEY)
   H-->>B: 302 /settings/brokers?broker=..&session=ok|failed|no_credentials|unavailable
 ```
 
-`session.Factory` per broker is wired in `serve()`; the map is empty until a
-broker package (Zerodha) implements `session.Authenticator`, so status reports
-`login_available: false`. Login and callback are browser navigations, so they
+`session.Factory` per broker is wired in `serve()` (`brokerLogins()`); a
+supported broker without one reports `login_available: false`. Login and callback are browser navigations, so they
 always answer with a redirect to the settings page (never JSON): a missing app
 session gives `session=logged_out`, an unsupported broker `session=unavailable`
 without `broker=`. Each login has its own state cookie, so logins in two tabs
@@ -222,6 +228,17 @@ it), `stale` (issued for an API key the account no longer has) or
 broker with the key it was issued for, best-effort; a token that can't be
 decrypted is logged and the disconnect still succeeds. The token is never
 returned by the API.
+
+**Zerodha** (`internal/broker/zerodha`, the only package importing
+`gokiteconnect`) implements `session.Authenticator`:
+
+- `LoginURL`: the Kite login page with `state` in `redirect_params`; Kite
+  appends it to the app's redirect URL, which must be set in the Kite developer
+  console to `https://<host>/api/v1/broker-sessions/zerodha/callback`.
+- `Callback`: requires `status=success` and a `request_token`, then trades the
+  token for an access token (`POST /session/token`). `ExpiresAt` is the next
+  06:00 IST, when Kite invalidates every access token.
+- `Revoke`: `DELETE /session/token`.
 
 ### Heartbeat and system status
 
@@ -292,5 +309,5 @@ created by `marketd` only, and are listed here.
 | Users, login, sessions | done |
 | Per-user broker credentials (encrypted) | done |
 | Broker session management (login/callback, encrypted token, status, disconnect; broker-neutral) | done |
-| Kite authenticator (`gokiteconnect`) for broker sessions | planned |
+| Kite authenticator (`gokiteconnect`) for broker sessions | done |
 | Market data in `marketd` (ticks, candles) | planned |

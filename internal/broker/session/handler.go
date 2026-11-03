@@ -154,7 +154,7 @@ func (h *handler) login(c *gin.Context) {
 }
 
 // callback is where the broker sends the browser back after login: check the
-// state, exchange the callback for a session and store it.
+// state, turn the callback into a session and store it.
 // GET /api/v1/broker-sessions/:broker/callback
 func (h *handler) callback(c *gin.Context) {
 	broker := c.Param("broker")
@@ -181,12 +181,12 @@ func (h *handler) callback(c *gin.Context) {
 		fail(c, broker, result, err)
 		return
 	}
-	sess, err := bl.authn.Exchange(c.Request.Context(), c.Request.URL.Query())
+	sess, err := bl.authn.Callback(c.Request.Context(), c.Request.URL.Query())
 	if err == nil && (sess.AccessToken == "" || !sess.ExpiresAt.After(h.now())) {
 		err = errors.New("broker returned an empty or already expired session")
 	}
 	if err != nil {
-		fail(c, broker, resultFailed, fmt.Errorf("exchange %s callback: %w", broker, err))
+		fail(c, broker, resultFailed, fmt.Errorf("%s callback: %w", broker, err))
 		return
 	}
 	sess.Broker, sess.APIKey = broker, bl.apiKey

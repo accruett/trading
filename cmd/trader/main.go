@@ -18,6 +18,7 @@ import (
 
 	"github.com/accruett/trading/internal/broker/account"
 	"github.com/accruett/trading/internal/broker/session"
+	"github.com/accruett/trading/internal/broker/zerodha"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
@@ -137,5 +138,8 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger) error {
 }
 
 // brokerLogins maps each broker a user can log in to onto its session.Factory.
-// Empty until internal/broker/zerodha exists.
-func brokerLogins() map[string]session.Factory { return map[string]session.Factory{} }
+func brokerLogins() map[string]session.Factory {
+	return map[string]session.Factory{
+		zerodha.Broker: zerodha.New,
+	}
+}

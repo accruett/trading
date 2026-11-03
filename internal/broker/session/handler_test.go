@@ -95,9 +95,9 @@ func (f fakeCreds) Get(_ context.Context, userID int64, broker string) (account.
 type fakeAuth struct {
 	mu          sync.Mutex
 	builtWith   []string // API keys passed to the factory
-	exchangeIn  url.Values
-	exchange    Session
-	exchangeErr error
+	callbackIn  url.Values
+	callback    Session
+	callbackErr error
 	revoked     []string
 	revokeErr   error
 }
@@ -118,9 +118,9 @@ func (a *fakeAuthn) LoginURL(state string) string {
 	return "https://broker.example/login?" + url.Values{"api_key": {a.key}, "state": {state}}.Encode()
 }
 
-func (a *fakeAuthn) Exchange(_ context.Context, cb url.Values) (Session, error) {
-	a.f.exchangeIn = cb
-	return a.f.exchange, a.f.exchangeErr
+func (a *fakeAuthn) Callback(_ context.Context, cb url.Values) (Session, error) {
+	a.f.callbackIn = cb
+	return a.f.callback, a.f.callbackErr
 }
 
 func (a *fakeAuthn) Revoke(_ context.Context, token string) error {
@@ -141,7 +141,7 @@ type env struct {
 func newEnv() *env {
 	return &env{
 		store: &fakeStore{},
-		auth: &fakeAuth{exchange: Session{
+		auth: &fakeAuth{callback: Session{
 			AccountID: "AB1234", AccountName: "Test", AccessToken: testToken, ExpiresAt: testNow.Add(20 * time.Hour),
 		}},
 	}
@@ -342,9 +342,9 @@ func TestCallback(t *testing.T) {
 			e.noFactory = true
 			e.creds.err = account.ErrNotFound
 		}, state, cookie, resultUnavailable, false},
-		{"exchange error", func(e *env) { e.auth.exchangeErr = errors.New("bad token") }, state, cookie, resultFailed, false},
-		{"empty token", func(e *env) { e.auth.exchange.AccessToken = "" }, state, cookie, resultFailed, false},
-		{"already expired", func(e *env) { e.auth.exchange.ExpiresAt = testNow }, state, cookie, resultFailed, false},
+		{"callback error", func(e *env) { e.auth.callbackErr = errors.New("bad token") }, state, cookie, resultFailed, false},
+		{"empty token", func(e *env) { e.auth.callback.AccessToken = "" }, state, cookie, resultFailed, false},
+		{"already expired", func(e *env) { e.auth.callback.ExpiresAt = testNow }, state, cookie, resultFailed, false},
 		{"save error", func(e *env) { e.store.err = account.ErrNotFound }, state, cookie, resultFailed, false},
 		{"success", nil, state, cookie, resultOK, true},
 	}
@@ -384,8 +384,8 @@ func TestCallback(t *testing.T) {
 			if e.store.savedFor[0] != testUserID || s.Broker != "zerodha" || s.APIKey != testKey || s.AccessToken != testToken {
 				t.Errorf("saved %+v for user %d, want zerodha/%s for user %d", s, e.store.savedFor[0], testKey, testUserID)
 			}
-			if e.auth.exchangeIn.Get("request_token") != "rt" {
-				t.Errorf("Exchange got %v, want the callback query", e.auth.exchangeIn)
+			if e.auth.callbackIn.Get("request_token") != "rt" {
+				t.Errorf("Callback got %v, want the callback query", e.auth.callbackIn)
 			}
 		})
 	}

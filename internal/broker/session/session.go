@@ -71,9 +71,9 @@ type Authenticator interface {
 	// LoginURL is where the browser logs in. The broker must send state back
 	// as the "state" query parameter on the callback.
 	LoginURL(state string) string
-	// Exchange turns the callback query into a Session with AccountID,
+	// Callback turns the callback query into a Session with AccountID,
 	// AccountName, AccessToken and ExpiresAt filled in.
-	Exchange(ctx context.Context, callback url.Values) (Session, error)
+	Callback(ctx context.Context, query url.Values) (Session, error)
 	// Revoke invalidates accessToken at the broker.
 	Revoke(ctx context.Context, accessToken string) error
 }
