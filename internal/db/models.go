@@ -18,6 +18,16 @@ type BrokerAccount struct {
 	UpdatedAt    time.Time
 }
 
+type BrokerSession struct {
+	BrokerAccountID int64
+	ApiKey          string
+	AccountID       string
+	AccountName     string
+	AccessTokenEnc  []byte
+	ExpiresAt       time.Time
+	CreatedAt       time.Time
+}
+
 type ServiceHeartbeat struct {
 	Service    string
 	Instance   string

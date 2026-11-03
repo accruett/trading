@@ -268,7 +268,9 @@ user scoping: user B must not see user A's rows.
   type, not an embedded `*Store`.
 - `RegisterRoutes(group *gin.RouterGroup, deps...)` builds the handler and
   maps routes to methods. Pass the `authed` group unless the route must work
-  without a login.
+  without a login, or is a browser navigation that must redirect instead of
+  answering 401 JSON: then take `api` and a `users auth.UserLookup`, and add
+  `auth.RequireUser` / `auth.RequireUserOr` per route (see `broker/session`).
 - Routes follow resources: `GET /things`, `GET /things/:id`,
   `PUT /things/:id` (upsert), `POST /things` (create, server picks the ID),
   `DELETE /things/:id`.
@@ -349,7 +351,8 @@ container.
 
 - Construct the Store next to its use: `account.NewStore(queries, key)`.
 - Jobs: `Schedule(...)` **before** `sched.Start()`.
-- Routes: one line in the `/api/v1` group, `authed` unless public.
+- Routes: one line in the `/api/v1` group, `authed` unless public or the
+  package adds its own auth per route.
 - Anything with a cleanup: `defer` it right after it starts.
 
 ### Step 10: UI
@@ -457,7 +460,8 @@ not commitments.
 | `system/heartbeat` | both | ✓ | — | — | — (queries direct) | ✓ | ✓ | — |
 | `user/auth` | trader | ✓ | — | — | — (interfaces over queries) | ✓ | ✓ cleanup | — |
 | `broker/account` | trader | ✓ | — | ✓ `SECRETS_KEY` | ✓ encryption, ErrNotFound | ✓ | — | — |
-| `broker/session`: Kite login (planned) | trader | ✓ access token | — | ✓ | ✓ `Service`: Kite `Client` + stores | ✓ redirect/callback | ✓ expiry | — |
+| `broker/session` | trader | ✓ access token | — | — | ✓ encryption, `Authenticator` interface | ✓ login/callback/status/disconnect | — (expiry check planned) | — (session event planned) |
+| `broker/zerodha`: Kite authenticator (planned) | trader | — | — | — | — (implements `session.Authenticator`) | — | — | — |
 | Instruments sync (planned) | marketd | ✓ | ✓ bulk upsert | — | ✓ | later | ✓ daily | ✓ updated event |
 | Live ticks → live candles (planned) | marketd | — (ticks not stored) | — | — | — (in-memory candle builder) | — | — | ✓ `market.v1.tick.*` / candle subjects |
 

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/accruett/trading/internal/broker/account"
+	"github.com/accruett/trading/internal/broker/session"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
@@ -124,10 +125,17 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger) error {
 	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
 	authed := api.Group("", auth.RequireUser(queries)) // everything below needs a login
 	heartbeat.RegisterRoutes(authed, queries)
-	account.RegisterRoutes(authed, account.NewStore(queries, cfg.SecretsKey.Key()))
+	accounts := account.NewStore(queries, cfg.SecretsKey.Key())
+	account.RegisterRoutes(authed, accounts)
+	sessions := session.NewStore(queries, cfg.SecretsKey.Key())
+	session.RegisterRoutes(api, queries, sessions, accounts, brokerLogins(), cfg.IsProd(), time.Now) // own auth per route
 
 	log.Info("trader starting", "addr", cfg.HTTPAddr, "ui_embedded", uiBuilt)
 	err = httpserver.Run(ctx, cfg.HTTPAddr, router) // blocks until shutdown
 	log.Info("shutting down")
 	return err
 }
+
+// brokerLogins maps each broker a user can log in to onto its session.Factory.
+// Empty until internal/broker/zerodha exists.
+func brokerLogins() map[string]session.Factory { return map[string]session.Factory{} }

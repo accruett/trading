@@ -30,7 +30,7 @@ type User struct {
 
 // sessionStore is the part of *db.Queries that session handling uses.
 type sessionStore interface {
-	GetSessionUser(ctx context.Context, tokenHash []byte) (db.GetSessionUserRow, error)
+	UserLookup
 	CreateUserSession(ctx context.Context, arg db.CreateUserSessionParams) error
 	DeleteUserSession(ctx context.Context, tokenHash []byte) error
 }

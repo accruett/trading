@@ -59,6 +59,7 @@ flowchart LR
   end
   subgraph internal
     internal_broker_account["broker/account"]
+    internal_broker_session["broker/session"]
     internal_config["config"]
     internal_crypt["crypt"]
     internal_db["db"]
@@ -80,6 +81,7 @@ flowchart LR
   cmd_marketd --> internal_system_buildinfo
   cmd_marketd --> internal_system_heartbeat
   cmd_trader --> internal_broker_account
+  cmd_trader --> internal_broker_session
   cmd_trader --> internal_config
   cmd_trader --> internal_db
   cmd_trader --> internal_httpserver
@@ -93,6 +95,10 @@ flowchart LR
   internal_broker_account --> internal_crypt
   internal_broker_account --> internal_db
   internal_broker_account --> internal_user_auth
+  internal_broker_session --> internal_broker_account
+  internal_broker_session --> internal_crypt
+  internal_broker_session --> internal_db
+  internal_broker_session --> internal_user_auth
   internal_db --> internal_config
   internal_logger --> internal_config
   internal_messaging --> internal_config
@@ -111,6 +117,7 @@ flowchart LR
 | `cmd/marketd` | Command marketd hosts the embedded NATS server and owns market data: ticks, candle building and historical sync. |
 | `cmd/trader` | Command trader serves the API and the embedded UI, runs trading logic and owns database migrations. |
 | `internal/broker/account` | Package account stores each user's broker API credentials. |
+| `internal/broker/session` | Package session connects a user's broker account: the broker login redirect and callback, the encrypted access token, connection status and logout. |
 | `internal/config` | Package config loads typed configuration from environment variables (and an optional .env file for local development). |
 | `internal/crypt` | Package crypt locks small secrets (broker tokens) with a 32-byte key before they are stored. |
 | `internal/db` | Package db is everything Postgres: the connection pool, migrations (migrations/*.sql) and the typed queries that sqlc generates from queries/*.sql. |
@@ -174,6 +181,48 @@ sequenceDiagram
 Every lookup is scoped to the session's user ID, never an ID from the request.
 The secret is never returned to the browser.
 
+### Connecting a broker account
+
+```mermaid
+sequenceDiagram
+  participant B as Browser (/settings/brokers)
+  participant H as session handler
+  participant A as account.Store
+  participant F as Authenticator (per broker, per user)
+  participant K as Broker login page
+  participant S as session.Store
+  participant D as Postgres
+  B->>H: GET /api/v1/broker-sessions/:broker/login
+  H->>A: Get(userID) → api_key, api_secret
+  H->>F: Factory(creds).LoginURL(state)
+  H-->>B: Set-Cookie broker_login_state_<state prefix> (5 min, Lax) + 302
+  B->>K: user logs in at the broker
+  K-->>B: 302 to /api/v1/broker-sessions/:broker/callback?state=...
+  B->>H: callback + app session cookie + that login's state cookie
+  alt app session gone (expired or logged out meanwhile)
+    H-->>B: 302 /settings/brokers?broker=..&session=logged_out (guard → /login first)
+  end
+  H->>H: state matches cookie (constant time), clear that cookie
+  H->>A: Get(userID)
+  H->>F: Exchange(callback query) → access token, expiry
+  H->>S: Save(userID, session)
+  S->>D: upsert broker_sessions (token encrypted, SECRETS_KEY)
+  H-->>B: 302 /settings/brokers?broker=..&session=ok|failed|no_credentials|unavailable
+```
+
+`session.Factory` per broker is wired in `serve()`; the map is empty until a
+broker package (Zerodha) implements `session.Authenticator`, so status reports
+`login_available: false`. Login and callback are browser navigations, so they
+always answer with a redirect to the settings page (never JSON): a missing app
+session gives `session=logged_out`, an unsupported broker `session=unavailable`
+without `broker=`. Each login has its own state cookie, so logins in two tabs
+don't clash. Status is `connected`, `expired` (rows are kept so the UI can show
+it), `stale` (issued for an API key the account no longer has) or
+`disconnected`. Disconnecting deletes the row and revokes the token at the
+broker with the key it was issued for, best-effort; a token that can't be
+decrypted is logged and the disconnect still succeeds. The token is never
+returned by the API.
+
 ### Heartbeat and system status
 
 ```mermaid
@@ -195,6 +244,8 @@ sequenceDiagram
 | `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` | session | `user/auth` |
 | `GET /api/v1/system/status` | session | `system/heartbeat` |
 | `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker` | session | `broker/account` |
+| `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker` | session | `broker/session` |
+| `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects) | session (redirects when missing) | `broker/session` |
 | anything else `GET` | public | `ui` (embedded Angular) |
 
 ### UI routes (`web/`)
@@ -210,6 +261,7 @@ sequenceDiagram
 erDiagram
   users ||--o{ user_sessions : "has"
   users ||--o{ broker_accounts : "has (unique per broker)"
+  broker_accounts ||--o| broker_sessions : "logged in as"
   service_heartbeats {
     text service PK
     text instance PK
@@ -225,6 +277,7 @@ erDiagram
 | `00002_service_heartbeats` | `service_heartbeats` |
 | `00003_users` | `users`, `user_sessions` |
 | `00004_broker_accounts` | `broker_accounts` (secret stored encrypted) |
+| `00005_broker_sessions` | `broker_sessions` (access token stored encrypted) |
 
 ### NATS subjects and streams
 
@@ -238,5 +291,6 @@ created by `marketd` only, and are listed here.
 | Infrastructure (config, logging, DB, NATS, scheduler, HTTP, UI embed) | done |
 | Users, login, sessions | done |
 | Per-user broker credentials (encrypted) | done |
-| Kite session management (connect each user's own Kite app) | planned |
+| Broker session management (login/callback, encrypted token, status, disconnect; broker-neutral) | done |
+| Kite authenticator (`gokiteconnect`) for broker sessions | planned |
 | Market data in `marketd` (ticks, candles) | planned |

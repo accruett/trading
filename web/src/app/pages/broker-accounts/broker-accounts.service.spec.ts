@@ -2,7 +2,11 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
-import { BrokerAccountList, BrokerAccountsService } from './broker-accounts.service';
+import {
+  BrokerAccountList,
+  BrokerAccountsService,
+  BrokerSessionList,
+} from './broker-accounts.service';
 
 describe('BrokerAccountsService', () => {
   let svc: BrokerAccountsService;
@@ -51,5 +55,38 @@ describe('BrokerAccountsService', () => {
     const req = http.expectOne('/api/v1/broker-accounts/zerodha');
     expect(req.request.method).toBe('DELETE');
     req.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('sessions gets the connection states', () => {
+    const body: BrokerSessionList = {
+      sessions: [
+        {
+          broker: 'zerodha',
+          state: 'connected',
+          account_id: 'AB1234',
+          account_name: 'Test',
+          expires_at: '2026-11-04T00:30:00Z',
+          login_available: true,
+        },
+      ],
+    };
+    let got: BrokerSessionList | undefined;
+    svc.sessions().subscribe((l) => (got = l));
+    const req = http.expectOne('/api/v1/broker-sessions');
+    expect(req.request.method).toBe('GET');
+    req.flush(body);
+    expect(got).toEqual(body);
+  });
+
+  it('disconnect deletes the session', () => {
+    svc.disconnect('zerodha').subscribe();
+    const req = http.expectOne('/api/v1/broker-sessions/zerodha');
+    expect(req.request.method).toBe('DELETE');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('loginUrl encodes the broker', () => {
+    expect(svc.loginUrl('zerodha')).toBe('/api/v1/broker-sessions/zerodha/login');
+    expect(svc.loginUrl('a/b')).toBe('/api/v1/broker-sessions/a%2Fb/login');
   });
 });

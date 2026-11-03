@@ -64,6 +64,7 @@ cmd/trader/user.go       `trader user ...`: manage login users from the CLI
 internal/                features under <domain>/<feature>, shared infrastructure flat; system/heartbeat is the reference feature
   broker/                everything about broker connections
     account/             per-user broker API credentials (secret encrypted) + /api/v1/broker-accounts
+    session/             broker login/callback, encrypted access token, connection status + /api/v1/broker-sessions
   config/                typed env config per binary, IST location
   crypt/                 encrypts small secrets at rest with SECRETS_KEY
   db/                    everything Postgres:
