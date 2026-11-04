@@ -28,7 +28,7 @@ flowchart LR
   subgraph marketd["cmd/marketd (health :8081)"]
     NATS[("embedded NATS<br/>+ JetStream")]
     MJobs["scheduler jobs<br/>heartbeat, instruments sync"]
-    Ticker["ticker<br/>(MARKETD_TICKER_USER_ID)"]
+    Ticker["ticker<br/>(MARKETD_TICKER_USER_ID,<br/>trading sessions only)"]
   end
   PG[("Postgres 17<br/>+ TimescaleDB")]
   Kite["Zerodha Kite<br/>Connect API"]
@@ -123,6 +123,7 @@ flowchart LR
   internal_logger --> internal_config
   internal_market_calendar --> internal_config
   internal_market_instrument --> internal_scheduler
+  internal_market_ticker --> internal_market_calendar
   internal_messaging --> internal_config
   internal_scheduler --> internal_config
   internal_system_heartbeat --> internal_db
@@ -284,23 +285,32 @@ sequenceDiagram
   participant R as ticker.Run (marketd goroutine)
   participant Z as zerodha.Ticker (ticker.Stream)
   participant D as Postgres
+  participant C as market/calendar
   participant K as Kite websocket
-  R->>Z: stream(ctx, tokens, onTick)
+  R->>C: NextSession(now)
+  C-->>R: session: window = pre-open − 5 min … close + 15 min
+  R->>R: sleep until the window opens (at once if started mid-session)
+  R->>Z: stream(ctx ending at window close, tokens, onTick)
   Z->>D: broker_accounts (API key) + broker_sessions (token) for MARKETD_TICKER_USER_ID
   Z->>K: connect; on every connect: subscribe tokens, full mode
   K-->>Z: binary ticks
   Z-->>R: onTick(Tick): rupees → paise, exchange time in UTC
   Note over R: logged at debug for now; NATS publish next
   Z-->>R: error (no/expired session, or 10 reconnects failed)
-  R->>R: wait 1 min, call stream again with fresh credentials
+  R->>R: wait 1 min, call stream again with fresh credentials (until window close)
+  Note over R,K: window closes: ctx deadline disconnects; loop to the next session
 ```
 
 The ticker runs only when `MARKETD_TICKER_USER_ID` (an app `users.id`) is set. It
 reads the session the user created through the broker login flow, so after
 Kite's 06:00 IST token reset a new login from the UI is picked up on the next
 attempt without restarting marketd. Instrument tokens are a fixed list in
-`cmd/marketd` until subscriptions come from the `instruments` table. It
-connects outside market hours too (Kite sends no ticks then).
+`cmd/marketd` until subscriptions come from the `instruments` table. It is
+connected only during a trading session from `market/calendar` (holidays,
+weekends and special sessions such as Muhurat included): from 5 min before
+pre-open to 15 min after the close. Between sessions it sleeps; with no
+upcoming session (next year's holiday list missing) it logs an error and checks
+again hourly.
 
 ### Heartbeat and system status
 
@@ -383,6 +393,6 @@ created by `marketd` only, and are listed here.
 | Broker session management (login/callback, encrypted token, status, disconnect; broker-neutral) | done |
 | Kite authenticator (`gokiteconnect`) for broker sessions | done |
 | Instruments sync in `marketd` (NSE/BSE/NFO/BFO, daily + on start) | done |
-| Trading calendar (`market/calendar`: NSE holidays, session phases; not used by a binary yet; 2027 holiday list to add when NSE publishes it in December) | done |
-| Live ticks in `marketd` (`market/ticker` + `zerodha.Ticker`, one user's session, fixed token list, logged only) | done |
+| Trading calendar (`market/calendar`: NSE holidays, session phases; drives the ticker window; 2027 holiday list to add when NSE publishes it in December) | done |
+| Live ticks in `marketd` (`market/ticker` + `zerodha.Ticker`, one user's session, fixed token list, connected during trading sessions only, logged only) | done |
 | Ticks to NATS, candle building | planned |

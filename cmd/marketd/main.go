@@ -106,8 +106,9 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 	}
 	sched.Start()
 
-	// 4. Live ticks from the Kite websocket, for one user's Kite session.
-	// Run blocks, so it gets its own goroutine; shutdown waits for it before
+	// 4. Live ticks from the Kite websocket, for one user's Kite session,
+	// connected only during trading sessions (market/calendar). Run blocks
+	// and sleeps between sessions, so it gets its own goroutine; shutdown waits for it before
 	// NATS and Postgres close.
 	if cfg.TickerUserID != 0 {
 		key := cfg.SecretsKey.Key()
