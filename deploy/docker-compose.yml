@@ -22,5 +22,46 @@ services:
       timeout: 3s
       retries: 10
 
+  # optional dev tool: `make pgadmin`, not started by `make up`
+  pgadmin:
+    image: dpage/pgadmin4:9.10
+    container_name: trading-pgadmin
+    profiles: ["tools"]
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+      # desktop mode: no pgAdmin login; safe because it binds to localhost only
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+    ports:
+      - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
+    configs:
+      - source: pgadmin_servers
+        target: /pgadmin4/servers.json
+    volumes:
+      - pgadmin:/var/lib/pgadmin
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+configs:
+  pgadmin_servers:
+    content: |
+      {
+        "Servers": {
+          "1": {
+            "Name": "trading",
+            "Group": "Servers",
+            "Host": "postgres",
+            "Port": 5432,
+            "MaintenanceDB": "${PG_DB:-trading}",
+            "Username": "${PG_USER:-trading}",
+            "SSLMode": "disable"
+          }
+        }
+      }
+
 volumes:
   pgdata:
+  pgadmin:

@@ -86,7 +86,7 @@ internal/                features under <domain>/<feature>, shared infrastructur
   user/                  everything about app users
     auth/                login/logout, server-side sessions, RequireUser middleware, session cleanup job
 web/                     Angular source
-deploy/                  docker-compose (Postgres only), systemd units
+deploy/                  docker-compose (Postgres + optional pgAdmin), systemd units
 docs/                    ARCHITECTURE.md (system diagrams), FEATURE_GUIDE.md (how to add a feature)
 ```
 
@@ -99,6 +99,7 @@ golangci-lint and goose are run via `go run` at pinned versions, so they need no
 cp .env.example .env          # adjust PG_PORT / DB_URL if 5432 is taken
 make up                       # postgres + timescale, waits until healthy
 make migrate-up
+make pgadmin                  # optional: pgAdmin on http://localhost:5050, DB pre-registered
 
 make run-marketd              # terminal 1 (hosts NATS)
 make run-trader               # terminal 2 → http://localhost:8080

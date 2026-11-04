@@ -16,7 +16,7 @@ COMPOSE   := docker compose --env-file .env -f deploy/docker-compose.yml
 WEB_OUT   := web/dist/web/browser
 EMBED_DIR := internal/ui/dist
 
-.PHONY: help up down db-shell migrate-up migrate-down migrate-status migration \
+.PHONY: help up down pgadmin db-shell migrate-up migrate-down migrate-status migration \
         sqlc sqlc-check arch arch-check web web-dev web-test build build-go run-marketd run-trader \
         fmt lint test test-integration check clean
 
@@ -28,8 +28,12 @@ help: ## list targets
 up: ## start postgres/timescale and wait until healthy
 	$(COMPOSE) up -d --wait
 
-down: ## stop local infra (data volume is kept)
-	$(COMPOSE) down
+down: ## stop local infra incl. pgadmin (data volumes are kept)
+	$(COMPOSE) --profile tools down
+
+pgadmin: ## start pgAdmin (dev only, localhost:PGADMIN_PORT, default 5050)
+	$(COMPOSE) --profile tools up -d --wait pgadmin
+	@echo "pgAdmin: http://localhost:$${PGADMIN_PORT:-5050}"
 
 db-shell: ## psql into the local database
 	docker exec -it trading-pg psql -U trading -d trading
