@@ -65,6 +65,30 @@ func (s *Store) List(ctx context.Context, userID int64) ([]Status, error) {
 	return out, nil
 }
 
+// Get returns the user's session for broker with the token decrypted, or
+// ErrNoSession. The session may be expired; callers check ExpiresAt.
+func (s *Store) Get(ctx context.Context, userID int64, broker string) (Session, error) {
+	row, err := s.q.GetBrokerSession(ctx, db.GetBrokerSessionParams{UserID: userID, Broker: broker})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Session{}, ErrNoSession
+	}
+	if err != nil {
+		return Session{}, fmt.Errorf("get %s session: %w", broker, err)
+	}
+	token, err := crypt.Decrypt(s.key, row.AccessTokenEnc)
+	if err != nil {
+		// wrong SECRETS_KEY or a tampered row
+		return Session{}, fmt.Errorf("decrypt %s token: %w", broker, err)
+	}
+	return Session{
+		Broker:      broker,
+		AccountID:   row.AccountID,
+		AccountName: row.AccountName,
+		AccessToken: string(token),
+		ExpiresAt:   row.ExpiresAt,
+	}, nil
+}
+
 // Delete removes the user's session for broker and returns it (token
 // decrypted) so the caller can revoke it at the broker; ErrNoSession if there
 // was none. The row is deleted even when the token can't be decrypted.

@@ -12,18 +12,29 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"github.com/accruett/trading/internal/broker/account"
+	"github.com/accruett/trading/internal/broker/session"
 	"github.com/accruett/trading/internal/broker/zerodha"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
 	"github.com/accruett/trading/internal/logger"
 	"github.com/accruett/trading/internal/market/instrument"
+	"github.com/accruett/trading/internal/market/ticker"
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
 	"github.com/accruett/trading/internal/system/buildinfo"
 	"github.com/accruett/trading/internal/system/heartbeat"
 )
+
+// tickerTokens are the Kite instrument tokens the ticker subscribes to.
+// Placeholder until subscriptions come from the instruments table.
+var tickerTokens = []uint32{
+	408065, // NSE:INFY
+	256265, // NSE:NIFTY 50 (index: no volume)
+}
 
 func main() {
 	if err := run(); err != nil {
@@ -95,7 +106,34 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 	}
 	sched.Start()
 
-	// 4. HTTP: health endpoints only (no UI, no API).
+	// 4. Live ticks from the Kite websocket, for one user's Kite session.
+	// Run blocks, so it gets its own goroutine; shutdown waits for it before
+	// NATS and Postgres close.
+	if cfg.TickerUserID != 0 {
+		key := cfg.SecretsKey.Key()
+		stream := zerodha.Ticker(
+			account.NewStore(queries, key),
+			session.NewStore(queries, key),
+			cfg.TickerUserID,
+			log.With("component", "ticker"),
+		)
+		// Own cancel, so the ticker also stops when serve returns early (e.g.
+		// the health server fails to bind), not only on a signal.
+		tickerCtx, cancelTicker := context.WithCancel(ctx)
+		tickerDone := make(chan struct{})
+		go func() {
+			defer close(tickerDone)
+			ticker.Run(tickerCtx, stream, tickerTokens, time.Minute, log.With("component", "ticker"))
+		}()
+		defer func() {
+			cancelTicker()
+			<-tickerDone
+		}()
+	} else {
+		log.Info("ticker disabled: MARKETD_TICKER_USER_ID not set")
+	}
+
+	// 5. HTTP: health endpoints only (no UI, no API).
 	router := httpserver.New(log, cfg.IsProd(), nil,
 		httpserver.PostgresCheck(pool), httpserver.NATSCheck(nc))
 

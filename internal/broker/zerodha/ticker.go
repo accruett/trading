@@ -1,0 +1,139 @@
+package zerodha
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"math"
+	"sync"
+	"time"
+
+	kitemodels "github.com/zerodha/gokiteconnect/v4/models"
+	kiteticker "github.com/zerodha/gokiteconnect/v4/ticker"
+
+	"github.com/accruett/trading/internal/broker/account"
+	"github.com/accruett/trading/internal/broker/session"
+	"github.com/accruett/trading/internal/market/ticker"
+)
+
+// tickerMaxRetries is how many times the Kite ticker reconnects on its own
+// before the Stream returns and ticker.Run starts over with fresh
+// credentials. Low, so a token that expired overnight isn't retried for hours.
+const tickerMaxRetries = 10
+
+// Ticker returns a ticker.Stream over the Kite websocket for userID's
+// account. Credentials are read on every call, so a new login from the UI is
+// picked up on the next reconnect.
+func Ticker(accounts *account.Store, sessions *session.Store, userID int64, log *slog.Logger) ticker.Stream {
+	return func(ctx context.Context, tokens []uint32, onTick func(ticker.Tick)) error {
+		apiKey, accessToken, err := tickerCredentials(ctx, accounts, sessions, userID)
+		if err != nil {
+			return err
+		}
+
+		t := kiteticker.New(apiKey, accessToken)
+		t.SetAutoReconnect(true)
+		t.SetReconnectMaxRetries(tickerMaxRetries)
+		// SetReconnectMaxDelay is not called: in gokiteconnect v4.4.3 its check
+		// is inverted and every value above 5s is rejected (default 60s stays).
+
+		// The library does not close the websocket when ctx is cancelled, so a
+		// blocked read would hang shutdown. Track the current connection and
+		// close it on cancel; OnConnect runs on ServeWithContext's goroutine.
+		var mu sync.Mutex
+		var conn io.Closer
+		closeConn := func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if conn != nil {
+				_ = conn.Close()
+			}
+		}
+		stopClose := context.AfterFunc(ctx, closeConn)
+		defer stopClose()
+
+		// Kite forgets subscriptions on a new connection, so subscribe on every
+		// connect, not once.
+		t.OnConnect(func() {
+			mu.Lock()
+			conn = t.Conn
+			mu.Unlock()
+			if ctx.Err() != nil { // cancelled while dialing
+				closeConn()
+				return
+			}
+			log.Info("kite ticker connected", "tokens", len(tokens))
+			// On failure, drop the connection: heartbeats would keep a
+			// connection with no subscriptions alive forever. The library then
+			// reconnects and OnConnect subscribes again.
+			if err := t.Subscribe(tokens); err != nil {
+				log.Error("kite ticker subscribe, reconnecting", "err", err)
+				closeConn()
+				return
+			}
+			// full mode is the only mode with the exchange timestamp and OI
+			if err := t.SetMode(kiteticker.ModeFull, tokens); err != nil {
+				log.Error("kite ticker set mode, reconnecting", "err", err)
+				closeConn()
+			}
+		})
+		t.OnTick(func(kt kitemodels.Tick) {
+			// Ticks between Subscribe and SetMode(full) arrive in quote mode,
+			// which has no exchange timestamp; drop them.
+			if kt.Timestamp.IsZero() {
+				return
+			}
+			onTick(toTick(kt))
+		})
+		t.OnError(func(err error) { log.Warn("kite ticker error", "err", err) })
+		t.OnClose(func(code int, reason string) {
+			log.Info("kite ticker closed", "code", code, "reason", reason)
+		})
+		t.OnReconnect(func(attempt int, delay time.Duration) {
+			log.Info("kite ticker reconnecting", "attempt", attempt, "delay", delay)
+		})
+		gaveUp := 0 // set on ServeWithContext's own goroutine, read after it returns
+		t.OnNoReconnect(func(attempt int) { gaveUp = attempt })
+
+		// Blocks until ctx is cancelled or retries run out. A cancel during a
+		// reconnect backoff still waits out the library's sleep (up to 60s).
+		t.ServeWithContext(ctx)
+		if ctx.Err() != nil {
+			return nil
+		}
+		return fmt.Errorf("kite ticker gave up after %d reconnect attempts", gaveUp)
+	}
+}
+
+// tickerCredentials returns the user's API key and a live access token.
+func tickerCredentials(ctx context.Context, accounts *account.Store, sessions *session.Store, userID int64) (apiKey, accessToken string, err error) {
+	creds, err := accounts.Get(ctx, userID, Broker)
+	if err != nil {
+		return "", "", fmt.Errorf("kite ticker credentials: %w", err)
+	}
+	sess, err := sessions.Get(ctx, userID, Broker)
+	if errors.Is(err, session.ErrNoSession) {
+		return "", "", errors.New("kite ticker: not connected, log in to Kite from the UI")
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("kite ticker session: %w", err)
+	}
+	if !time.Now().Before(sess.ExpiresAt) {
+		return "", "", fmt.Errorf("kite ticker: session expired at %s, log in to Kite from the UI",
+			sess.ExpiresAt.Format(time.RFC3339))
+	}
+	return creds.APIKey, sess.AccessToken, nil
+}
+
+// toTick converts a Kite tick to the domain Tick: rupees to paise, time to UTC.
+func toTick(kt kitemodels.Tick) ticker.Tick {
+	return ticker.Tick{
+		Token:    kt.InstrumentToken,
+		LTPPaise: int64(math.Round(kt.LastPrice * 100)),
+		Volume:   kt.VolumeTraded,
+		OI:       kt.OI,
+		At:       kt.Timestamp.UTC(),
+	}
+}

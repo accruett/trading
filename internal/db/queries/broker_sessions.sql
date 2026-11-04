@@ -25,3 +25,9 @@ DELETE FROM broker_sessions s
 USING broker_accounts a
 WHERE s.broker_account_id = a.id AND a.user_id = @user_id AND a.broker = @broker
 RETURNING s.access_token_enc, s.expires_at;
+
+-- name: GetBrokerSession :one
+SELECT s.account_id, s.account_name, s.access_token_enc, s.expires_at
+FROM broker_sessions s
+JOIN broker_accounts a ON a.id = s.broker_account_id
+WHERE a.user_id = @user_id AND a.broker = @broker;

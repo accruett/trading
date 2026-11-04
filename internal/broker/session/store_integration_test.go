@@ -64,7 +64,10 @@ func TestStore(t *testing.T) {
 		t.Fatalf("save account: %v", err)
 	}
 
-	// before any login: listed as not connected, nothing to delete
+	// before any login: listed as not connected, nothing to get or delete
+	if _, err := store.Get(ctx, userA, "zerodha"); !errors.Is(err, session.ErrNoSession) {
+		t.Errorf("Get before login: err = %v, want ErrNoSession", err)
+	}
 	if _, err := store.Delete(ctx, userA, "zerodha"); !errors.Is(err, session.ErrNoSession) {
 		t.Errorf("Delete before login: err = %v, want ErrNoSession", err)
 	}
@@ -93,6 +96,13 @@ func TestStore(t *testing.T) {
 		t.Errorf("List after login = %+v, %v; want connected AB1234 until %s", list, err, expires)
 	}
 
+	// get round-trips the session with the token decrypted
+	if got, err := store.Get(ctx, userA, "zerodha"); err != nil || got.Broker != sess.Broker ||
+		got.AccountID != sess.AccountID || got.AccountName != sess.AccountName ||
+		got.AccessToken != sess.AccessToken || !got.ExpiresAt.Equal(sess.ExpiresAt) {
+		t.Errorf("Get = %+v, %v; want %+v", got, err, sess)
+	}
+
 	// the stored bytes don't contain the token
 	var enc []byte
 	if err := pool.QueryRow(ctx, `SELECT access_token_enc FROM broker_sessions`+
@@ -103,7 +113,10 @@ func TestStore(t *testing.T) {
 		t.Error("access_token_enc contains the plaintext token")
 	}
 
-	// user B can't list or delete A's session
+	// user B can't get, list or delete A's session
+	if _, err := store.Get(ctx, userB, "zerodha"); !errors.Is(err, session.ErrNoSession) {
+		t.Errorf("Get as B: err = %v, want ErrNoSession", err)
+	}
 	if list, err := store.List(ctx, userB); err != nil || len(list) != 0 {
 		t.Errorf("List as B = %v, %v; want empty", list, err)
 	}

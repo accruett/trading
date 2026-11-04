@@ -42,6 +42,10 @@ func TestLoadTraderDefaults(t *testing.T) {
 
 func TestLoadMarketdDefaults(t *testing.T) {
 	setRequiredEnv(t)
+	// make test-integration exports .env; unset it to see the default.
+	// t.Setenv first so the old value is restored afterwards.
+	t.Setenv("MARKETD_TICKER_USER_ID", "")
+	_ = os.Unsetenv("MARKETD_TICKER_USER_ID")
 
 	cfg, err := LoadMarketd()
 	if err != nil {
@@ -49,6 +53,31 @@ func TestLoadMarketdDefaults(t *testing.T) {
 	}
 	if cfg.NATS.Port != 4222 {
 		t.Errorf("NATS.Port = %d, want 4222", cfg.NATS.Port)
+	}
+	if cfg.TickerUserID != 0 {
+		t.Errorf("TickerUserID = %d, want 0 (ticker off)", cfg.TickerUserID)
+	}
+}
+
+func TestLoadMarketdUserID(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("MARKETD_TICKER_USER_ID", "42")
+
+	cfg, err := LoadMarketd()
+	if err != nil {
+		t.Fatalf("LoadMarketd: %v", err)
+	}
+	if cfg.TickerUserID != 42 {
+		t.Errorf("TickerUserID = %d, want 42", cfg.TickerUserID)
+	}
+}
+
+func TestLoadMarketdRejectsNegativeUserID(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("MARKETD_TICKER_USER_ID", "-1")
+
+	if _, err := LoadMarketd(); err == nil {
+		t.Error("LoadMarketd with MARKETD_TICKER_USER_ID=-1: no error")
 	}
 }
 

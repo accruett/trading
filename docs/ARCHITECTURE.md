@@ -28,6 +28,7 @@ flowchart LR
   subgraph marketd["cmd/marketd (health :8081)"]
     NATS[("embedded NATS<br/>+ JetStream")]
     MJobs["scheduler jobs<br/>heartbeat, instruments sync"]
+    Ticker["ticker<br/>(MARKETD_TICKER_USER_ID)"]
   end
   PG[("Postgres 17<br/>+ TimescaleDB")]
   Kite["Zerodha Kite<br/>Connect API"]
@@ -40,11 +41,13 @@ flowchart LR
   trader -.->|"NATS client (reconnects)"| NATS
   API -->|"login, callback, revoke<br/>(gokiteconnect)"| Kite
   MJobs -->|"instruments file, daily + on start<br/>(public, gokiteconnect)"| Kite
-  Kite -.->|"planned: ticks"| marketd
+  Ticker -->|"reads API key + access token"| PG
+  Kite -->|"ticks (websocket, gokiteconnect)"| Ticker
 ```
 
 Start-up order (both binaries, cleanup runs in reverse): Postgres → schema
-check (refuses to start with pending migrations) → NATS → scheduler → HTTP.
+check (refuses to start with pending migrations) → NATS → scheduler → ticker
+(marketd) → HTTP.
 Only `marketd` creates JetStream streams. Only `trader` migrates.
 
 ## 2. Packages
@@ -70,6 +73,7 @@ flowchart LR
     internal_logger["logger"]
     internal_market_calendar["market/calendar"]
     internal_market_instrument["market/instrument"]
+    internal_market_ticker["market/ticker"]
     internal_messaging["messaging"]
     internal_scheduler["scheduler"]
     internal_system_buildinfo["system/buildinfo"]
@@ -77,12 +81,15 @@ flowchart LR
     internal_ui["ui"]
     internal_user_auth["user/auth"]
   end
+  cmd_marketd --> internal_broker_account
+  cmd_marketd --> internal_broker_session
   cmd_marketd --> internal_broker_zerodha
   cmd_marketd --> internal_config
   cmd_marketd --> internal_db
   cmd_marketd --> internal_httpserver
   cmd_marketd --> internal_logger
   cmd_marketd --> internal_market_instrument
+  cmd_marketd --> internal_market_ticker
   cmd_marketd --> internal_messaging
   cmd_marketd --> internal_scheduler
   cmd_marketd --> internal_system_buildinfo
@@ -111,6 +118,7 @@ flowchart LR
   internal_broker_zerodha --> internal_broker_session
   internal_broker_zerodha --> internal_config
   internal_broker_zerodha --> internal_market_instrument
+  internal_broker_zerodha --> internal_market_ticker
   internal_db --> internal_config
   internal_logger --> internal_config
   internal_market_calendar --> internal_config
@@ -140,6 +148,7 @@ flowchart LR
 | `internal/logger` | Package logger builds the process-wide slog logger. |
 | `internal/market/calendar` | Package calendar knows NSE/BSE trading days and session times (IST): weekends, exchange holidays and special sessions such as Muhurat trading. |
 | `internal/market/instrument` | Package instrument keeps today's tradable instruments (stocks, indices, futures, options) in Postgres. |
+| `internal/market/ticker` | Package ticker streams live ticks from the broker's websocket. |
 | `internal/messaging` | Package messaging wraps NATS: the server embedded in marketd and the client connection used by both binaries. |
 | `internal/scheduler` | Package scheduler wraps gocron v2 with the conventions every job in the system follows: IST timezone, no overlapping runs, logging, panic recovery and context cancellation on shutdown. |
 | `internal/system/buildinfo` | Package buildinfo holds version metadata injected at build time via -ldflags. |
@@ -268,6 +277,31 @@ logged and marketd starts anyway with yesterday's rows. CDS is skipped because
 its ₹0.0025 tick doesn't fit paise. The download gets a 1-minute timeout
 (gokiteconnect's default is 7s).
 
+### Live ticks
+
+```mermaid
+sequenceDiagram
+  participant R as ticker.Run (marketd goroutine)
+  participant Z as zerodha.Ticker (ticker.Stream)
+  participant D as Postgres
+  participant K as Kite websocket
+  R->>Z: stream(ctx, tokens, onTick)
+  Z->>D: broker_accounts (API key) + broker_sessions (token) for MARKETD_TICKER_USER_ID
+  Z->>K: connect; on every connect: subscribe tokens, full mode
+  K-->>Z: binary ticks
+  Z-->>R: onTick(Tick): rupees → paise, exchange time in UTC
+  Note over R: logged at debug for now; NATS publish next
+  Z-->>R: error (no/expired session, or 10 reconnects failed)
+  R->>R: wait 1 min, call stream again with fresh credentials
+```
+
+The ticker runs only when `MARKETD_TICKER_USER_ID` (an app `users.id`) is set. It
+reads the session the user created through the broker login flow, so after
+Kite's 06:00 IST token reset a new login from the UI is picked up on the next
+attempt without restarting marketd. Instrument tokens are a fixed list in
+`cmd/marketd` until subscriptions come from the `instruments` table. It
+connects outside market hours too (Kite sends no ticks then).
+
 ### Heartbeat and system status
 
 ```mermaid
@@ -350,4 +384,5 @@ created by `marketd` only, and are listed here.
 | Kite authenticator (`gokiteconnect`) for broker sessions | done |
 | Instruments sync in `marketd` (NSE/BSE/NFO/BFO, daily + on start) | done |
 | Trading calendar (`market/calendar`: NSE holidays, session phases; not used by a binary yet; 2027 holiday list to add when NSE publishes it in December) | done |
-| Market data in `marketd` (ticks, candles) | planned |
+| Live ticks in `marketd` (`market/ticker` + `zerodha.Ticker`, one user's session, fixed token list, logged only) | done |
+| Ticks to NATS, candle building | planned |

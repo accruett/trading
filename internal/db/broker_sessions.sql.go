@@ -35,6 +35,37 @@ func (q *Queries) DeleteBrokerSession(ctx context.Context, arg DeleteBrokerSessi
 	return i, err
 }
 
+const getBrokerSession = `-- name: GetBrokerSession :one
+SELECT s.account_id, s.account_name, s.access_token_enc, s.expires_at
+FROM broker_sessions s
+JOIN broker_accounts a ON a.id = s.broker_account_id
+WHERE a.user_id = $1 AND a.broker = $2
+`
+
+type GetBrokerSessionParams struct {
+	UserID int64
+	Broker string
+}
+
+type GetBrokerSessionRow struct {
+	AccountID      string
+	AccountName    string
+	AccessTokenEnc []byte
+	ExpiresAt      time.Time
+}
+
+func (q *Queries) GetBrokerSession(ctx context.Context, arg GetBrokerSessionParams) (GetBrokerSessionRow, error) {
+	row := q.db.QueryRow(ctx, getBrokerSession, arg.UserID, arg.Broker)
+	var i GetBrokerSessionRow
+	err := row.Scan(
+		&i.AccountID,
+		&i.AccountName,
+		&i.AccessTokenEnc,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const listBrokerSessionStatus = `-- name: ListBrokerSessionStatus :many
 SELECT a.broker, s.account_id, s.account_name, s.expires_at
 FROM broker_accounts a

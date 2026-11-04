@@ -1,7 +1,7 @@
 // Package zerodha is the Zerodha Kite Connect integration. It implements
-// session.Authenticator (login URL, callback, logout) and instrument.Fetcher
-// (the public instruments file), and is the only package that imports
-// gokiteconnect.
+// session.Authenticator (login URL, callback, logout), instrument.Fetcher
+// (the public instruments file) and ticker.Stream (the live websocket), and
+// is the only package that imports gokiteconnect.
 package zerodha
 
 import (
