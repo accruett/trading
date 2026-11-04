@@ -68,6 +68,7 @@ flowchart LR
     internal_db["db"]
     internal_httpserver["httpserver"]
     internal_logger["logger"]
+    internal_market_calendar["market/calendar"]
     internal_market_instrument["market/instrument"]
     internal_messaging["messaging"]
     internal_scheduler["scheduler"]
@@ -112,6 +113,7 @@ flowchart LR
   internal_broker_zerodha --> internal_market_instrument
   internal_db --> internal_config
   internal_logger --> internal_config
+  internal_market_calendar --> internal_config
   internal_market_instrument --> internal_scheduler
   internal_messaging --> internal_config
   internal_scheduler --> internal_config
@@ -136,6 +138,7 @@ flowchart LR
 | `internal/db` | Package db is everything Postgres: the connection pool, migrations (migrations/*.sql) and the typed queries that sqlc generates from queries/*.sql. |
 | `internal/httpserver` | Package httpserver builds the Gin router both binaries use (middleware, /healthz, /readyz, UI fallback) and runs it with graceful shutdown. |
 | `internal/logger` | Package logger builds the process-wide slog logger. |
+| `internal/market/calendar` | Package calendar knows NSE/BSE trading days and session times (IST): weekends, exchange holidays and special sessions such as Muhurat trading. |
 | `internal/market/instrument` | Package instrument keeps today's tradable instruments (stocks, indices, futures, options) in Postgres. |
 | `internal/messaging` | Package messaging wraps NATS: the server embedded in marketd and the client connection used by both binaries. |
 | `internal/scheduler` | Package scheduler wraps gocron v2 with the conventions every job in the system follows: IST timezone, no overlapping runs, logging, panic recovery and context cancellation on shutdown. |
@@ -346,4 +349,5 @@ created by `marketd` only, and are listed here.
 | Broker session management (login/callback, encrypted token, status, disconnect; broker-neutral) | done |
 | Kite authenticator (`gokiteconnect`) for broker sessions | done |
 | Instruments sync in `marketd` (NSE/BSE/NFO/BFO, daily + on start) | done |
+| Trading calendar (`market/calendar`: NSE holidays, session phases; not used by a binary yet; 2027 holiday list to add when NSE publishes it in December) | done |
 | Market data in `marketd` (ticks, candles) | planned |
