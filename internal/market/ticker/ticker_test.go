@@ -2,13 +2,17 @@ package ticker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go"
+
 	"github.com/accruett/trading/internal/config"
+	"github.com/accruett/trading/internal/messaging"
 )
 
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -16,6 +20,15 @@ var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
 func TestRunAlwaysRetriesUntilCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	nc := testConn(t)
+	sub, err := nc.SubscribeSync(SubjectAll)
+	if err != nil {
+		t.Fatalf("SubscribeSync: %v", err)
+	}
+	if err := nc.Flush(); err != nil {
+		t.Fatalf("Flush: %v", err)
+	}
 
 	calls := 0
 	stream := func(_ context.Context, tokens []uint32, onTick func(Tick)) error {
@@ -34,7 +47,7 @@ func TestRunAlwaysRetriesUntilCancelled(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunAlways(ctx, stream, []uint32{7}, time.Millisecond, discard)
+		RunAlways(ctx, stream, []uint32{7}, nc, time.Millisecond, discard)
 	}()
 	select {
 	case <-done:
@@ -43,6 +56,17 @@ func TestRunAlwaysRetriesUntilCancelled(t *testing.T) {
 	}
 	if calls != 3 {
 		t.Errorf("stream called %d times, want 3", calls)
+	}
+
+	// Every tick the stream delivered, one per attempt, reached NATS.
+	for i := 1; i <= 3; i++ {
+		msg, err := sub.NextMsg(time.Second)
+		if err != nil {
+			t.Fatalf("tick %d: %v", i, err)
+		}
+		if msg.Subject != Subject(7) {
+			t.Errorf("tick %d subject = %q, want %q", i, msg.Subject, Subject(7))
+		}
 	}
 }
 
@@ -53,10 +77,11 @@ func TestRunAlwaysStopsDuringRetryDelay(t *testing.T) {
 		return errors.New("connection lost")
 	}
 
+	nc := testConn(t)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunAlways(ctx, stream, nil, time.Hour, discard)
+		RunAlways(ctx, stream, nil, nc, time.Hour, discard)
 	}()
 	select {
 	case <-done:
@@ -73,10 +98,11 @@ func TestRunAlwaysStopsAtDeadline(t *testing.T) {
 		return nil
 	}
 
+	nc := testConn(t)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunAlways(ctx, stream, nil, time.Hour, discard)
+		RunAlways(ctx, stream, nil, nc, time.Hour, discard)
 	}()
 	select {
 	case <-done:
@@ -123,4 +149,68 @@ func TestWindow(t *testing.T) {
 			t.Error("window: got a session in a year without holiday data")
 		}
 	})
+}
+
+// testConn starts an in-process NATS server and returns a client connected
+// to it; both are closed when the test ends.
+func testConn(t *testing.T) *nats.Conn {
+	t.Helper()
+	srv, err := messaging.StartServer(config.NATSServer{Host: "127.0.0.1", Port: -1, StoreDir: t.TempDir()}, discard)
+	if err != nil {
+		t.Fatalf("StartServer: %v", err)
+	}
+	nc, err := messaging.ConnectInProcess("test", srv, discard)
+	if err != nil {
+		messaging.StopServer(srv)
+		t.Fatalf("ConnectInProcess: %v", err)
+	}
+	t.Cleanup(func() {
+		messaging.Close(nc) // client first, then the server it talks to
+		messaging.StopServer(srv)
+	})
+	return nc
+}
+
+func TestSubject(t *testing.T) {
+	if got, want := Subject(408065), "market.v1.tick.408065"; got != want {
+		t.Errorf("Subject = %q, want %q", got, want)
+	}
+}
+
+func TestPublisher(t *testing.T) {
+	nc := testConn(t)
+	sub, err := nc.SubscribeSync(SubjectAll)
+	if err != nil {
+		t.Fatalf("SubscribeSync: %v", err)
+	}
+	// Make sure the server has registered the subscription before publishing.
+	if err := nc.Flush(); err != nil {
+		t.Fatalf("Flush: %v", err)
+	}
+
+	want := Tick{
+		Token:    408065,
+		LTPPaise: 187450,
+		Volume:   50600,
+		OI:       12,
+		At:       time.Date(2026, 11, 5, 3, 45, 0, 400_000_000, time.UTC),
+	}
+	publisher(nc, discard)(want)
+
+	msg, err := sub.NextMsg(2 * time.Second)
+	if err != nil {
+		t.Fatalf("NextMsg: %v", err)
+	}
+	if msg.Subject != Subject(want.Token) {
+		t.Errorf("subject = %q, want %q", msg.Subject, Subject(want.Token))
+	}
+	var got Tick
+	if err := json.Unmarshal(msg.Data, &got); err != nil {
+		t.Fatalf("unmarshal %s: %v", msg.Data, err)
+	}
+	// time.Time: compare with Equal, not ==, as the decoded location pointer differs.
+	if got.Token != want.Token || got.LTPPaise != want.LTPPaise || got.Volume != want.Volume ||
+		got.OI != want.OI || !got.At.Equal(want.At) {
+		t.Errorf("tick = %+v, want %+v", got, want)
+	}
 }

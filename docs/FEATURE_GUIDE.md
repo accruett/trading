@@ -463,7 +463,7 @@ not commitments.
 | `broker/session` | trader | ✓ access token | — | — | ✓ encryption, `Authenticator` interface | ✓ login/callback/status/disconnect | — (expiry check planned) | — (session event planned) |
 | `broker/zerodha` | trader + marketd | — | — | — | — (implements `session.Authenticator` and `instrument.Fetcher`) | — | — | — |
 | `market/instrument` | marketd | ✓ table only (no queries yet) | ✓ COPY replace | — | ✓ `Replace` in one tx, `Fetcher` type | later (search) | ✓ daily 08:30 IST + on start | — (event when the ticker needs it) |
-| Live ticks → live candles (planned) | marketd | — (ticks not stored) | — | — | — (in-memory candle builder) | — | — | ✓ `market.v1.tick.*` / candle subjects |
+| Live ticks → live candles (ticks done, candles planned) | marketd | — (ticks not stored) | — | — | — (in-memory candle builder) | — | — | ✓ `market.v1.tick.<token>` (done) / candle subjects |
 
 ## Trading-specific checks
 

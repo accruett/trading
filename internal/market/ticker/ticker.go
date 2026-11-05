@@ -1,13 +1,17 @@
-// Package ticker streams live ticks from the broker's websocket. It defines
-// Tick and Stream; the broker package implements Stream, and Run keeps it
-// connected during each trading session (see market/calendar); Simulated is a
-// Stream of made-up ticks for development. It imports no broker SDK.
+// Package ticker streams live ticks from the broker's websocket and publishes
+// them on core NATS. It defines Tick, Stream and the tick subjects; the broker
+// package implements Stream (connect, convert to Tick, nothing else), and Run
+// keeps it connected during each trading session (see market/calendar) and
+// publishes every tick on Subject(token). Simulated is a Stream of made-up
+// ticks for development. It imports no broker SDK.
 package ticker
 
 import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/nats-io/nats.go"
 
 	"github.com/accruett/trading/internal/market/calendar"
 )
@@ -24,13 +28,15 @@ const (
 	noDataRecheck = time.Hour
 )
 
-// Tick is one live quote for an instrument.
+// Tick is one live quote for an instrument. It is also the JSON payload
+// published on Subject(Token): renaming or retyping a field is an
+// incompatible change and needs a v2 subject.
 type Tick struct {
-	Token    uint32    // broker instrument token
-	LTPPaise int64     // last traded price in paise
-	Volume   uint32    // volume traded today (0 for indices)
-	OI       uint32    // open interest (derivatives only)
-	At       time.Time // exchange timestamp, UTC
+	Token    uint32    `json:"token"`     // broker instrument token
+	LTPPaise int64     `json:"ltp_paise"` // last traded price in paise
+	Volume   uint32    `json:"volume"`    // volume traded today (0 for indices)
+	OI       uint32    `json:"oi"`        // open interest (derivatives only)
+	At       time.Time `json:"at"`        // exchange timestamp, UTC
 }
 
 // Stream connects to the broker and delivers ticks for tokens to onTick. It
@@ -41,8 +47,9 @@ type Stream func(ctx context.Context, tokens []uint32, onTick func(Tick)) error
 // Run streams ticks during each trading session until ctx is cancelled. It
 // sleeps until the next session's window (connectLead before pre-open to
 // disconnectLag after the close), streams until the window ends, and repeats.
-// Started mid-session, it connects at once.
-func Run(ctx context.Context, stream Stream, tokens []uint32, retryDelay time.Duration, log *slog.Logger) {
+// Started mid-session, it connects at once. Every tick is published on nc
+// (see RunAlways).
+func Run(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, retryDelay time.Duration, log *slog.Logger) {
 	for {
 		start, end, ok := window(time.Now())
 		if !ok {
@@ -62,7 +69,7 @@ func Run(ctx context.Context, stream Stream, tokens []uint32, retryDelay time.Du
 
 		log.Info("ticker session started", "disconnect_at", end)
 		sessionCtx, cancel := context.WithDeadline(ctx, end)
-		RunAlways(sessionCtx, stream, tokens, retryDelay, log)
+		RunAlways(sessionCtx, stream, tokens, nc, retryDelay, log)
 		cancel()
 		if ctx.Err() != nil {
 			return
@@ -84,12 +91,9 @@ func window(now time.Time) (start, end time.Time, ok bool) {
 // RunAlways calls stream until ctx is done, waiting retryDelay after each
 // failure, regardless of market hours (Run uses it within each session). Each
 // attempt reconnects from scratch, so a Stream that loads credentials on
-// every call picks up a new broker login.
-func RunAlways(ctx context.Context, stream Stream, tokens []uint32, retryDelay time.Duration, log *slog.Logger) {
-	onTick := func(t Tick) {
-		log.Debug("tick", "token", t.Token, "ltp_paise", t.LTPPaise,
-			"volume", t.Volume, "oi", t.OI, "at", t.At)
-	}
+// every call picks up a new broker login. Every tick is published on nc.
+func RunAlways(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, retryDelay time.Duration, log *slog.Logger) {
+	onTick := publisher(nc, log)
 	for {
 		err := stream(ctx, tokens, onTick)
 		if ctx.Err() != nil {

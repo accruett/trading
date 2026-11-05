@@ -43,6 +43,7 @@ flowchart LR
   MJobs -->|"instruments file, daily + on start<br/>(public, gokiteconnect)"| Kite
   Ticker -->|"reads API key + access token"| PG
   Kite -->|"ticks (websocket, gokiteconnect)"| Ticker
+  Ticker -->|"publish market.v1.tick.#lt;token#gt;<br/>(core NATS, JSON)"| NATS
 ```
 
 Start-up order (both binaries, cleanup runs in reverse): Postgres → schema
@@ -150,7 +151,7 @@ flowchart LR
 | `internal/logger` | Package logger builds the process-wide slog logger. |
 | `internal/market/calendar` | Package calendar knows NSE/BSE trading days and session times (IST): weekends, exchange holidays and special sessions such as Muhurat trading. |
 | `internal/market/instrument` | Package instrument keeps today's tradable instruments (stocks, indices, futures, options) in Postgres. |
-| `internal/market/ticker` | Package ticker streams live ticks from the broker's websocket. |
+| `internal/market/ticker` | Package ticker streams live ticks from the broker's websocket and publishes them on core NATS. |
 | `internal/messaging` | Package messaging wraps NATS: the server embedded in marketd and the client connection used by both binaries. |
 | `internal/scheduler` | Package scheduler wraps gocron v2 with the conventions every job in the system follows: IST timezone, no overlapping runs, logging, panic recovery and context cancellation on shutdown. |
 | `internal/system/buildinfo` | Package buildinfo holds version metadata injected at build time via -ldflags. |
@@ -288,6 +289,7 @@ sequenceDiagram
   participant D as Postgres
   participant C as market/calendar
   participant K as Kite websocket
+  participant N as NATS (core)
   R->>C: NextSession(now)
   C-->>R: session: window = pre-open − 5 min … close + 15 min
   R->>R: sleep until the window opens (at once if started mid-session)
@@ -296,7 +298,7 @@ sequenceDiagram
   Z->>K: connect; on every connect: subscribe tokens, full mode
   K-->>Z: binary ticks
   Z-->>R: onTick(Tick): rupees → paise, exchange time in UTC
-  Note over R: logged at debug for now; NATS publish next
+  R->>N: publish market.v1.tick.#lt;token#gt; (JSON Tick, fire-and-forget)
   Z-->>R: error (no/expired session, or 10 reconnects failed)
   R->>R: wait 1 min, call stream again with fresh credentials (until window close)
   Note over R,K: window closes: ctx deadline disconnects; loop to the next session
@@ -312,6 +314,12 @@ weekends and special sessions such as Muhurat included): from 5 min before
 pre-open to 15 min after the close. Between sessions it sleeps; with no
 upcoming session (next year's holiday list missing) it logs an error and checks
 again hourly.
+
+Every tick is published by `ticker.RunAlways` as JSON `ticker.Tick` on core
+NATS, subject `market.v1.tick.<token>` (see NATS subjects below). Broker
+streams only connect and convert to `Tick`; publishing is the ticker's job, so
+a new broker implements `ticker.Stream` and nothing else. Ticks are not stored
+and nobody subscribes yet; the candle builder and trader will.
 
 With `MARKETD_TICKER_SOURCE=sim`, `ticker.Simulated` replaces `zerodha.Ticker`
 and `ticker.RunAlways` replaces `ticker.Run`: made-up ticks every second for the
@@ -389,8 +397,14 @@ erDiagram
 
 ### NATS subjects and streams
 
-None yet. When added, they follow `<domain>.v<N>.<type>[.<qualifier>]`, are
-created by `marketd` only, and are listed here.
+Subjects follow `<domain>.v<N>.<type>[.<qualifier>]`; streams are created by
+`marketd` only.
+
+| Subject | Kind | Publisher | Subscribers | Payload |
+|---|---|---|---|---|
+| `market.v1.tick.<token>` | core NATS (not stored) | marketd ticker | none yet (candle builder, trader planned) | `ticker.Tick` JSON: `token`, `ltp_paise`, `volume`, `oi`, `at` (UTC) |
+
+No JetStream streams yet.
 
 ## 5. Status
 
@@ -403,5 +417,6 @@ created by `marketd` only, and are listed here.
 | Kite authenticator (`gokiteconnect`) for broker sessions | done |
 | Instruments sync in `marketd` (NSE/BSE/NFO/BFO, daily + on start) | done |
 | Trading calendar (`market/calendar`: NSE holidays, session phases; drives the ticker window; 2027 holiday list to add when NSE publishes it in December) | done |
-| Live ticks in `marketd` (`market/ticker` + `zerodha.Ticker`, one user's session, fixed token list, connected during trading sessions only, logged only; `MARKETD_TICKER_SOURCE=sim` for made-up ticks in dev) | done |
-| Ticks to NATS, candle building | planned |
+| Live ticks in `marketd` (`market/ticker` + `zerodha.Ticker`, one user's session, fixed token list, connected during trading sessions only, published on NATS; `MARKETD_TICKER_SOURCE=sim` for made-up ticks in dev) | done |
+| Ticks to NATS (`market.v1.tick.<token>`, core NATS, JSON) | done |
+| Candle building | planned |

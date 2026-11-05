@@ -106,11 +106,11 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 	}
 	sched.Start()
 
-	// 4. Ticks: live from the Kite websocket for one user's Kite session,
-	// connected only during trading sessions (market/calendar), or made up
-	// around the clock in dev (MARKETD_TICKER_SOURCE=sim). The run loop
-	// blocks, so it gets its own goroutine; shutdown waits for it before NATS
-	// and Postgres close.
+	// 4. Ticks, published on NATS (market.v1.tick.<token>): live from the
+	// Kite websocket for one user's Kite session, connected only during
+	// trading sessions (market/calendar), or made up around the clock in dev
+	// (MARKETD_TICKER_SOURCE=sim). The run loop blocks, so it gets its own
+	// goroutine; shutdown waits for it before NATS and Postgres close.
 	tickerLog := log.With("component", "ticker")
 	var runTicker func(ctx context.Context)
 	switch {
@@ -121,7 +121,7 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 		}
 		stream := ticker.Simulated(time.Second)
 		runTicker = func(ctx context.Context) {
-			ticker.RunAlways(ctx, stream, tickerTokens, time.Minute, tickerLog)
+			ticker.RunAlways(ctx, stream, tickerTokens, nc, time.Minute, tickerLog)
 		}
 	case cfg.TickerUserID != 0:
 		key := cfg.SecretsKey.Key()
@@ -132,7 +132,7 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 			tickerLog,
 		)
 		runTicker = func(ctx context.Context) {
-			ticker.Run(ctx, stream, tickerTokens, time.Minute, tickerLog)
+			ticker.Run(ctx, stream, tickerTokens, nc, time.Minute, tickerLog)
 		}
 	default:
 		log.Info("ticker disabled: MARKETD_TICKER_USER_ID not set")
@@ -147,6 +147,8 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 			defer close(tickerDone)
 			runTicker(tickerCtx)
 		}()
+		// Registered after messaging.Close(nc), so it runs first: the ticker
+		// stops publishing before the NATS connection drains.
 		defer func() {
 			cancelTicker()
 			<-tickerDone

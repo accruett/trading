@@ -9,9 +9,10 @@ This guide builds up in four parts, each using only what came before:
 
 If you know Redis: Part 1 is Redis pub/sub, Part 2 is Redis Streams.
 
-> Parts 1–3 describe NATS itself and what the repo has today. Part 4 is the
-> **plan** for market data; it is not built yet. When it is, the real subjects
-> and streams are listed in `docs/ARCHITECTURE.md`.
+> Parts 1–3 describe NATS itself and what the repo has today. In Part 4,
+> publishing ticks is built; the candle builder, candle writer and trader
+> subscriptions are still the **plan**. The real subjects and streams are
+> listed in `docs/ARCHITECTURE.md`.
 
 ---
 
@@ -283,10 +284,10 @@ trader only listens.
 ```mermaid
 flowchart LR
   K[Kite websocket] -->|tick| TK[ticker]
-  TK -->|"core publish<br/>market.v1.tick.NSE.INFY"| N{{NATS}}
+  TK -->|"core publish<br/>market.v1.tick.408065"| N{{NATS}}
 
   N -->|"subscribe<br/>market.v1.tick.>"| CB["candle builder<br/>(1m candles in memory)"]
-  N -->|"subscribe<br/>market.v1.tick.NSE.INFY"| TR1[trader: live price]
+  N -->|"subscribe<br/>market.v1.tick.408065"| TR1[trader: live price]
 
   CB -->|"JetStream publish<br/>market.v1.candle.1m.NSE.INFY<br/>(once a minute)"| ST[("stream MARKET_CANDLES")]
 
@@ -300,6 +301,10 @@ flowchart LR
 
 Blue boxes run inside marketd. Ticks travel through **core NATS** (live
 only). Candles travel through **JetStream** (recorded).
+
+Tick subjects use the instrument token (INFY is 408065), not the symbol:
+symbols like `NIFTY 50` contain spaces, which subjects can't, and every
+consumer looks instruments up by token anyway.
 
 ### 4.3 Step 0: marketd starts (before 09:15)
 
@@ -331,18 +336,18 @@ as the repo rules require), and publishes it on core NATS:
 
 ```go
 type Tick struct {
-	Token     int64     `json:"token"`      // 408065
-	Exchange  string    `json:"exchange"`   // "NSE"
-	Symbol    string    `json:"symbol"`     // "INFY"
-	LTPPaise  int64     `json:"ltp_paise"`  // 187450
-	DayVolume int64     `json:"day_volume"` // 50600, running total for the day
-	Time      time.Time `json:"time"`       // exchange timestamp
+	Token    uint32    `json:"token"`     // 408065
+	LTPPaise int64     `json:"ltp_paise"` // 187450
+	Volume   uint32    `json:"volume"`    // 50600, running total for the day
+	OI       uint32    `json:"oi"`        // 0 for equity
+	At       time.Time `json:"at"`        // exchange timestamp, UTC
 }
 
-nc.Publish("market.v1.tick.NSE.INFY", data) // returns immediately
+nc.Publish("market.v1.tick.408065", data) // returns immediately
 ```
 
-The ticker does nothing else. It never waits for a subscriber and never
+`ticker.RunAlways` does this for every tick; the broker's stream only
+converts Kite's tick to `Tick`. The ticker does nothing else. It never waits for a subscriber and never
 touches the database, so the websocket is read at full speed.
 
 ### 4.5 Step 2: who receives the tick
@@ -352,7 +357,7 @@ NATS delivers that one message to **every** current subscriber:
 | Subscriber | Subscribed to | Why |
 |---|---|---|
 | candle builder (marketd) | `market.v1.tick.>` | needs every tick of every instrument to build candles |
-| trader | `market.v1.tick.NSE.INFY` (the instruments it cares about) | live price: show in UI, check stop-loss/target |
+| trader | `market.v1.tick.408065` (the instruments it cares about) | live price: show in UI, check stop-loss/target |
 
 If trader is down, it simply misses ticks. That is fine: when it comes back,
 the next tick is the current price again.
@@ -516,7 +521,7 @@ sequenceDiagram
   participant DB as TimescaleDB
 
   K->>TK: INFY 1874.50 @09:15:00.4
-  TK->>N: publish market.v1.tick.NSE.INFY
+  TK->>N: publish market.v1.tick.408065
   N->>CB: tick
   N->>TR: tick (live price)
   Note over CB: new 09:15 candle
@@ -580,7 +585,7 @@ With the `nats` command-line tool
 (`go install github.com/nats-io/natscli/nats@latest`) and marketd running:
 
 ```bash
-nats sub 'market.v1.tick.NSE.INFY'          # live INFY ticks scrolling by
+nats sub 'market.v1.tick.408065'            # live INFY ticks scrolling by
 nats sub 'market.v1.candle.1m.>'            # a burst of candles every minute
 nats stream info MARKET_CANDLES             # how many candles are stored
 nats consumer info MARKET_CANDLES candle-writer   # is the writer keeping up?
