@@ -14,11 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
-	"github.com/accruett/trading/internal/broker/account"
-	"github.com/accruett/trading/internal/broker/session"
-	"github.com/accruett/trading/internal/broker/zerodha"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
@@ -28,9 +24,7 @@ import (
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
 	"github.com/accruett/trading/internal/system/buildinfo"
-	"github.com/accruett/trading/internal/system/heartbeat"
 	"github.com/accruett/trading/internal/ui"
-	"github.com/accruett/trading/internal/user/auth"
 )
 
 func main() {
@@ -107,16 +101,13 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger) error {
 		return err
 	}
 
-	// 3. Background jobs. Register every job before sched.Start().
+	// 3. Background jobs (jobs.go).
 	sched, err := scheduler.New(log)
 	if err != nil {
 		return err
 	}
 	defer sched.Stop()
-	if err := heartbeat.Schedule(ctx, sched, queries, "trader"); err != nil {
-		return err
-	}
-	if err := auth.ScheduleCleanup(sched, queries); err != nil {
+	if err := scheduleJobs(ctx, sched, queries); err != nil {
 		return err
 	}
 	sched.Start()
@@ -129,28 +120,11 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger) error {
 	router := httpserver.New(log, cfg.IsProd(), uiHandler,
 		httpserver.PostgresCheck(pool), httpserver.NATSCheck(nc))
 
-	// 5. Routes: one line per feature.
-	// /healthz and /readyz live on router, so they stay public.
-	api := router.Group("/api/v1", auth.CrossOrigin())
-	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
-	authed := api.Group("", auth.RequireUser(queries)) // everything below needs a login
-	heartbeat.RegisterRoutes(authed, queries)
-	quote.RegisterRoutes(authed, quotes)
-	ticker.RegisterRoutes(authed, queries)
-	accounts := account.NewStore(queries, cfg.SecretsKey.Key())
-	account.RegisterRoutes(authed, accounts)
-	sessions := session.NewStore(queries, cfg.SecretsKey.Key())
-	session.RegisterRoutes(authed, sessions, accounts, brokerLogins(), cfg.IsProd(), time.Now)
+	// 5. API routes (routes.go).
+	registerRoutes(router, cfg, queries, quotes)
 
 	log.Info("trader starting", "addr", cfg.HTTPAddr, "ui_embedded", uiBuilt)
 	err = httpserver.Run(ctx, cfg.HTTPAddr, router) // blocks until shutdown
 	log.Info("shutting down")
 	return err
-}
-
-// brokerLogins maps each broker a user can log in to onto its session.Factory.
-func brokerLogins() map[string]session.Factory {
-	return map[string]session.Factory{
-		zerodha.Broker: zerodha.New,
-	}
 }

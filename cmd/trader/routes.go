@@ -1,0 +1,40 @@
+package main
+
+import (
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/accruett/trading/internal/broker/account"
+	"github.com/accruett/trading/internal/broker/session"
+	"github.com/accruett/trading/internal/broker/zerodha"
+	"github.com/accruett/trading/internal/config"
+	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/quote"
+	"github.com/accruett/trading/internal/market/ticker"
+	"github.com/accruett/trading/internal/system/heartbeat"
+	"github.com/accruett/trading/internal/user/auth"
+)
+
+// registerRoutes mounts every feature's API under /api/v1, one line per
+// feature. /healthz and /readyz live on router itself, so they stay public.
+func registerRoutes(router *gin.Engine, cfg config.Trader, queries *db.Queries, quotes *quote.Cache) {
+	api := router.Group("/api/v1", auth.CrossOrigin())
+	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
+
+	authed := api.Group("", auth.RequireUser(queries)) // everything below needs a login
+	heartbeat.RegisterRoutes(authed, queries)
+	quote.RegisterRoutes(authed, quotes)
+	ticker.RegisterRoutes(authed, queries)
+	accounts := account.NewStore(queries, cfg.SecretsKey.Key())
+	account.RegisterRoutes(authed, accounts)
+	sessions := session.NewStore(queries, cfg.SecretsKey.Key())
+	session.RegisterRoutes(authed, sessions, accounts, brokerLogins(), cfg.IsProd(), time.Now)
+}
+
+// brokerLogins maps each broker a user can log in to onto its session.Factory.
+func brokerLogins() map[string]session.Factory {
+	return map[string]session.Factory{
+		zerodha.Broker: zerodha.New,
+	}
+}

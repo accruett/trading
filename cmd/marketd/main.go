@@ -12,35 +12,15 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
-	"github.com/accruett/trading/internal/broker/account"
-	"github.com/accruett/trading/internal/broker/session"
-	"github.com/accruett/trading/internal/broker/zerodha"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
 	"github.com/accruett/trading/internal/logger"
-	"github.com/accruett/trading/internal/market/instrument"
-	"github.com/accruett/trading/internal/market/ticker"
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
 	"github.com/accruett/trading/internal/system/buildinfo"
-	"github.com/accruett/trading/internal/system/heartbeat"
 )
-
-// tickerTokens are the Kite instrument tokens the ticker subscribes to: a
-// fixed set of large-cap stocks and indices for testing the tick pipeline.
-// Placeholder until strategies choose their instruments.
-var tickerTokens = []uint32{
-	738561,  // NSE:RELIANCE
-	2953217, // NSE:TCS
-	408065,  // NSE:INFY
-	341249,  // NSE:HDFCBANK
-	779521,  // NSE:SBIN
-	256265,  // NSE:NIFTY 50 (index: no volume)
-	259849,  // NSE:NIFTY IT (index: no volume)
-}
 
 func main() {
 	if err := run(); err != nil {
@@ -98,76 +78,26 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 	defer messaging.Close(nc)
 	// JetStream streams are created here, e.g. js.CreateOrUpdateStream(...).
 
-	// 3. Ticker source, started in step 5: ticks published on NATS
-	// (market.v1.tick.<token>), live from the Kite websocket for one user's
-	// Kite session, connected only during trading sessions (market/calendar),
-	// or made up around the clock in dev (MARKETD_TICKER_SOURCE=sim). Its
-	// status is saved by a job in step 4, so it is decided first.
-	tickerLog := log.With("component", "ticker")
-	tickerStatus := ticker.NewStatus("off", len(tickerTokens))
-	var runTicker func(ctx context.Context)
-	switch {
-	case cfg.TickerSource == config.TickerSim:
-		tickerLog.Warn("ticker source is SIMULATED: made-up prices, not market data")
-		if cfg.TickerUserID != 0 {
-			tickerLog.Warn("MARKETD_TICKER_USER_ID is ignored with MARKETD_TICKER_SOURCE=sim", "user_id", cfg.TickerUserID)
-		}
-		stream := ticker.Simulated(time.Second)
-		tickerStatus = ticker.NewStatus("sim", len(tickerTokens))
-		runTicker = func(ctx context.Context) {
-			ticker.RunAlways(ctx, stream, tickerTokens, nc, tickerStatus, time.Minute, tickerLog)
-		}
-	case cfg.TickerUserID != 0:
-		key := cfg.SecretsKey.Key()
-		stream := zerodha.Ticker(
-			account.NewStore(queries, key),
-			session.NewStore(queries, key),
-			cfg.TickerUserID,
-			tickerLog,
-		)
-		tickerStatus = ticker.NewStatus("kite", len(tickerTokens))
-		runTicker = func(ctx context.Context) {
-			ticker.Run(ctx, stream, tickerTokens, nc, tickerStatus, time.Minute, tickerLog)
-		}
-	default:
-		log.Info("ticker disabled: MARKETD_TICKER_USER_ID not set")
-	}
+	// 3. Ticker source (ticker.go). Built here because the step 4 job saves
+	// its status; started in step 5, once setup can no longer fail.
+	tickerStatus, runTicker := newTicker(cfg, queries, nc, log)
 
-	// 4. Background jobs.
+	// 4. Background jobs (jobs.go).
 	sched, err := scheduler.New(log)
 	if err != nil {
 		return err
 	}
 	defer sched.Stop()
-	if err := heartbeat.Schedule(ctx, sched, queries, "marketd"); err != nil {
-		return err
-	}
-	if err := instrument.Schedule(ctx, sched, instrument.NewStore(pool), zerodha.Instruments, log); err != nil {
-		return err
-	}
-	if err := ticker.ScheduleStatus(ctx, sched, queries, tickerStatus); err != nil {
+	if err := scheduleJobs(ctx, sched, pool, queries, tickerStatus, log); err != nil {
 		return err
 	}
 	sched.Start()
 
-	// 5. Start the ticker. The run loop blocks, so it gets its own goroutine;
-	// shutdown waits for it before NATS and Postgres close.
-	if runTicker != nil {
-		// Own cancel, so the ticker also stops when serve returns early (e.g.
-		// the health server fails to bind), not only on a signal.
-		tickerCtx, cancelTicker := context.WithCancel(ctx)
-		tickerDone := make(chan struct{})
-		go func() {
-			defer close(tickerDone)
-			runTicker(tickerCtx)
-		}()
-		// Registered after messaging.Close(nc), so it runs first: the ticker
-		// stops publishing before the NATS connection drains.
-		defer func() {
-			cancelTicker()
-			<-tickerDone
-		}()
-	}
+	// 5. Start the ticker last, so a failed boot never connects to Kite. Its
+	// stop is deferred after messaging.Close(nc), so it runs first: the
+	// ticker stops publishing before NATS drains.
+	stopTicker := startTicker(ctx, runTicker)
+	defer stopTicker()
 
 	// 6. HTTP: health endpoints only (no UI, no API).
 	router := httpserver.New(log, cfg.IsProd(), nil,

@@ -47,7 +47,7 @@ Coming from Rails:
 | Model / service object | `Store` (or `Service`) in the feature package |
 | Controller | `handler` struct, one method per endpoint |
 | Serializer / jbuilder | response structs with `json` tags |
-| `routes.rb` | `RegisterRoutes` + one line in `serve()` |
+| `routes.rb` | `RegisterRoutes` + one line in `registerRoutes()` |
 | ActiveJob / Sidekiq | `Schedule()` + `scheduler.Cron/Every` |
 | ActionCable / pub-sub | NATS subjects |
 | `config/initializers` | `serve()` in `cmd/*/main.go`, wired by hand |
@@ -341,18 +341,19 @@ updates, order events).
 
 **Reference:** `internal/messaging`, `cmd/marketd/main.go`.
 
-### Step 9: Wire in `serve()`
+### Step 9: Wire it in `cmd/`
 
 **When:** always.
 
-In `cmd/trader/main.go` (or `cmd/marketd/main.go`), `serve()` is the boot
-sequence. Constructing things here is the dependency injection; there is no
-container.
+In `cmd/trader` (or `cmd/marketd`), `serve()` in `main.go` is the boot
+sequence; jobs live in `jobs.go` and routes in `routes.go`. Constructing
+things there is the dependency injection; there is no container.
 
 - Construct the Store next to its use: `account.NewStore(queries, key)`.
-- Jobs: `Schedule(...)` **before** `sched.Start()`.
-- Routes: one line in the `/api/v1` group, `authed` unless public or the
-  package adds its own auth per route.
+- Jobs: one `Schedule(...)` call in `scheduleJobs()` (`cmd/*/jobs.go`);
+  `serve()` calls `sched.Start()` right after it returns.
+- Routes: one line in `registerRoutes()` (`cmd/trader/routes.go`), on
+  `authed` unless public or the package adds its own auth per route.
 - Anything with a cleanup: `defer` it right after it starts.
 
 ### Step 10: UI
@@ -527,7 +528,7 @@ Questions to answer in step 0 for anything touching markets, money or orders:
 - [ ] Errors wrapped with `%w`; sentinels mapped to status codes; real errors
       only via `c.Error`.
 - [ ] Secrets redacted (`String`/`GoString`/`LogValue`) and never in responses.
-- [ ] Jobs honour `ctx`, are idempotent, registered before `sched.Start()`.
+- [ ] Jobs honour `ctx`, are idempotent, registered in `scheduleJobs()` (before `sched.Start()`).
 - [ ] Package comment and doc comments on exported symbols.
 - [ ] Unit tests (fakes) + integration tests (`//go:build integration`).
 - [ ] New settings in `.env.example` (placeholders only).

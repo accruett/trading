@@ -247,8 +247,8 @@ sequenceDiagram
   H-->>B: 302 /settings/brokers?broker=..&session=ok|failed|no_credentials|unavailable
 ```
 
-`session.Factory` per broker is wired in `serve()` (`brokerLogins()`); only
-brokers with a factory can log in, others get `session=unavailable`. All
+`session.Factory` per broker is wired in `brokerLogins()` (`cmd/trader/routes.go`);
+only brokers with a factory can log in, others get `session=unavailable`. All
 routes sit behind `auth.RequireUser` like the rest of the API, so without an
 app session login and callback answer a JSON 401. There is one state cookie,
 so a second login started in another tab replaces the first. Status is

@@ -72,8 +72,9 @@ package) and `internal/broker/account` (Store + handler with a consumer interfac
      jobs must honour their `ctx`.
    - HTTP: `RegisterRoutes(api *gin.RouterGroup, ...)` with a `handler` struct
      holding dependencies; one method per endpoint.
-3. **Wire it** in `serve()` of `cmd/trader/main.go` (or `cmd/marketd/main.go`):
-   jobs before `sched.Start()`, routes as one line in the `/api/v1` group.
+3. **Wire it** in `cmd/trader` (or `cmd/marketd`): jobs as one call in
+   `scheduleJobs()` (`jobs.go`), routes as one line in `registerRoutes()`
+   (`cmd/trader/routes.go`); other components in `serve()` (`main.go`).
 4. **Docs**: update `docs/ARCHITECTURE.md` in the same commit (flows, API/UI
    routes, tables, NATS subjects, status), then run `make arch`.
 5. Config: add fields to `internal/config` (env tags via `caarlos0/env`) and

@@ -58,7 +58,11 @@ Two Go binaries from one repo, plus Postgres/TimescaleDB:
 
 ```
 cmd/marketd/main.go      market-data binary; serve() is the boot sequence
-cmd/trader/main.go       API/UI binary; serve() is the boot sequence + routes
+cmd/marketd/jobs.go      scheduleJobs(): every marketd background job
+cmd/marketd/ticker.go    builds and runs the ticker (off, sim or kite)
+cmd/trader/main.go       API/UI binary; serve() is the boot sequence
+cmd/trader/jobs.go       scheduleJobs(): every trader background job
+cmd/trader/routes.go     registerRoutes(): every /api/v1 route
 cmd/trader/migrate.go    `trader migrate up|down|status`
 cmd/trader/user.go       `trader user ...`: manage login users from the CLI
 internal/                features under <domain>/<feature>, shared infrastructure flat; system/heartbeat is the reference feature
