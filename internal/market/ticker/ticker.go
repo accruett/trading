@@ -1,7 +1,7 @@
 // Package ticker streams live ticks from the broker's websocket. It defines
 // Tick and Stream; the broker package implements Stream, and Run keeps it
-// connected during each trading session (see market/calendar). It imports no
-// broker SDK.
+// connected during each trading session (see market/calendar); Simulated is a
+// Stream of made-up ticks for development. It imports no broker SDK.
 package ticker
 
 import (
@@ -62,7 +62,7 @@ func Run(ctx context.Context, stream Stream, tokens []uint32, retryDelay time.Du
 
 		log.Info("ticker session started", "disconnect_at", end)
 		sessionCtx, cancel := context.WithDeadline(ctx, end)
-		runSession(sessionCtx, stream, tokens, retryDelay, log)
+		RunAlways(sessionCtx, stream, tokens, retryDelay, log)
 		cancel()
 		if ctx.Err() != nil {
 			return
@@ -81,10 +81,11 @@ func window(now time.Time) (start, end time.Time, ok bool) {
 	return s.PreOpenAt.Add(-connectLead), s.CloseAt.Add(disconnectLag), true
 }
 
-// runSession calls stream until ctx is done, waiting retryDelay after each
-// failure. Each attempt reconnects from scratch, so a Stream that loads
-// credentials on every call picks up a new broker login.
-func runSession(ctx context.Context, stream Stream, tokens []uint32, retryDelay time.Duration, log *slog.Logger) {
+// RunAlways calls stream until ctx is done, waiting retryDelay after each
+// failure, regardless of market hours (Run uses it within each session). Each
+// attempt reconnects from scratch, so a Stream that loads credentials on
+// every call picks up a new broker login.
+func RunAlways(ctx context.Context, stream Stream, tokens []uint32, retryDelay time.Duration, log *slog.Logger) {
 	onTick := func(t Tick) {
 		log.Debug("tick", "token", t.Token, "ltp_paise", t.LTPPaise,
 			"volume", t.Volume, "oi", t.OI, "at", t.At)

@@ -28,7 +28,7 @@ flowchart LR
   subgraph marketd["cmd/marketd (health :8081)"]
     NATS[("embedded NATS<br/>+ JetStream")]
     MJobs["scheduler jobs<br/>heartbeat, instruments sync"]
-    Ticker["ticker<br/>(MARKETD_TICKER_USER_ID,<br/>trading sessions only)"]
+    Ticker["ticker<br/>(kite: MARKETD_TICKER_USER_ID,<br/>trading sessions only; or sim)"]
   end
   PG[("Postgres 17<br/>+ TimescaleDB")]
   Kite["Zerodha Kite<br/>Connect API"]
@@ -123,6 +123,7 @@ flowchart LR
   internal_logger --> internal_config
   internal_market_calendar --> internal_config
   internal_market_instrument --> internal_scheduler
+  internal_market_ticker --> internal_config
   internal_market_ticker --> internal_market_calendar
   internal_messaging --> internal_config
   internal_scheduler --> internal_config
@@ -312,6 +313,14 @@ pre-open to 15 min after the close. Between sessions it sleeps; with no
 upcoming session (next year's holiday list missing) it logs an error and checks
 again hourly.
 
+With `MARKETD_TICKER_SOURCE=sim`, `ticker.Simulated` replaces `zerodha.Ticker`
+and `ticker.RunAlways` replaces `ticker.Run`: made-up ticks every second for the
+same tokens around the clock, with no Kite account, session or user id. Prices
+random-walk (at most 0.05% or one tick per tick, on the 5-paise grid) from a
+start derived from the token; volume grows through the day and resets at IST
+midnight, and is 0 for index tokens as on Kite; OI is 0. It is for development without a
+Kite Connect subscription and is refused when `APP_ENV=prod`.
+
 ### Heartbeat and system status
 
 ```mermaid
@@ -394,5 +403,5 @@ created by `marketd` only, and are listed here.
 | Kite authenticator (`gokiteconnect`) for broker sessions | done |
 | Instruments sync in `marketd` (NSE/BSE/NFO/BFO, daily + on start) | done |
 | Trading calendar (`market/calendar`: NSE holidays, session phases; drives the ticker window; 2027 holiday list to add when NSE publishes it in December) | done |
-| Live ticks in `marketd` (`market/ticker` + `zerodha.Ticker`, one user's session, fixed token list, connected during trading sessions only, logged only) | done |
+| Live ticks in `marketd` (`market/ticker` + `zerodha.Ticker`, one user's session, fixed token list, connected during trading sessions only, logged only; `MARKETD_TICKER_SOURCE=sim` for made-up ticks in dev) | done |
 | Ticks to NATS, candle building | planned |

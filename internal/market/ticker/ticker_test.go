@@ -13,7 +13,7 @@ import (
 
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
 
-func TestRunSessionRetriesUntilCancelled(t *testing.T) {
+func TestRunAlwaysRetriesUntilCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -34,38 +34,38 @@ func TestRunSessionRetriesUntilCancelled(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runSession(ctx, stream, []uint32{7}, time.Millisecond, discard)
+		RunAlways(ctx, stream, []uint32{7}, time.Millisecond, discard)
 	}()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("runSession did not return after ctx was cancelled")
+		t.Fatal("RunAlways did not return after ctx was cancelled")
 	}
 	if calls != 3 {
 		t.Errorf("stream called %d times, want 3", calls)
 	}
 }
 
-func TestRunSessionStopsDuringRetryDelay(t *testing.T) {
+func TestRunAlwaysStopsDuringRetryDelay(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	stream := func(context.Context, []uint32, func(Tick)) error {
-		time.AfterFunc(10*time.Millisecond, cancel) // cancelled while runSession waits an hour
+		time.AfterFunc(10*time.Millisecond, cancel) // cancelled while RunAlways waits an hour
 		return errors.New("connection lost")
 	}
 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runSession(ctx, stream, nil, time.Hour, discard)
+		RunAlways(ctx, stream, nil, time.Hour, discard)
 	}()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("runSession waited out retryDelay after ctx was cancelled")
+		t.Fatal("RunAlways waited out retryDelay after ctx was cancelled")
 	}
 }
 
-func TestRunSessionStopsAtDeadline(t *testing.T) {
+func TestRunAlwaysStopsAtDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	stream := func(ctx context.Context, _ []uint32, _ func(Tick)) error {
@@ -76,12 +76,12 @@ func TestRunSessionStopsAtDeadline(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runSession(ctx, stream, nil, time.Hour, discard)
+		RunAlways(ctx, stream, nil, time.Hour, discard)
 	}()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("runSession did not return at the window's end")
+		t.Fatal("RunAlways did not return at the window's end")
 	}
 }
 

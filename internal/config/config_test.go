@@ -44,8 +44,10 @@ func TestLoadMarketdDefaults(t *testing.T) {
 	setRequiredEnv(t)
 	// make test-integration exports .env; unset it to see the default.
 	// t.Setenv first so the old value is restored afterwards.
-	t.Setenv("MARKETD_TICKER_USER_ID", "")
-	_ = os.Unsetenv("MARKETD_TICKER_USER_ID")
+	for _, k := range []string{"MARKETD_TICKER_USER_ID", "MARKETD_TICKER_SOURCE"} {
+		t.Setenv(k, "")
+		_ = os.Unsetenv(k)
+	}
 
 	cfg, err := LoadMarketd()
 	if err != nil {
@@ -56,6 +58,37 @@ func TestLoadMarketdDefaults(t *testing.T) {
 	}
 	if cfg.TickerUserID != 0 {
 		t.Errorf("TickerUserID = %d, want 0 (ticker off)", cfg.TickerUserID)
+	}
+	if cfg.TickerSource != TickerKite {
+		t.Errorf("TickerSource = %q, want %q", cfg.TickerSource, TickerKite)
+	}
+}
+
+func TestLoadMarketdTickerSource(t *testing.T) {
+	tests := []struct {
+		env, source string
+		wantErr     bool
+	}{
+		{"dev", "sim", false},
+		{"dev", "kite", false},
+		{"prod", "kite", false},
+		{"prod", "sim", true},
+		{"dev", "fake", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.env+"/"+tt.source, func(t *testing.T) {
+			setRequiredEnv(t)
+			t.Setenv("APP_ENV", tt.env)
+			t.Setenv("MARKETD_TICKER_SOURCE", tt.source)
+
+			cfg, err := LoadMarketd()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("LoadMarketd: err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if err == nil && cfg.TickerSource != tt.source {
+				t.Errorf("TickerSource = %q, want %q", cfg.TickerSource, tt.source)
+			}
+		})
 	}
 }
 

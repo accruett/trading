@@ -106,32 +106,51 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 	}
 	sched.Start()
 
-	// 4. Live ticks from the Kite websocket, for one user's Kite session,
-	// connected only during trading sessions (market/calendar). Run blocks
-	// and sleeps between sessions, so it gets its own goroutine; shutdown waits for it before
-	// NATS and Postgres close.
-	if cfg.TickerUserID != 0 {
+	// 4. Ticks: live from the Kite websocket for one user's Kite session,
+	// connected only during trading sessions (market/calendar), or made up
+	// around the clock in dev (MARKETD_TICKER_SOURCE=sim). The run loop
+	// blocks, so it gets its own goroutine; shutdown waits for it before NATS
+	// and Postgres close.
+	tickerLog := log.With("component", "ticker")
+	var runTicker func(ctx context.Context)
+	switch {
+	case cfg.TickerSource == config.TickerSim:
+		tickerLog.Warn("ticker source is SIMULATED: made-up prices, not market data")
+		if cfg.TickerUserID != 0 {
+			tickerLog.Warn("MARKETD_TICKER_USER_ID is ignored with MARKETD_TICKER_SOURCE=sim", "user_id", cfg.TickerUserID)
+		}
+		stream := ticker.Simulated(time.Second)
+		runTicker = func(ctx context.Context) {
+			ticker.RunAlways(ctx, stream, tickerTokens, time.Minute, tickerLog)
+		}
+	case cfg.TickerUserID != 0:
 		key := cfg.SecretsKey.Key()
 		stream := zerodha.Ticker(
 			account.NewStore(queries, key),
 			session.NewStore(queries, key),
 			cfg.TickerUserID,
-			log.With("component", "ticker"),
+			tickerLog,
 		)
+		runTicker = func(ctx context.Context) {
+			ticker.Run(ctx, stream, tickerTokens, time.Minute, tickerLog)
+		}
+	default:
+		log.Info("ticker disabled: MARKETD_TICKER_USER_ID not set")
+	}
+
+	if runTicker != nil {
 		// Own cancel, so the ticker also stops when serve returns early (e.g.
 		// the health server fails to bind), not only on a signal.
 		tickerCtx, cancelTicker := context.WithCancel(ctx)
 		tickerDone := make(chan struct{})
 		go func() {
 			defer close(tickerDone)
-			ticker.Run(tickerCtx, stream, tickerTokens, time.Minute, log.With("component", "ticker"))
+			runTicker(tickerCtx)
 		}()
 		defer func() {
 			cancelTicker()
 			<-tickerDone
 		}()
-	} else {
-		log.Info("ticker disabled: MARKETD_TICKER_USER_ID not set")
 	}
 
 	// 5. HTTP: health endpoints only (no UI, no API).
