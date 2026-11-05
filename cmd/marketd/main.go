@@ -29,11 +29,17 @@ import (
 	"github.com/accruett/trading/internal/system/heartbeat"
 )
 
-// tickerTokens are the Kite instrument tokens the ticker subscribes to.
-// Placeholder until subscriptions come from the instruments table.
+// tickerTokens are the Kite instrument tokens the ticker subscribes to: a
+// fixed set of large-cap stocks and indices for testing the tick pipeline.
+// Placeholder until strategies choose their instruments.
 var tickerTokens = []uint32{
-	408065, // NSE:INFY
-	256265, // NSE:NIFTY 50 (index: no volume)
+	738561,  // NSE:RELIANCE
+	2953217, // NSE:TCS
+	408065,  // NSE:INFY
+	341249,  // NSE:HDFCBANK
+	779521,  // NSE:SBIN
+	256265,  // NSE:NIFTY 50 (index: no volume)
+	259849,  // NSE:NIFTY IT (index: no volume)
 }
 
 func main() {
