@@ -76,7 +76,10 @@ internal/                features under <domain>/<feature>, shared infrastructur
   httpserver/            Gin router, middleware, /healthz /readyz, UI fallback, Run()
   logger/                slog setup
   market/                everything about market data
+    calendar/            NSE/BSE trading days and session times (IST)
     instrument/          today's instruments table (COPY replace) + daily sync job (marketd)
+    quote/               latest price per instrument in trader's memory + /api/v1/market/quotes
+    ticker/              live ticks: broker websocket → NATS (marketd), Subscribe for consumers
   messaging/             NATS: embedded server, client (reconnect/drain)
   scheduler/             gocron wrapper
   system/                process health and version

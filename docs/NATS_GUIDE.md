@@ -10,9 +10,9 @@ This guide builds up in four parts, each using only what came before:
 If you know Redis: Part 1 is Redis pub/sub, Part 2 is Redis Streams.
 
 > Parts 1–3 describe NATS itself and what the repo has today. In Part 4,
-> publishing ticks is built; the candle builder, candle writer and trader
-> subscriptions are still the **plan**. The real subjects and streams are
-> listed in `docs/ARCHITECTURE.md`.
+> publishing ticks and trader's live-price subscription are built; the candle
+> builder, candle writer and trader's candle reading are still the **plan**.
+> The real subjects and streams are listed in `docs/ARCHITECTURE.md`.
 
 ---
 
@@ -357,7 +357,7 @@ NATS delivers that one message to **every** current subscriber:
 | Subscriber | Subscribed to | Why |
 |---|---|---|
 | candle builder (marketd) | `market.v1.tick.>` | needs every tick of every instrument to build candles |
-| trader | `market.v1.tick.408065` (the instruments it cares about) | live price: show in UI, check stop-loss/target |
+| trader | `market.v1.tick.>` today (all tokens; per-instrument subjects such as `market.v1.tick.408065` once there are watchlists) | live price: `market/quote` cache, `GET /api/v1/market/quotes`; later stop-loss/target checks |
 
 If trader is down, it simply misses ticks. That is fine: when it comes back,
 the next tick is the current price again.

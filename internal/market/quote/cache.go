@@ -1,3 +1,7 @@
+// Package quote keeps the latest live price of each instrument in trader's
+// memory, fed by tick messages from NATS (see market/ticker.Subscribe).
+// Quotes are never stored: after a restart the cache is empty until the next
+// tick arrives.
 package quote
 
 import (

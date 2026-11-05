@@ -464,6 +464,7 @@ not commitments.
 | `broker/zerodha` | trader + marketd | — | — | — | — (implements `session.Authenticator` and `instrument.Fetcher`) | — | — | — |
 | `market/instrument` | marketd | ✓ table only (no queries yet) | ✓ COPY replace | — | ✓ `Replace` in one tx, `Fetcher` type | later (search) | ✓ daily 08:30 IST + on start | — (event when the ticker needs it) |
 | Live ticks → live candles (ticks done, candles planned) | marketd | — (ticks not stored) | — | — | — (in-memory candle builder) | — | — | ✓ `market.v1.tick.<token>` (done) / candle subjects |
+| `market/quote` | trader | — (not stored) | — | — | — (in-memory `Cache`, no DB) | ✓ `GET /market/quotes` | — | ✓ subscribes `market.v1.tick.>` via `ticker.Subscribe` |
 
 ## Trading-specific checks
 

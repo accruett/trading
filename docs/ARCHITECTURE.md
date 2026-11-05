@@ -24,6 +24,7 @@ flowchart LR
     API["Gin API /api/v1<br/>+ embedded UI"]
     TJobs["scheduler jobs<br/>heartbeat, session cleanup"]
     CLI["CLI: migrate, user"]
+    Quotes["quote cache<br/>(latest tick per token, in memory)"]
   end
   subgraph marketd["cmd/marketd (health :8081)"]
     NATS[("embedded NATS<br/>+ JetStream")]
@@ -44,11 +45,13 @@ flowchart LR
   Ticker -->|"reads API key + access token"| PG
   Kite -->|"ticks (websocket, gokiteconnect)"| Ticker
   Ticker -->|"publish market.v1.tick.#lt;token#gt;<br/>(core NATS, JSON)"| NATS
+  NATS -->|"subscribe market.v1.tick.#gt;"| Quotes
+  API -->|"GET /market/quotes"| Quotes
 ```
 
 Start-up order (both binaries, cleanup runs in reverse): Postgres → schema
-check (refuses to start with pending migrations) → NATS → scheduler → ticker
-(marketd) → HTTP.
+check (refuses to start with pending migrations) → NATS (trader: then the tick
+subscription) → scheduler → ticker (marketd) → HTTP.
 Only `marketd` creates JetStream streams. Only `trader` migrates.
 
 ## 2. Packages
@@ -74,6 +77,7 @@ flowchart LR
     internal_logger["logger"]
     internal_market_calendar["market/calendar"]
     internal_market_instrument["market/instrument"]
+    internal_market_quote["market/quote"]
     internal_market_ticker["market/ticker"]
     internal_messaging["messaging"]
     internal_scheduler["scheduler"]
@@ -102,6 +106,8 @@ flowchart LR
   cmd_trader --> internal_db
   cmd_trader --> internal_httpserver
   cmd_trader --> internal_logger
+  cmd_trader --> internal_market_quote
+  cmd_trader --> internal_market_ticker
   cmd_trader --> internal_messaging
   cmd_trader --> internal_scheduler
   cmd_trader --> internal_system_buildinfo
@@ -124,6 +130,7 @@ flowchart LR
   internal_logger --> internal_config
   internal_market_calendar --> internal_config
   internal_market_instrument --> internal_scheduler
+  internal_market_quote --> internal_market_ticker
   internal_market_ticker --> internal_config
   internal_market_ticker --> internal_market_calendar
   internal_messaging --> internal_config
@@ -151,6 +158,7 @@ flowchart LR
 | `internal/logger` | Package logger builds the process-wide slog logger. |
 | `internal/market/calendar` | Package calendar knows NSE/BSE trading days and session times (IST): weekends, exchange holidays and special sessions such as Muhurat trading. |
 | `internal/market/instrument` | Package instrument keeps today's tradable instruments (stocks, indices, futures, options) in Postgres. |
+| `internal/market/quote` | Package quote keeps the latest live price of each instrument in trader's memory, fed by tick messages from NATS (see market/ticker.Subscribe). |
 | `internal/market/ticker` | Package ticker streams live ticks from the broker's websocket and publishes them on core NATS. |
 | `internal/messaging` | Package messaging wraps NATS: the server embedded in marketd and the client connection used by both binaries. |
 | `internal/scheduler` | Package scheduler wraps gocron v2 with the conventions every job in the system follows: IST timezone, no overlapping runs, logging, panic recovery and context cancellation on shutdown. |
@@ -318,8 +326,9 @@ again hourly.
 Every tick is published by `ticker.RunAlways` as JSON `ticker.Tick` on core
 NATS, subject `market.v1.tick.<token>` (see NATS subjects below). Broker
 streams only connect and convert to `Tick`; publishing is the ticker's job, so
-a new broker implements `ticker.Stream` and nothing else. Ticks are not stored
-and nobody subscribes yet; the candle builder and trader will.
+a new broker implements `ticker.Stream` and nothing else. Ticks are not stored.
+Consumers receive them with `ticker.Subscribe` (decodes JSON, drops invalid
+messages).
 
 With `MARKETD_TICKER_SOURCE=sim`, `ticker.Simulated` replaces `zerodha.Ticker`
 and `ticker.RunAlways` replaces `ticker.Run`: made-up ticks every second for the
@@ -328,6 +337,30 @@ random-walk (at most 0.05% or one tick per tick, on the 5-paise grid) from a
 start derived from the token; volume grows through the day and resets at IST
 midnight, and is 0 for index tokens as on Kite; OI is 0. It is for development without a
 Kite Connect subscription and is refused when `APP_ENV=prod`.
+
+### Live prices in trader
+
+```mermaid
+sequenceDiagram
+  participant N as NATS (core)
+  participant S as ticker.Subscribe (trader)
+  participant Q as quote.Cache
+  participant H as quote handler
+  participant B as Browser
+  N-->>S: market.v1.tick.#lt;token#gt; (JSON Tick)
+  S->>Q: Set(tick): replace the latest for that token
+  B->>H: GET /api/v1/market/quotes
+  H->>Q: All() (copy, sorted by token)
+  H-->>B: 200 {"quotes": [{token, ltp_paise, volume, oi, at}]}
+```
+
+trader subscribes to every tick (`market.v1.tick.>`; marketd publishes only a
+fixed token list) and keeps the latest `Tick` per token in memory
+(`market/quote`). Nothing is stored: after a trader restart the list is empty
+until the next tick, and outside trading sessions it stays empty. If marketd
+or NATS is down, trader keeps serving the last quotes it saw; `at` (exchange
+time) shows how old each one is. Anything that trades on these prices must
+check `at` and refuse stale quotes.
 
 ### Heartbeat and system status
 
@@ -349,6 +382,7 @@ sequenceDiagram
 | `POST /api/v1/auth/login` | public | `user/auth` |
 | `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` | session | `user/auth` |
 | `GET /api/v1/system/status` | session | `system/heartbeat` |
+| `GET /api/v1/market/quotes` | session | `market/quote` |
 | `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker` | session | `broker/account` |
 | `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker` | session | `broker/session` |
 | `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects) | session (redirects when missing) | `broker/session` |
@@ -402,7 +436,7 @@ Subjects follow `<domain>.v<N>.<type>[.<qualifier>]`; streams are created by
 
 | Subject | Kind | Publisher | Subscribers | Payload |
 |---|---|---|---|---|
-| `market.v1.tick.<token>` | core NATS (not stored) | marketd ticker | none yet (candle builder, trader planned) | `ticker.Tick` JSON: `token`, `ltp_paise`, `volume`, `oi`, `at` (UTC) |
+| `market.v1.tick.<token>` | core NATS (not stored) | marketd ticker | trader (`market/quote`, all tokens via `market.v1.tick.>`); candle builder planned | `ticker.Tick` JSON: `token`, `ltp_paise`, `volume`, `oi`, `at` (UTC) |
 
 No JetStream streams yet.
 
@@ -419,4 +453,5 @@ No JetStream streams yet.
 | Trading calendar (`market/calendar`: NSE holidays, session phases; drives the ticker window; 2027 holiday list to add when NSE publishes it in December) | done |
 | Live ticks in `marketd` (`market/ticker` + `zerodha.Ticker`, one user's session, fixed token list, connected during trading sessions only, published on NATS; `MARKETD_TICKER_SOURCE=sim` for made-up ticks in dev) | done |
 | Ticks to NATS (`market.v1.tick.<token>`, core NATS, JSON) | done |
+| Live prices in trader (`market/quote`: latest tick per token in memory, `GET /api/v1/market/quotes`) | done |
 | Candle building | planned |

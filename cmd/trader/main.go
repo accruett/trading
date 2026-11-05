@@ -23,6 +23,8 @@ import (
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
 	"github.com/accruett/trading/internal/logger"
+	"github.com/accruett/trading/internal/market/quote"
+	"github.com/accruett/trading/internal/market/ticker"
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
 	"github.com/accruett/trading/internal/system/buildinfo"
@@ -98,6 +100,13 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger) error {
 	}
 	defer messaging.Close(nc)
 
+	// Live prices: the latest tick per instrument, in memory only (empty after
+	// a restart until the next tick). messaging.Close drains the subscription.
+	quotes := quote.NewCache()
+	if _, err := ticker.Subscribe(nc, ticker.SubjectAll, quotes.Set, log.With("component", "quotes")); err != nil {
+		return err
+	}
+
 	// 3. Background jobs. Register every job before sched.Start().
 	sched, err := scheduler.New(log)
 	if err != nil {
@@ -126,6 +135,7 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger) error {
 	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
 	authed := api.Group("", auth.RequireUser(queries)) // everything below needs a login
 	heartbeat.RegisterRoutes(authed, queries)
+	quote.RegisterRoutes(authed, quotes)
 	accounts := account.NewStore(queries, cfg.SecretsKey.Key())
 	account.RegisterRoutes(authed, accounts)
 	sessions := session.NewStore(queries, cfg.SecretsKey.Key())
