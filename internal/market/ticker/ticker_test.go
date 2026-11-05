@@ -44,10 +44,11 @@ func TestRunAlwaysRetriesUntilCancelled(t *testing.T) {
 		return errors.New("connection lost")
 	}
 
+	st := NewStatus("test", 1)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunAlways(ctx, stream, []uint32{7}, nc, time.Millisecond, discard)
+		RunAlways(ctx, stream, []uint32{7}, nc, st, time.Millisecond, discard)
 	}()
 	select {
 	case <-done:
@@ -56,6 +57,14 @@ func TestRunAlwaysRetriesUntilCancelled(t *testing.T) {
 	}
 	if calls != 3 {
 		t.Errorf("stream called %d times, want 3", calls)
+	}
+
+	// Cancelled during the 3rd attempt: still streaming, one tick since it
+	// started, and the 2nd attempt's error kept.
+	snap := st.Snapshot()
+	if snap.State != StateStreaming || snap.SessionTicks != 1 || snap.LastError != "connection lost" ||
+		snap.LastErrorAt.IsZero() || snap.LastTickAt.IsZero() {
+		t.Errorf("status = %+v, want streaming, 1 tick, last error \"connection lost\"", snap)
 	}
 
 	// Every tick the stream delivered, one per attempt, reached NATS.
@@ -81,7 +90,7 @@ func TestRunAlwaysStopsDuringRetryDelay(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunAlways(ctx, stream, nil, nc, time.Hour, discard)
+		RunAlways(ctx, stream, nil, nc, NewStatus("test", 0), time.Hour, discard)
 	}()
 	select {
 	case <-done:
@@ -102,7 +111,7 @@ func TestRunAlwaysStopsAtDeadline(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunAlways(ctx, stream, nil, nc, time.Hour, discard)
+		RunAlways(ctx, stream, nil, nc, NewStatus("test", 0), time.Hour, discard)
 	}()
 	select {
 	case <-done:

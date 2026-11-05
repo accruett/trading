@@ -54,7 +54,7 @@ describe('App routing', () => {
     expect(page.querySelector('header')).toBeNull(); // login is outside the shell
   });
 
-  it('shows the shell and system status when logged in', async () => {
+  it('shows the shell, system and ticker status when logged in', async () => {
     const harness = await RouterTestingHarness.create();
     const nav = harness.navigateByUrl('/');
     (await nextRequest(http, '/api/v1/auth/me')).flush({
@@ -64,10 +64,15 @@ describe('App routing', () => {
     });
     await nav;
     (await nextRequest(http, '/api/v1/system/status')).flush({ version: 'v1.2.3', services: [] });
+    (await nextRequest(http, '/api/v1/market/ticker')).flush({
+      ticker: { source: 'kite', state: 'idle' },
+    });
     await harness.fixture.whenStable();
 
     const page = harness.fixture.nativeElement as HTMLElement;
     expect(page.querySelector('header')?.textContent).toContain('you@example.com');
-    expect(page.querySelector('pre')?.textContent).toContain('v1.2.3');
+    const cards = page.querySelectorAll('pre');
+    expect(cards[0]?.textContent).toContain('v1.2.3');
+    expect(cards[1]?.textContent).toContain('idle');
   });
 });

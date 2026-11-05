@@ -98,7 +98,42 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 	defer messaging.Close(nc)
 	// JetStream streams are created here, e.g. js.CreateOrUpdateStream(...).
 
-	// 3. Background jobs.
+	// 3. Ticker source, started in step 5: ticks published on NATS
+	// (market.v1.tick.<token>), live from the Kite websocket for one user's
+	// Kite session, connected only during trading sessions (market/calendar),
+	// or made up around the clock in dev (MARKETD_TICKER_SOURCE=sim). Its
+	// status is saved by a job in step 4, so it is decided first.
+	tickerLog := log.With("component", "ticker")
+	tickerStatus := ticker.NewStatus("off", len(tickerTokens))
+	var runTicker func(ctx context.Context)
+	switch {
+	case cfg.TickerSource == config.TickerSim:
+		tickerLog.Warn("ticker source is SIMULATED: made-up prices, not market data")
+		if cfg.TickerUserID != 0 {
+			tickerLog.Warn("MARKETD_TICKER_USER_ID is ignored with MARKETD_TICKER_SOURCE=sim", "user_id", cfg.TickerUserID)
+		}
+		stream := ticker.Simulated(time.Second)
+		tickerStatus = ticker.NewStatus("sim", len(tickerTokens))
+		runTicker = func(ctx context.Context) {
+			ticker.RunAlways(ctx, stream, tickerTokens, nc, tickerStatus, time.Minute, tickerLog)
+		}
+	case cfg.TickerUserID != 0:
+		key := cfg.SecretsKey.Key()
+		stream := zerodha.Ticker(
+			account.NewStore(queries, key),
+			session.NewStore(queries, key),
+			cfg.TickerUserID,
+			tickerLog,
+		)
+		tickerStatus = ticker.NewStatus("kite", len(tickerTokens))
+		runTicker = func(ctx context.Context) {
+			ticker.Run(ctx, stream, tickerTokens, nc, tickerStatus, time.Minute, tickerLog)
+		}
+	default:
+		log.Info("ticker disabled: MARKETD_TICKER_USER_ID not set")
+	}
+
+	// 4. Background jobs.
 	sched, err := scheduler.New(log)
 	if err != nil {
 		return err
@@ -110,40 +145,13 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 	if err := instrument.Schedule(ctx, sched, instrument.NewStore(pool), zerodha.Instruments, log); err != nil {
 		return err
 	}
+	if err := ticker.ScheduleStatus(ctx, sched, queries, tickerStatus); err != nil {
+		return err
+	}
 	sched.Start()
 
-	// 4. Ticks, published on NATS (market.v1.tick.<token>): live from the
-	// Kite websocket for one user's Kite session, connected only during
-	// trading sessions (market/calendar), or made up around the clock in dev
-	// (MARKETD_TICKER_SOURCE=sim). The run loop blocks, so it gets its own
-	// goroutine; shutdown waits for it before NATS and Postgres close.
-	tickerLog := log.With("component", "ticker")
-	var runTicker func(ctx context.Context)
-	switch {
-	case cfg.TickerSource == config.TickerSim:
-		tickerLog.Warn("ticker source is SIMULATED: made-up prices, not market data")
-		if cfg.TickerUserID != 0 {
-			tickerLog.Warn("MARKETD_TICKER_USER_ID is ignored with MARKETD_TICKER_SOURCE=sim", "user_id", cfg.TickerUserID)
-		}
-		stream := ticker.Simulated(time.Second)
-		runTicker = func(ctx context.Context) {
-			ticker.RunAlways(ctx, stream, tickerTokens, nc, time.Minute, tickerLog)
-		}
-	case cfg.TickerUserID != 0:
-		key := cfg.SecretsKey.Key()
-		stream := zerodha.Ticker(
-			account.NewStore(queries, key),
-			session.NewStore(queries, key),
-			cfg.TickerUserID,
-			tickerLog,
-		)
-		runTicker = func(ctx context.Context) {
-			ticker.Run(ctx, stream, tickerTokens, nc, time.Minute, tickerLog)
-		}
-	default:
-		log.Info("ticker disabled: MARKETD_TICKER_USER_ID not set")
-	}
-
+	// 5. Start the ticker. The run loop blocks, so it gets its own goroutine;
+	// shutdown waits for it before NATS and Postgres close.
 	if runTicker != nil {
 		// Own cancel, so the ticker also stops when serve returns early (e.g.
 		// the health server fails to bind), not only on a signal.
@@ -161,7 +169,7 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 		}()
 	}
 
-	// 5. HTTP: health endpoints only (no UI, no API).
+	// 6. HTTP: health endpoints only (no UI, no API).
 	router := httpserver.New(log, cfg.IsProd(), nil,
 		httpserver.PostgresCheck(pool), httpserver.NATSCheck(nc))
 

@@ -52,6 +52,19 @@ type ServiceHeartbeat struct {
 	LastSeenAt time.Time
 }
 
+type TickerStatus struct {
+	Instance      string
+	Source        string
+	State         string
+	Tokens        int32
+	NextConnectAt *time.Time
+	LastError     *string
+	LastErrorAt   *time.Time
+	LastTickAt    *time.Time
+	SessionTicks  int64
+	UpdatedAt     time.Time
+}
+
 type User struct {
 	ID           int64
 	Email        string

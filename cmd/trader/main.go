@@ -136,6 +136,7 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger) error {
 	authed := api.Group("", auth.RequireUser(queries)) // everything below needs a login
 	heartbeat.RegisterRoutes(authed, queries)
 	quote.RegisterRoutes(authed, quotes)
+	ticker.RegisterRoutes(authed, queries)
 	accounts := account.NewStore(queries, cfg.SecretsKey.Key())
 	account.RegisterRoutes(authed, accounts)
 	sessions := session.NewStore(queries, cfg.SecretsKey.Key())

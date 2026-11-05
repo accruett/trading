@@ -28,7 +28,7 @@ flowchart LR
   end
   subgraph marketd["cmd/marketd (health :8081)"]
     NATS[("embedded NATS<br/>+ JetStream")]
-    MJobs["scheduler jobs<br/>heartbeat, instruments sync"]
+    MJobs["scheduler jobs<br/>heartbeat, instruments sync,<br/>ticker status"]
     Ticker["ticker<br/>(kite: MARKETD_TICKER_USER_ID,<br/>trading sessions only; or sim)"]
   end
   PG[("Postgres 17<br/>+ TimescaleDB")]
@@ -47,6 +47,7 @@ flowchart LR
   Ticker -->|"publish market.v1.tick.#lt;token#gt;<br/>(core NATS, JSON)"| NATS
   NATS -->|"subscribe market.v1.tick.#gt;"| Quotes
   API -->|"GET /market/quotes"| Quotes
+  Ticker -.->|"status in memory, saved every 15 s<br/>(ticker_status)"| MJobs
 ```
 
 Start-up order (both binaries, cleanup runs in reverse): Postgres → schema
@@ -132,7 +133,9 @@ flowchart LR
   internal_market_instrument --> internal_scheduler
   internal_market_quote --> internal_market_ticker
   internal_market_ticker --> internal_config
+  internal_market_ticker --> internal_db
   internal_market_ticker --> internal_market_calendar
+  internal_market_ticker --> internal_scheduler
   internal_messaging --> internal_config
   internal_scheduler --> internal_config
   internal_system_heartbeat --> internal_db
@@ -338,6 +341,33 @@ start derived from the token; volume grows through the day and resets at IST
 midnight, and is 0 for index tokens as on Kite; OI is 0. It is for development without a
 Kite Connect subscription and is refused when `APP_ENV=prod`.
 
+### Ticker status
+
+```mermaid
+sequenceDiagram
+  participant R as ticker.Run / RunAlways
+  participant S as ticker.Status (memory)
+  participant J as status job (marketd scheduler)
+  participant D as Postgres
+  participant B as Browser
+  R->>S: idle(next window) / streaming() / retrying(err); tick() per tick
+  J->>S: every 15 s: Snapshot()
+  J->>D: upsert ticker_status (one row per marketd host)
+  B->>D: GET /api/v1/market/ticker (via trader)
+  D-->>B: {"ticker": {state, last_error, last_tick_at, session_ticks, alive, ...}}
+```
+
+`ticker.Status` records what the ticker is doing: `disabled` (no source
+configured), `idle` until `next_connect_at`, `streaming`, or `retrying` after a
+stream error (`last_error`, e.g. an expired Kite session, kept after recovery).
+Each tick only updates `last_tick_at` (receive time) and `session_ticks` under a
+mutex; nothing on the tick path touches Postgres. The marketd job
+`ticker.ScheduleStatus` saves a snapshot on start and every 15 s; trader serves
+the latest row at `GET /api/v1/market/ticker` (404 before marketd has run), with
+`alive` false once the row is older than 45 s. The home page shows it, so a
+missing Kite login is visible before the session opens. `streaming` with an old
+`last_tick_at` means Kite is reconnecting inside the stream.
+
 ### Live prices in trader
 
 ```mermaid
@@ -383,6 +413,7 @@ sequenceDiagram
 | `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` | session | `user/auth` |
 | `GET /api/v1/system/status` | session | `system/heartbeat` |
 | `GET /api/v1/market/quotes` | session | `market/quote` |
+| `GET /api/v1/market/ticker` | session | `market/ticker` |
 | `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker` | session | `broker/account` |
 | `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker` | session | `broker/session` |
 | `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects) | session (redirects when missing) | `broker/session` |
@@ -418,6 +449,17 @@ erDiagram
     bigint lot_size
     timestamptz synced_at
   }
+  ticker_status {
+    text instance PK
+    text source "kite, sim, off"
+    text state "disabled, idle, streaming, retrying"
+    integer tokens
+    timestamptz next_connect_at "NULL unless idle"
+    text last_error
+    timestamptz last_tick_at
+    bigint session_ticks
+    timestamptz updated_at
+  }
 ```
 
 | Migration | Adds |
@@ -428,6 +470,7 @@ erDiagram
 | `00004_broker_accounts` | `broker_accounts` (secret stored encrypted) |
 | `00005_broker_sessions` | `broker_sessions` (access token stored encrypted) |
 | `00006_instruments` | `instruments` (replaced daily by marketd; prices in paise) |
+| `00007_ticker_status` | `ticker_status` (marketd's ticker state, overwritten every 15 s) |
 
 ### NATS subjects and streams
 
@@ -454,4 +497,5 @@ No JetStream streams yet.
 | Live ticks in `marketd` (`market/ticker` + `zerodha.Ticker`, one user's session, fixed token list, connected during trading sessions only, published on NATS; `MARKETD_TICKER_SOURCE=sim` for made-up ticks in dev) | done |
 | Ticks to NATS (`market.v1.tick.<token>`, core NATS, JSON) | done |
 | Live prices in trader (`market/quote`: latest tick per token in memory, `GET /api/v1/market/quotes`) | done |
+| Ticker status (`ticker_status`, saved every 15 s by marketd; `GET /api/v1/market/ticker`; home page) | done |
 | Candle building | planned |

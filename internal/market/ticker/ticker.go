@@ -5,11 +5,14 @@
 // publishes every tick on Subject(token). Simulated is a Stream of made-up
 // ticks for development. It imports no broker SDK. Subscribe is the receiving
 // side: consumers (trader's quote cache, later the candle builder) use it to
-// get Ticks back from NATS.
+// get Ticks back from NATS. Status tracks what the ticker is doing;
+// ScheduleStatus saves it to ticker_status in marketd and RegisterRoutes
+// serves it from trader.
 package ticker
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -50,19 +53,21 @@ type Stream func(ctx context.Context, tokens []uint32, onTick func(Tick)) error
 // sleeps until the next session's window (connectLead before pre-open to
 // disconnectLag after the close), streams until the window ends, and repeats.
 // Started mid-session, it connects at once. Every tick is published on nc
-// (see RunAlways).
-func Run(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, retryDelay time.Duration, log *slog.Logger) {
+// (see RunAlways). st records what it is doing.
+func Run(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, st *Status, retryDelay time.Duration, log *slog.Logger) {
 	for {
 		start, end, ok := window(time.Now())
 		if !ok {
 			log.Error("ticker: no upcoming trading session, is the holiday list missing?",
 				"recheck_in", noDataRecheck)
+			st.retrying(errors.New("no upcoming trading session, is the holiday list missing?"), time.Now())
 			if !sleep(ctx, noDataRecheck) {
 				return
 			}
 			continue
 		}
 		if wait := time.Until(start); wait > 0 {
+			st.idle(start)
 			log.Info("ticker idle until next session", "connect_at", start, "disconnect_at", end)
 			if !sleep(ctx, wait) {
 				return
@@ -71,7 +76,7 @@ func Run(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, ret
 
 		log.Info("ticker session started", "disconnect_at", end)
 		sessionCtx, cancel := context.WithDeadline(ctx, end)
-		RunAlways(sessionCtx, stream, tokens, nc, retryDelay, log)
+		RunAlways(sessionCtx, stream, tokens, nc, st, retryDelay, log)
 		cancel()
 		if ctx.Err() != nil {
 			return
@@ -93,14 +98,24 @@ func window(now time.Time) (start, end time.Time, ok bool) {
 // RunAlways calls stream until ctx is done, waiting retryDelay after each
 // failure, regardless of market hours (Run uses it within each session). Each
 // attempt reconnects from scratch, so a Stream that loads credentials on
-// every call picks up a new broker login. Every tick is published on nc.
-func RunAlways(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, retryDelay time.Duration, log *slog.Logger) {
-	onTick := publisher(nc, log)
+// every call picks up a new broker login. Every tick is published on nc and
+// counted in st.
+func RunAlways(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, st *Status, retryDelay time.Duration, log *slog.Logger) {
+	publish := publisher(nc, log)
+	onTick := func(t Tick) {
+		st.tick(time.Now())
+		publish(t)
+	}
 	for {
+		st.streaming()
 		err := stream(ctx, tokens, onTick)
 		if ctx.Err() != nil {
 			return
 		}
+		if err == nil {
+			err = errors.New("stream returned without an error")
+		}
+		st.retrying(err, time.Now())
 		log.Warn("ticker stopped, retrying", "err", err, "retry_in", retryDelay)
 		if !sleep(ctx, retryDelay) {
 			return
