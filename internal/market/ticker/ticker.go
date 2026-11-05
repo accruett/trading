@@ -3,7 +3,9 @@
 // package implements Stream (connect, convert to Tick, nothing else), and Run
 // keeps it connected during each trading session (see market/calendar) and
 // publishes every tick on Subject(token). Simulated is a Stream of made-up
-// ticks for development. It imports no broker SDK.
+// ticks for development. It imports no broker SDK. Subscribe is the receiving
+// side: consumers (trader's quote cache, later the candle builder) use it to
+// get Ticks back from NATS.
 package ticker
 
 import (
