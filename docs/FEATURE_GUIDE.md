@@ -227,9 +227,9 @@ sync time, a key). Built before the Store, handler or job that reads it.
 | More than one caller | a handler and a job, or another package |
 | DB types to hide | ciphertext columns, internal IDs |
 
-There is a middle ground: when the only need is testing a handler without a
-DB, declare a consumer interface over the `*db.Queries` methods you use and
-skip the Store. `internal/user/auth` does this (`sessionStore`, `userStore`).
+**Note:** don't declare an interface over `*db.Queries` just to test a handler
+without a DB. `internal/user/auth` does this today (`sessionStore`, `userStore`),
+but it is known debt, not a pattern to copy. See Naming conventions → Interfaces.
 
 **Files:** `internal/<domain>/<feature>/store.go` (named after the type it holds).
 
@@ -264,10 +264,10 @@ user scoping: user B must not see user A's rows.
 **Files:** `internal/<domain>/<feature>/handler.go`.
 
 **Checklist:**
-- Consumer interface in this file, unexported, listing **only** the methods
-  the handler calls (`accountStore` has no `Get`, so HTTP can't reach secrets).
-- `type handler struct { store accountStore }`: a named field of interface
-  type, not an embedded `*Store`.
+- Hold dependencies as concrete types in named fields, not embedded:
+  `type handler struct { store *Store }`, or `queries *db.Queries` when there
+  is no Store. Don't add an interface just for tests (see Naming conventions →
+  Interfaces).
 - `RegisterRoutes(group *gin.RouterGroup, deps...)` builds the handler and
   maps routes to methods. Pass the `authed` group unless the route must work
   without a login: then take `api`.
@@ -284,11 +284,14 @@ user scoping: user B must not see user A's rows.
   5. map domain → response struct, `c.JSON(...)` or `c.Status(204)`.
 - A doc comment on each method with its route, e.g. `// PUT /api/v1/broker-accounts/:broker`.
 
-**Test:** `handler_test.go`: a `fakeStore` implementing the interface,
-`httptest` requests through a real Gin router. Cover 400/404/500 paths, and
+**Test:** `httptest` requests through a real Gin router. Tests that need
+Postgres use `//go:build integration`; test pure mapping and validation in
+plain unit tests. Cover 400/404/500 paths where you can trigger them, and
 assert secrets never appear in responses.
 
-**Reference:** `internal/broker/account/handler.go`, `internal/system/heartbeat/handler.go`.
+**Reference:** `internal/system/heartbeat/handler.go`. `internal/broker/account/handler.go`
+shows the endpoint structure, but its `accountStore` and `fakeStore` are known
+debt.
 
 ### Step 7: Scheduled job
 
@@ -440,8 +443,24 @@ sequenceDiagram
   (`scheduler.New`).
 - **Exported vs unexported**: capitalised names are the package's API. Keep
   handlers, interfaces and request/response structs unexported.
-- **Interfaces**: defined by the consumer, small, often named for the role
-  (`accountStore`, `sessionStore`). Accept interfaces, return structs.
+- **Interfaces**: use concrete types by default. Add an interface or function
+  type only for a second real implementation (`ticker.Stream`: Kite and
+  `Simulated`) or to keep a broker SDK out of a package (`instrument.Fetcher`).
+  Never add one just for test fakes. When one is justified, the consumer defines
+  it, it stays small, and it is named for the role. Return structs.
+  - **Known debt, don't copy**: these exist only for test fakes:
+    `account.accountStore`, `session.sessionStore`, `session.credentialStore`,
+    `auth.sessionStore`, `auth.userStore` and `auth.UserLookup`. Remove them when
+    you are already changing those handlers, not as a separate rewrite: about
+    1,040 lines of handler tests rely on them, and `make check` doesn't run
+    integration tests.
+  - **Under review**: `session.Authenticator` and `session.Factory` have one
+    implementation (Zerodha). They keep the Kite SDK out of `session`; keep them
+    while a second broker is realistic.
+  - **Small cleanups**: merge `auth.sessionStore` and `auth.userStore` (both are
+    `*db.Queries`, so `routes.go` passes `queries` twice); make
+    `instrument.Store` a plain `Replace` function; make `ticker.publisher` a
+    plain function instead of returning a closure.
 - **Type vocabulary**:
 
 | Name | Meaning |

@@ -47,8 +47,8 @@ A **subject** is just a name for a channel of messages, written with dots:
 market.v1.tick.NSE.INFY
 ```
 
-Read it left to right, general to specific: *market data, version 1, ticks,
-NSE, INFY*. The repo convention is `<domain>.v<N>.<type>[.<qualifier>...]`.
+Read it left to right, general to specific: _market data, version 1, ticks,
+NSE, INFY_. The repo convention is `<domain>.v<N>.<type>[.<qualifier>...]`.
 
 Subjects don't need to be created first. Publishing to a new name just works.
 
@@ -56,11 +56,11 @@ Subjects don't need to be created first. Publishing to a new name just works.
 
 A subscriber can listen to many subjects at once:
 
-| Subscribe to | Gets | Redis equivalent |
-|---|---|---|
-| `market.v1.tick.NSE.INFY` | INFY ticks only | `SUBSCRIBE` |
-| `market.v1.tick.NSE.*` | every NSE stock (`*` = exactly one word) | `PSUBSCRIBE ...:*` |
-| `market.v1.tick.>` | every tick, any exchange (`>` = everything after) | `PSUBSCRIBE ...*` |
+| Subscribe to              | Gets                                              | Redis equivalent   |
+| ------------------------- | ------------------------------------------------- | ------------------ |
+| `market.v1.tick.NSE.INFY` | INFY ticks only                                   | `SUBSCRIBE`        |
+| `market.v1.tick.NSE.*`    | every NSE stock (`*` = exactly one word)          | `PSUBSCRIBE ...:*` |
+| `market.v1.tick.>`        | every tick, any exchange (`>` = everything after) | `PSUBSCRIBE ...*`  |
 
 ### 1.4 The one rule to remember
 
@@ -68,7 +68,7 @@ A subscriber can listen to many subjects at once:
 > message is published, the message is gone.
 
 This is the same as Redis pub/sub, and it is perfect for data that is only
-useful *right now*, like a tick: a 5-second-old price is useless anyway.
+useful _right now_, like a tick: a 5-second-old price is useless anyway.
 
 ### 1.5 In Go
 
@@ -118,7 +118,7 @@ Core NATS loses messages when nobody is listening. Sometimes that is not OK:
 - trader restarts at 10:02 for 30 seconds; it must still get the 10:01 candle.
 - the database is down for a minute; the candles must wait, not vanish.
 
-**JetStream** is a feature *inside the same NATS server* that **records
+**JetStream** is a feature _inside the same NATS server_ that **records
 messages to disk** so they can be read later. Redis equivalent: Redis
 Streams (`XADD` / `XREADGROUP` / `XACK`).
 
@@ -248,9 +248,9 @@ flowchart LR
 
 ### 3.2 How to choose
 
-| Question about the data | Use |
-|---|---|
-| Only useful right now, and there is a lot of it (ticks) | **core NATS** |
+| Question about the data                                                           | Use           |
+| --------------------------------------------------------------------------------- | ------------- |
+| Only useful right now, and there is a lot of it (ticks)                           | **core NATS** |
 | Must not be missed, someone must process every one (closed candles, order events) | **JetStream** |
 
 Why not record ticks too, "just in case"? Every recorded message is a disk
@@ -266,15 +266,15 @@ is pure waste. A missed tick is harmless; a missed candle is not.
 
 ### 4.1 The players
 
-| Who | Lives in | Job |
-|---|---|---|
-| **Kite websocket** | Zerodha | Sends us ticks for the instruments we ask for |
-| **ticker** | marketd | Reads the websocket, converts each tick, **publishes** it |
-| **NATS server** | marketd | Delivers ticks live; records candles (JetStream) |
-| **candle builder** | marketd | **Subscribes** to ticks, builds 1m candles in memory, **publishes** closed candles |
-| **candle writer** | marketd | **Reads** closed candles from JetStream, saves them to TimescaleDB in batches |
-| **trader** | trader | **Subscribes** to ticks (live price) and **reads** closed candles (to act on them) |
-| **TimescaleDB** | Postgres | Permanent candle history (charts, backtests) |
+| Who                | Lives in | Job                                                                                |
+| ------------------ | -------- | ---------------------------------------------------------------------------------- |
+| **Kite websocket** | Zerodha  | Sends us ticks for the instruments we ask for                                      |
+| **ticker**         | marketd  | Reads the websocket, converts each tick, **publishes** it                          |
+| **NATS server**    | marketd  | Delivers ticks live; records candles (JetStream)                                   |
+| **candle builder** | marketd  | **Subscribes** to ticks, builds 1m candles in memory, **publishes** closed candles |
+| **candle writer**  | marketd  | **Reads** closed candles from JetStream, saves them to TimescaleDB in batches      |
+| **trader**         | trader   | **Subscribes** to ticks (live price) and **reads** closed candles (to act on them) |
+| **TimescaleDB**    | Postgres | Permanent candle history (charts, backtests)                                       |
 
 Everything market-data related lives in marketd, as the repo rules say;
 trader only listens.
@@ -354,10 +354,10 @@ touches the database, so the websocket is read at full speed.
 
 NATS delivers that one message to **every** current subscriber:
 
-| Subscriber | Subscribed to | Why |
-|---|---|---|
-| candle builder (marketd) | `market.v1.tick.>` | needs every tick of every instrument to build candles |
-| trader | `market.v1.tick.>` today (all tokens; per-instrument subjects such as `market.v1.tick.408065` once there are watchlists) | live price: `market/quote` cache, `GET /api/v1/market/quotes`; later stop-loss/target checks |
+| Subscriber               | Subscribed to                                                                                                            | Why                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| candle builder (marketd) | `market.v1.tick.>`                                                                                                       | needs every tick of every instrument to build candles                                        |
+| trader                   | `market.v1.tick.>` today (all tokens; per-instrument subjects such as `market.v1.tick.408065` once there are watchlists) | live price: `market/quote` cache, `GET /api/v1/market/quotes`; later stop-loss/target checks |
 
 If trader is down, it simply misses ticks. That is fine: when it comes back,
 the next tick is the current price again.
@@ -412,13 +412,13 @@ previous total, so it adds 0.
 **Worked example, INFY** (the builder last saw a day volume of 50,000 from
 the pre-open):
 
-| # | Exchange time | Price ₹ | Day volume | What the builder does | Candle after the tick |
-|---|---|---|---|---|---|
-| 1 | 09:15:00.4 | 1874.50 | 50,600 | no candle yet → **new 09:15 candle**, +600 | O 1874.50 H 1874.50 L 1874.50 C 1874.50 V 600 |
-| 2 | 09:15:12.1 | 1876.00 | 51,100 | same minute → update, +500 | O 1874.50 **H 1876.00** L 1874.50 **C 1876.00** V 1,100 |
-| 3 | 09:15:40.7 | 1872.25 | 52,000 | same minute → update, +900 | O 1874.50 H 1876.00 **L 1872.25** **C 1872.25** V 2,000 |
-| 4 | 09:15:59.8 | 1873.00 | 52,300 | same minute → update, +300 | O 1874.50 H 1876.00 L 1872.25 **C 1873.00** V 2,300 |
-| 5 | 09:16:00.3 | 1873.50 | 52,450 | **later minute** → close & publish 09:15 candle; **new 09:16 candle**, +150 | 09:16: O 1873.50 H 1873.50 L 1873.50 C 1873.50 V 150 |
+| #   | Exchange time | Price ₹ | Day volume | What the builder does                                                       | Candle after the tick                                   |
+| --- | ------------- | ------- | ---------- | --------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 1   | 09:15:00.4    | 1874.50 | 50,600     | no candle yet → **new 09:15 candle**, +600                                  | O 1874.50 H 1874.50 L 1874.50 C 1874.50 V 600           |
+| 2   | 09:15:12.1    | 1876.00 | 51,100     | same minute → update, +500                                                  | O 1874.50 **H 1876.00** L 1874.50 **C 1876.00** V 1,100 |
+| 3   | 09:15:40.7    | 1872.25 | 52,000     | same minute → update, +900                                                  | O 1874.50 H 1876.00 **L 1872.25** **C 1872.25** V 2,000 |
+| 4   | 09:15:59.8    | 1873.00 | 52,300     | same minute → update, +300                                                  | O 1874.50 H 1876.00 L 1872.25 **C 1873.00** V 2,300     |
+| 5   | 09:16:00.3    | 1873.50 | 52,450     | **later minute** → close & publish 09:15 candle; **new 09:16 candle**, +150 | 09:16: O 1873.50 H 1873.50 L 1873.50 C 1873.50 V 150    |
 
 The 09:15 candle that gets published at row 5:
 `O 1874.50  H 1876.00  L 1872.25  C 1873.00  V 2,300`.
@@ -469,10 +469,10 @@ js.Publish(ctx, "market.v1.candle.1m.NSE.INFY", data, jetstream.WithMsgID(msgID)
 
 Now the two readers pick it up from the stream, each with its own bookmark:
 
-| Reader | Bookmark | What it does with a closed candle |
-|---|---|---|
-| trader | `trader-candles` (only `market.v1.candle.1m.>`) | runs its logic on the finished 09:15 candle, then acks |
-| candle writer (marketd) | `candle-writer` (all candles) | saves it to TimescaleDB, then acks |
+| Reader                  | Bookmark                                        | What it does with a closed candle                      |
+| ----------------------- | ----------------------------------------------- | ------------------------------------------------------ |
+| trader                  | `trader-candles` (only `market.v1.candle.1m.>`) | runs its logic on the finished 09:15 candle, then acks |
+| candle writer (marketd) | `candle-writer` (all candles)                   | saves it to TimescaleDB, then acks                     |
 
 This is where JetStream earns its place: if trader was restarting at 09:16,
 or the database was down, the candle **waits in the stream** until they come
@@ -500,12 +500,12 @@ safely in the stream (up to its 7-day limit).
 
 ### 4.9 Where a candle lives during its life
 
-| Time | State of the 09:15 INFY candle | Stored where |
-|---|---|---|
-| 09:15:00 – 09:16:00 | forming, changes on every tick | marketd **memory** only |
-| 09:16:00.3 | closed, published | **JetStream stream** on disk (kept 7 days) |
-| ~09:16:01 | saved by the writer | **TimescaleDB**, permanently |
-| after 7 days | removed from the stream by `MaxAge` | TimescaleDB only |
+| Time                | State of the 09:15 INFY candle      | Stored where                               |
+| ------------------- | ----------------------------------- | ------------------------------------------ |
+| 09:15:00 – 09:16:00 | forming, changes on every tick      | marketd **memory** only                    |
+| 09:16:00.3          | closed, published                   | **JetStream stream** on disk (kept 7 days) |
+| ~09:16:01           | saved by the writer                 | **TimescaleDB**, permanently               |
+| after 7 days        | removed from the stream by `MaxAge` | TimescaleDB only                           |
 
 ### 4.10 The full timeline
 
@@ -546,12 +546,12 @@ sequenceDiagram
 
 ### 4.11 When something goes wrong
 
-| What happens | Ticks | Closed candles |
-|---|---|---|
-| trader down for 5 min | missed (fine, they are stale) | waiting in the stream; delivered when trader is back |
-| TimescaleDB down | not affected | waiting in the stream; written when the DB is back |
-| marketd restarts | none while down | stream is on disk, nothing lost; the **forming** candle in memory is lost, so the current minute's candle is partial |
-| Kite websocket drops | none | no new candles; open candles are closed by the timer |
+| What happens          | Ticks                         | Closed candles                                                                                                       |
+| --------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| trader down for 5 min | missed (fine, they are stale) | waiting in the stream; delivered when trader is back                                                                 |
+| TimescaleDB down      | not affected                  | waiting in the stream; written when the DB is back                                                                   |
+| marketd restarts      | none while down               | stream is on disk, nothing lost; the **forming** candle in memory is lost, so the current minute's candle is partial |
+| Kite websocket drops  | none                          | no new candles; open candles are closed by the timer                                                                 |
 
 The partial candle after a marketd restart is accepted for v1. A later
 improvement can rebuild it from Kite historical data.
@@ -574,9 +574,9 @@ any change. trader chooses what it reads by its filter
 
 ### 4.13 Subjects at a glance
 
-| Subject | Kind | Published by | Read by |
-|---|---|---|---|
-| `market.v1.tick.<exchange>.<symbol>` | core NATS (live only) | ticker | candle builder, trader |
+| Subject                                   | Kind                               | Published by   | Read by                                                    |
+| ----------------------------------------- | ---------------------------------- | -------------- | ---------------------------------------------------------- |
+| `market.v1.tick.<exchange>.<symbol>`      | core NATS (live only)              | ticker         | candle builder, trader                                     |
 | `market.v1.candle.1m.<exchange>.<symbol>` | JetStream, stream `MARKET_CANDLES` | candle builder | trader (`trader-candles`), candle writer (`candle-writer`) |
 
 ### 4.14 Watching it yourself
@@ -595,13 +595,13 @@ nats consumer info MARKET_CANDLES candle-writer   # is the writer keeping up?
 
 ## Words used in this guide
 
-| Word | Meaning |
-|---|---|
-| Subject | Name of a message channel, e.g. `market.v1.tick.NSE.INFY` |
-| Publish / subscribe | Send to a subject / receive from a subject |
-| Core NATS | Live delivery only; nothing stored |
-| JetStream | Feature in the same server that records messages to disk |
-| Stream | The recorder: stores messages of some subjects, in order |
-| Sequence (seq) | A message's number in a stream |
-| Consumer / bookmark | A reader's position in a stream; durable = kept by the server |
-| Ack | "Done with this message"; without it, the message is sent again |
+| Word                | Meaning                                                         |
+| ------------------- | --------------------------------------------------------------- |
+| Subject             | Name of a message channel, e.g. `market.v1.tick.NSE.INFY`       |
+| Publish / subscribe | Send to a subject / receive from a subject                      |
+| Core NATS           | Live delivery only; nothing stored                              |
+| JetStream           | Feature in the same server that records messages to disk        |
+| Stream              | The recorder: stores messages of some subjects, in order        |
+| Sequence (seq)      | A message's number in a stream                                  |
+| Consumer / bookmark | A reader's position in a stream; durable = kept by the server   |
+| Ack                 | "Done with this message"; without it, the message is sent again |

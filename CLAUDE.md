@@ -61,7 +61,8 @@ Run `make fmt lint test` after Go changes; `make sqlc-check` if SQL changed.
 
 Full step-by-step guide (which blocks a feature needs, build order, diagrams):
 `docs/FEATURE_GUIDE.md`. Follow `internal/system/heartbeat` (the reference feature
-package) and `internal/broker/account` (Store + handler with a consumer interface):
+package) and `internal/broker/account` (Store + handler, but don't copy its
+test-only interface; see Abstractions under Code conventions):
 
 1. **SQL**: schema change → `make migration name=<snake_case>` in
    `internal/db/migrations`; queries → `internal/db/queries/<feature>.sql`
@@ -94,6 +95,10 @@ package) and `internal/broker/account` (Store + handler with a consumer interfac
 - **Lifecycle**: `defer` each component's cleanup right after it starts so
   shutdown runs in reverse dependency order.
 - **Logging**: `log/slog`, pass `*slog.Logger` explicitly; structured key/value pairs.
+- **Abstractions**: use concrete types by default. Add an interface only for a
+  second real implementation or to keep a broker SDK out of a package, never
+  just for test fakes. Existing test-only interfaces are known debt: don't copy
+  them. Details: `docs/FEATURE_GUIDE.md` → Naming conventions → Interfaces.
 - **Errors**: wrap with `fmt.Errorf("...: %w", err)`; use `errors.Is/As` (errorlint).
 - **Imports**: three groups: stdlib / third-party / `github.com/accruett/trading`.
 - **Docs**: every package has a package comment and exported symbols are
