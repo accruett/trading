@@ -16,8 +16,9 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// IST is the exchange timezone (NSE/BSE). Storage is always UTC; use IST for
-// market-hour logic and scheduling only.
+// IST is the exchange timezone (NSE/BSE). Storage and DB sessions are UTC;
+// use IST for market-hour logic, scheduling, day bucketing and anything shown
+// to a human (logs, CLI, UI).
 var IST = mustLoadLocation("Asia/Kolkata")
 
 // SecretKey is the 32-byte key used to encrypt stored secrets (broker API

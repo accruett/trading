@@ -138,7 +138,8 @@ then click Connect. Kite access tokens expire daily at 06:00 IST.
 ## Conventions
 
 - **Time**: store `timestamptz` only; DB sessions are UTC. Use `config.IST` for
-  market-hours logic; cron expressions are evaluated in IST.
+  market-hours logic and hour/day bucketing in SQL; cron expressions are
+  evaluated in IST. UI, CLI, logs and `make db-shell` show IST.
 - **Migrations**: never edit an applied migration; add a new one. `migrate down`
   is refused when `APP_ENV=prod`, so fix forward instead. Servers never migrate on
   start; both refuse to start if migrations are pending.

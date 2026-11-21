@@ -17,7 +17,7 @@ func New(cfg config.Log, service string, version string) (*slog.Logger, error) {
 		return nil, fmt.Errorf("invalid LOG_LEVEL %q: %w", cfg.Level, err)
 	}
 
-	opts := &slog.HandlerOptions{Level: level}
+	opts := &slog.HandlerOptions{Level: level, ReplaceAttr: timeInIST}
 
 	var h slog.Handler
 	switch cfg.Format {
@@ -32,4 +32,13 @@ func New(cfg config.Log, service string, version string) (*slog.Logger, error) {
 	l := slog.New(h).With("service", service, "version", version)
 	slog.SetDefault(l)
 	return l, nil
+}
+
+// timeInIST prints each record's timestamp in IST so logs read in exchange
+// time. The offset (+05:30) is kept, so the instant stays unambiguous.
+func timeInIST(groups []string, a slog.Attr) slog.Attr {
+	if len(groups) == 0 && a.Key == slog.TimeKey && a.Value.Kind() == slog.KindTime {
+		a.Value = slog.TimeValue(a.Value.Time().In(config.IST))
+	}
+	return a
 }

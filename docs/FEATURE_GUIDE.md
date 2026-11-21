@@ -149,7 +149,9 @@ database, applied by `trader migrate`, even for tables only `marketd` uses.
 **Checklist:**
 
 - `-- +goose Up` and `-- +goose Down` sections; Down must undo Up.
-- Times are `timestamptz`; sessions are UTC.
+- Times are `timestamptz`; sessions are UTC. Queries that group by hour or
+  day pass IST explicitly (`TIMESCALEDB_GUIDE.md` §3.2); never `::date` on a
+  `timestamptz`.
 - A calendar day with no time of day (an instrument's expiry) is `date`, not
   `timestamptz`, so it can't shift a day between IST and UTC.
 - Foreign keys to `users(id)` with `ON DELETE CASCADE` for per-user data.

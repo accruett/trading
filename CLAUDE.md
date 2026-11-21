@@ -90,7 +90,11 @@ test-only interface; see Abstractions under Code conventions):
 
 - **Time**: store `timestamptz` only, DB sessions are UTC; calendar days with no
   time of day (instrument expiry) are `date`. Use `config.IST` for
-  market-hours logic; cron expressions are evaluated in IST.
+  market-hours logic; cron expressions are evaluated in IST. Never depend on
+  the machine or session timezone: SQL that groups by hour or day passes IST
+  explicitly (`time_bucket(..., 'Asia/Kolkata')` or an IST `origin`, see
+  `docs/TIMESCALEDB_GUIDE.md` §3.2), never `::date` on a `timestamptz`.
+  Anything a human reads (UI, CLI, logs, `make db-shell`) shows IST.
 - **API**: map DB models to response structs (DB columns are not the API).
   Errors are JSON `{"error": "..."}`; attach the real error with `c.Error(err)`
   (logged, never sent to the client).

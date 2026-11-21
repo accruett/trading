@@ -35,8 +35,8 @@ pgadmin: ## start pgAdmin (dev only, localhost:PGADMIN_PORT, default 5050)
 	$(COMPOSE) --profile tools up -d --wait pgadmin
 	@echo "pgAdmin: http://localhost:$${PGADMIN_PORT:-5050}"
 
-db-shell: ## psql into the local database
-	docker exec -it trading-pg psql -U trading -d trading
+db-shell: ## psql into the local database (times shown in IST)
+	docker exec -it -e PGTZ=Asia/Kolkata trading-pg psql -U trading -d trading
 
 # ---------- database ----------
 migrate-up: ## apply pending migrations
