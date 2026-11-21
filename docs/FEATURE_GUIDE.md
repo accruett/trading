@@ -6,7 +6,7 @@ feature needs, in what order to build them, and when a block is worth adding.
 is. This guide is the workflow in between.
 
 Use it by hand, or one step at a time with Claude Code, e.g.
-*"Follow docs/FEATURE_GUIDE.md step 5 for the instruments feature; plan first."*
+_"Follow docs/FEATURE_GUIDE.md step 5 for the instruments feature; plan first."_
 Building one block per step (and reading the diff) is the fastest way to learn
 the patterns.
 
@@ -30,34 +30,34 @@ A feature is a Go package, `internal/<domain>/<feature>/`, grouped by **what it 
 about**, not by role. Inside it, each layer translates data and errors into its
 own vocabulary and knows nothing about the layers above it:
 
-| Layer | Speaks | Data shape | Errors |
-| --- | --- | --- | --- |
-| sqlc (`internal/db`) | SQL rows | `db.BrokerAccount` (generated) | `pgx.ErrNoRows`, driver errors |
-| Store (`store.go`) | the domain | `Credentials`, `Summary` | `ErrNotFound`, wrapped errors |
-| Handler (`handler.go`) | HTTP | `summaryResponse` (JSON tags) | status codes + `{"error": "..."}` |
+| Layer                  | Speaks     | Data shape                     | Errors                            |
+| ---------------------- | ---------- | ------------------------------ | --------------------------------- |
+| sqlc (`internal/db`)   | SQL rows   | `db.BrokerAccount` (generated) | `pgx.ErrNoRows`, driver errors    |
+| Store (`store.go`)     | the domain | `Credentials`, `Summary`       | `ErrNotFound`, wrapped errors     |
+| Handler (`handler.go`) | HTTP       | `summaryResponse` (JSON tags)  | status codes + `{"error": "..."}` |
 
 If `store.go` imports `gin`, or `handler.go` imports `pgx`, a layer is leaking.
 
 Coming from Rails:
 
-| Rails | Here |
-| --- | --- |
-| `rails g migration` | `make migration name=...` |
-| ActiveRecord model + scopes | SQL in `internal/db/queries/*.sql` → `make sqlc` |
-| Model / service object | `Store` (or `Service`) in the feature package |
-| Controller | `handler` struct, one method per endpoint |
-| Serializer / jbuilder | response structs with `json` tags |
-| `routes.rb` | `RegisterRoutes` + one line in `registerRoutes()` |
-| ActiveJob / Sidekiq | `Schedule()` + `scheduler.Cron/Every` |
-| ActionCable / pub-sub | NATS subjects |
-| `config/initializers` | `serve()` in `cmd/*/main.go`, wired by hand |
-| Duck typing | small interfaces, satisfied implicitly |
+| Rails                       | Here                                              |
+| --------------------------- | ------------------------------------------------- |
+| `rails g migration`         | `make migration name=...`                         |
+| ActiveRecord model + scopes | SQL in `internal/db/queries/*.sql` → `make sqlc`  |
+| Model / service object      | `Store` (or `Service`) in the feature package     |
+| Controller                  | `handler` struct, one method per endpoint         |
+| Serializer / jbuilder       | response structs with `json` tags                 |
+| `routes.rb`                 | `RegisterRoutes` + one line in `registerRoutes()` |
+| ActiveJob / Sidekiq         | `Schedule()` + `scheduler.Cron/Every`             |
+| ActionCable / pub-sub       | NATS subjects                                     |
+| `config/initializers`       | `serve()` in `cmd/*/main.go`, wired by hand       |
+| Duck typing                 | small interfaces, satisfied implicitly            |
 
 ## Step 0: decide the operations and pick the blocks
 
 Before writing code, write one line per **operation** the app needs (not per
-HTTP verb), e.g. for broker accounts: *save credentials*, *list without secret*,
-*get with secret (server only)*, *delete*. Then decide **which binary owns it**:
+HTTP verb), e.g. for broker accounts: _save credentials_, _list without secret_,
+_get with secret (server only)_, _delete_. Then decide **which binary owns it**:
 
 - `marketd`: market data (instruments, ticks, candles), JetStream streams.
 - `trader`: users, API/UI, orders, positions, trading logic, migrations.
@@ -147,6 +147,7 @@ Step 5 is optional too: without a Store, the handler or job uses
 database, applied by `trader migrate`, even for tables only `marketd` uses.
 
 **Checklist:**
+
 - `-- +goose Up` and `-- +goose Down` sections; Down must undo Up.
 - Times are `timestamptz`; sessions are UTC.
 - A calendar day with no time of day (an instrument's expiry) is `date`, not
@@ -174,6 +175,7 @@ database, applied by `trader migrate`, even for tables only `marketd` uses.
 Never edit the generated `internal/db/*.go`.
 
 **Checklist:**
+
 - One query per operation, annotated: `-- name: GetBrokerAccount :one`
   (`:one`, `:many`, `:exec`, `:execrows` when you need "was anything affected").
 - Every per-user query filters by `user_id`. Scoping lives in SQL, not in
@@ -192,6 +194,7 @@ as historical candles, large upserts such as the instruments list, Timescale
 functions (`time_bucket`). Most features skip this step.
 
 **Checklist:**
+
 - Lives in the feature package, uses the same `*pgxpool.Pool`.
 - `pool.CopyFrom` for bulk inserts; batch rather than row-by-row.
 - Still scoped, still wrapped errors, still covered by an integration test.
@@ -203,6 +206,7 @@ functions (`time_bucket`). Most features skip this step.
 sync time, a key). Built before the Store, handler or job that reads it.
 
 **Checklist:**
+
 - Field on the binary's struct in `internal/config` with an `env` tag
   (`envDefault` or `required,notEmpty`).
 - Placeholder in `.env.example`, no inline comments (systemd reads them as
@@ -220,12 +224,12 @@ sync time, a key). Built before the Store, handler or job that reads it.
 **When:** add a Store if **any** of these is true, otherwise skip it and use
 `*db.Queries` directly:
 
-| Reason | Example |
-| --- | --- |
+| Reason                     | Example                                            |
+| -------------------------- | -------------------------------------------------- |
 | Logic beyond a plain query | encrypt/decrypt, transactions over several queries |
-| Error translation | `pgx.ErrNoRows` → `ErrNotFound` |
-| More than one caller | a handler and a job, or another package |
-| DB types to hide | ciphertext columns, internal IDs |
+| Error translation          | `pgx.ErrNoRows` → `ErrNotFound`                    |
+| More than one caller       | a handler and a job, or another package            |
+| DB types to hide           | ciphertext columns, internal IDs                   |
 
 **Note:** don't declare an interface over `*db.Queries` just to test a handler
 without a DB. `internal/user/auth` does this today (`sessionStore`, `userStore`),
@@ -234,6 +238,7 @@ but it is known debt, not a pattern to copy. See Naming conventions → Interfac
 **Files:** `internal/<domain>/<feature>/store.go` (named after the type it holds).
 
 **Checklist:**
+
 - Package comment at the top of the package's main file.
 - Sentinel errors: `var ErrNotFound = errors.New("<feature>: not found")`.
 - Domain types: plain Go names (`APIKey`, not `ApiKey`), no `json` tags.
@@ -264,6 +269,7 @@ user scoping: user B must not see user A's rows.
 **Files:** `internal/<domain>/<feature>/handler.go`.
 
 **Checklist:**
+
 - Hold dependencies as concrete types in named fields, not embedded:
   `type handler struct { store *Store }`, or `queries *db.Queries` when there
   is no Store. Don't add an interface just for tests (see Naming conventions →
@@ -302,6 +308,7 @@ end-of-day reports.
 (`cleanup.go`).
 
 **Checklist:**
+
 - `Schedule(ctx, sched *scheduler.Scheduler, deps...) error` registering via
   `sched.Cron(name, expr, fn)` (expressions are evaluated in IST) or
   `sched.Every(name, d, fn)`.
@@ -325,6 +332,7 @@ wrapper is already tested.
 updates, order events).
 
 **Checklist:**
+
 - Subject: `<domain>.v<N>.<type>[.<qualifier>...]`, most specific last, e.g.
   `market.v1.tick.NSE.INFY`. Incompatible payload changes get `v2` side by side.
 - Define the payload struct and subject constant in one place both binaries
@@ -465,28 +473,28 @@ sequenceDiagram
     plain function instead of returning a closure.
 - **Type vocabulary**:
 
-| Name | Meaning |
-| --- | --- |
-| `Store` | persistence for one concept plus its rules |
-| `Service` | coordinates several stores and/or external APIs |
-| `Client` | talks to an external system (Kite HTTP API, websocket) |
-| `handler` | HTTP endpoints for the feature |
+| Name      | Meaning                                                |
+| --------- | ------------------------------------------------------ |
+| `Store`   | persistence for one concept plus its rules             |
+| `Service` | coordinates several stores and/or external APIs        |
+| `Client`  | talks to an external system (Kite HTTP API, websocket) |
+| `handler` | HTTP endpoints for the feature                         |
 
 ## Example feature shapes
 
 Which blocks real and planned features use. "Planned" rows are illustrations,
 not commitments.
 
-| Feature | Binary | 1-2 SQL | 3 pgx | 4 Config | 5 Store | 6 Handler | 7 Job | 8 NATS |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `system/heartbeat` | both | ✓ | — | — | — (queries direct) | ✓ | ✓ | — |
-| `user/auth` | trader | ✓ | — | — | — (interfaces over queries) | ✓ | ✓ cleanup | — |
-| `broker/account` | trader | ✓ | — | ✓ `SECRETS_KEY` | ✓ encryption, ErrNotFound | ✓ | — | — |
-| `broker/session` | trader | ✓ access token | — | — | ✓ encryption, `Authenticator` interface | ✓ login/callback/status/disconnect | — (expiry check planned) | — (session event planned) |
-| `broker/zerodha` | trader + marketd | — | — | — | — (implements `session.Authenticator` and `instrument.Fetcher`) | — | — | — |
-| `market/instrument` | marketd | ✓ table only (no queries yet) | ✓ COPY replace | — | ✓ `Replace` in one tx, `Fetcher` type | later (search) | ✓ daily 08:30 IST + on start | — (event when the ticker needs it) |
-| Live ticks → live candles (ticks done, candles planned) | marketd | — (ticks not stored) | — | — | — (in-memory candle builder) | — | — | ✓ `market.v1.tick.<token>` (done) / candle subjects |
-| `market/quote` | trader | — (not stored) | — | — | — (in-memory `Cache`, no DB) | ✓ `GET /market/quotes` | — | ✓ subscribes `market.v1.tick.>` via `ticker.Subscribe` |
+| Feature                                                 | Binary           | 1-2 SQL                       | 3 pgx          | 4 Config        | 5 Store                                                         | 6 Handler                          | 7 Job                        | 8 NATS                                                 |
+| ------------------------------------------------------- | ---------------- | ----------------------------- | -------------- | --------------- | --------------------------------------------------------------- | ---------------------------------- | ---------------------------- | ------------------------------------------------------ |
+| `system/heartbeat`                                      | both             | ✓                             | —              | —               | — (queries direct)                                              | ✓                                  | ✓                            | —                                                      |
+| `user/auth`                                             | trader           | ✓                             | —              | —               | — (interfaces over queries)                                     | ✓                                  | ✓ cleanup                    | —                                                      |
+| `broker/account`                                        | trader           | ✓                             | —              | ✓ `SECRETS_KEY` | ✓ encryption, ErrNotFound                                       | ✓                                  | —                            | —                                                      |
+| `broker/session`                                        | trader           | ✓ access token                | —              | —               | ✓ encryption, `Authenticator` interface                         | ✓ login/callback/status/disconnect | — (expiry check planned)     | — (session event planned)                              |
+| `broker/zerodha`                                        | trader + marketd | —                             | —              | —               | — (implements `session.Authenticator` and `instrument.Fetcher`) | —                                  | —                            | —                                                      |
+| `market/instrument`                                     | marketd          | ✓ table only (no queries yet) | ✓ COPY replace | —               | ✓ `Replace` in one tx, `Fetcher` type                           | later (search)                     | ✓ daily 08:30 IST + on start | — (event when the ticker needs it)                     |
+| Live ticks → live candles (ticks done, candles planned) | marketd          | — (ticks not stored)          | —              | —               | — (in-memory candle builder)                                    | —                                  | —                            | ✓ `market.v1.tick.<token>` (done) / candle subjects    |
+| `market/quote`                                          | trader           | — (not stored)                | —              | —               | — (in-memory `Cache`, no DB)                                    | ✓ `GET /market/quotes`             | —                            | ✓ subscribes `market.v1.tick.>` via `ticker.Subscribe` |
 
 ## Trading-specific checks
 
@@ -513,7 +521,7 @@ Questions to answer in step 0 for anything touching markets, money or orders:
     exchange timestamp, not the time it arrived.
   - In-memory state is lost on restart: rebuild the current candle from
     Kite historical data, or accept a partial candle, and say which.
-  - Persisting *completed* candles (if needed) is a separate step: write
+  - Persisting _completed_ candles (if needed) is a separate step: write
     them asynchronously, off the tick path, in batches.
 - **Time**: IST market hours (09:15–15:30 for NSE equity), exchange holidays,
   pre-open; store UTC `timestamptz`, compute in `config.IST`.

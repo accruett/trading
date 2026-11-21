@@ -49,12 +49,12 @@ creates every component (pool, `db.Queries`, NATS connection, scheduler,
 caches) in start-up order and passes them by hand to constructors. To find
 where something comes from, start at `serve()` and follow the argument.
 
-| File | Holds |
-|---|---|
-| `cmd/trader/main.go` | `serve()`: pool, schema check, NATS, tick subscription, scheduler, HTTP |
-| `cmd/trader/jobs.go` | `scheduleJobs()`: every trader job |
-| `cmd/trader/routes.go` | `registerRoutes()`: every API route group; `brokerLogins()`: broker login factories |
-| `cmd/trader/migrate.go`, `user.go` | CLI: `trader migrate ...`, `trader user ...` |
-| `cmd/marketd/main.go` | `serve()`: pool, schema check, embedded NATS, scheduler, ticker, health HTTP |
-| `cmd/marketd/jobs.go` | `scheduleJobs()`: every marketd job |
-| `cmd/marketd/ticker.go` | `newTicker()`, `startTicker()`: picks kite or sim source |
+| File                               | Holds                                                                               |
+| ---------------------------------- | ----------------------------------------------------------------------------------- |
+| `cmd/trader/main.go`               | `serve()`: pool, schema check, NATS, tick subscription, scheduler, HTTP             |
+| `cmd/trader/jobs.go`               | `scheduleJobs()`: every trader job                                                  |
+| `cmd/trader/routes.go`             | `registerRoutes()`: every API route group; `brokerLogins()`: broker login factories |
+| `cmd/trader/migrate.go`, `user.go` | CLI: `trader migrate ...`, `trader user ...`                                        |
+| `cmd/marketd/main.go`              | `serve()`: pool, schema check, embedded NATS, scheduler, ticker, health HTTP        |
+| `cmd/marketd/jobs.go`              | `scheduleJobs()`: every marketd job                                                 |
+| `cmd/marketd/ticker.go`            | `newTicker()`, `startTicker()`: picks kite or sim source                            |

@@ -44,25 +44,25 @@ missing Kite login is visible before the session opens. `streaming` with an old
 
 **marketd (writes)**
 
-| # | Function | File | What |
-|---|---|---|---|
-| 1 | `newTicker()` | [`marketd/ticker.go`](../../../cmd/marketd/ticker.go) | Always returns a `ticker.NewStatus(source, tokens)`, even when the ticker is off. |
-| 2 | `scheduleJobs()` | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go) | Calls `ticker.ScheduleStatus(ctx, sched, queries, tickerStatus)`. |
-| 3 | `Status` | [`ticker/status.go`](../../../internal/market/ticker/status.go) | `idle`, `streaming`, `retrying`, `tick` (called from `Run` / `RunAlways`), `Snapshot`. |
-| 4 | `ScheduleStatus` | [`ticker/statusjob.go`](../../../internal/market/ticker/statusjob.go) | Saves once (start-up fails if the DB is unusable), then every `StatusInterval`; `statusParams` → `UpsertTickerStatus`, keyed by hostname. |
+| #   | Function         | File                                                                  | What                                                                                                                                      |
+| --- | ---------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `newTicker()`    | [`marketd/ticker.go`](../../../cmd/marketd/ticker.go)                 | Always returns a `ticker.NewStatus(source, tokens)`, even when the ticker is off.                                                         |
+| 2   | `scheduleJobs()` | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go)                     | Calls `ticker.ScheduleStatus(ctx, sched, queries, tickerStatus)`.                                                                         |
+| 3   | `Status`         | [`ticker/status.go`](../../../internal/market/ticker/status.go)       | `idle`, `streaming`, `retrying`, `tick` (called from `Run` / `RunAlways`), `Snapshot`.                                                    |
+| 4   | `ScheduleStatus` | [`ticker/statusjob.go`](../../../internal/market/ticker/statusjob.go) | Saves once (start-up fails if the DB is unusable), then every `StatusInterval`; `statusParams` → `UpsertTickerStatus`, keyed by hostname. |
 
 **trader (reads)**
 
-| # | Function | File | What |
-|---|---|---|---|
-| 5 | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go) | `ticker.RegisterRoutes(authed, queries)`. |
-| 6 | `status` | [`ticker/handler.go`](../../../internal/market/ticker/handler.go) | `GetTickerStatus` → `toResponse` (`alive` when updated within 45 s). |
+| #   | Function           | File                                                              | What                                                                 |
+| --- | ------------------ | ----------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 5   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)               | `ticker.RegisterRoutes(authed, queries)`.                            |
+| 6   | `status`           | [`ticker/handler.go`](../../../internal/market/ticker/handler.go) | `GetTickerStatus` → `toResponse` (`alive` when updated within 45 s). |
 
 **UI**
 
-| # | Function | File | What |
-|---|---|---|---|
-| 7 | | [`home/home.ts`](../../../web/src/app/pages/home/home.ts) | Shows the status on the home page. |
+| #   | Function | File                                                      | What                               |
+| --- | -------- | --------------------------------------------------------- | ---------------------------------- |
+| 7   |          | [`home/home.ts`](../../../web/src/app/pages/home/home.ts) | Shows the status on the home page. |
 
 ## Data
 

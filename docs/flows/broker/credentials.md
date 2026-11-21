@@ -24,19 +24,19 @@ The secret is never returned to the browser.
 
 **trader**
 
-| # | Function | File | What |
-|---|---|---|---|
-| 1 | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go) | `accounts := account.NewStore(queries, cfg.SecretsKey.Key())`, then `account.RegisterRoutes(authed, accounts)`. The same `accounts` is passed to the broker-session routes. |
-| 2 | `save`, `list`, `remove` | [`account/handler.go`](../../../internal/broker/account/handler.go) | `save`: `supportedParam` (404 for an unknown broker), trim and `validField`, then `Store.Save` with `auth.CurrentUser(c).ID`. `list`: supported brokers + saved accounts, no secrets. |
-| 3 | `Save`, `Get` | [`account/store.go`](../../../internal/broker/account/store.go) | `Save`: `crypt.Encrypt` the secret, `UpsertBrokerAccount`. `Get` decrypts it; called by [broker connect](connect.md) and the [live ticks](../market/live-ticks.md) stream. |
-| 4 | `Credentials` | [`account/store.go`](../../../internal/broker/account/store.go) | Redacts the secret in `String`, `GoString` and `LogValue`. |
+| #   | Function                 | File                                                                | What                                                                                                                                                                                  |
+| --- | ------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `registerRoutes()`       | [`trader/routes.go`](../../../cmd/trader/routes.go)                 | `accounts := account.NewStore(queries, cfg.SecretsKey.Key())`, then `account.RegisterRoutes(authed, accounts)`. The same `accounts` is passed to the broker-session routes.           |
+| 2   | `save`, `list`, `remove` | [`account/handler.go`](../../../internal/broker/account/handler.go) | `save`: `supportedParam` (404 for an unknown broker), trim and `validField`, then `Store.Save` with `auth.CurrentUser(c).ID`. `list`: supported brokers + saved accounts, no secrets. |
+| 3   | `Save`, `Get`            | [`account/store.go`](../../../internal/broker/account/store.go)     | `Save`: `crypt.Encrypt` the secret, `UpsertBrokerAccount`. `Get` decrypts it; called by [broker connect](connect.md) and the [live ticks](../market/live-ticks.md) stream.            |
+| 4   | `Credentials`            | [`account/store.go`](../../../internal/broker/account/store.go)     | Redacts the secret in `String`, `GoString` and `LogValue`.                                                                                                                            |
 
 **UI**
 
-| # | Function | File | What |
-|---|---|---|---|
-| 5 |  | [`broker-accounts/broker-accounts.service.ts`](../../../web/src/app/pages/broker-accounts/broker-accounts.service.ts) | API calls. |
-| 6 |  | [`broker-accounts/broker-accounts.ts`](../../../web/src/app/pages/broker-accounts/broker-accounts.ts) | The page. |
+| #   | Function | File                                                                                                                  | What       |
+| --- | -------- | --------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 5   |          | [`broker-accounts/broker-accounts.service.ts`](../../../web/src/app/pages/broker-accounts/broker-accounts.service.ts) | API calls. |
+| 6   |          | [`broker-accounts/broker-accounts.ts`](../../../web/src/app/pages/broker-accounts/broker-accounts.ts)                 | The page.  |
 
 ## Data
 

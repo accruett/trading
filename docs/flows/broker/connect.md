@@ -52,16 +52,16 @@ broker, best-effort. The token is never returned by the API.
 
 **trader**
 
-| # | Function | File | What |
-|---|---|---|---|
-| 1 | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go) | `sessions := session.NewStore(...)`, then `session.RegisterRoutes(authed, sessions, accounts, brokerLogins(), cfg.IsProd(), time.Now)`. `brokerLogins()` maps `zerodha.Broker` → `zerodha.New`. |
-| 2 | `login` | [`session/handler.go`](../../../internal/broker/session/handler.go) | `authenticator()` (factory for the broker + `account.Store.Get`), `newState`, `setStateCookie`, 302 to `Authenticator.LoginURL(state)`. |
-| 3 | `LoginURL` | [`zerodha/zerodha.go`](../../../internal/broker/zerodha/zerodha.go) | Kite login URL carrying `state`. |
-| 4 | `callback` | [`session/handler.go`](../../../internal/broker/session/handler.go) | Compares and clears the state cookie, `authenticator()`, `Authenticator.Callback`, `Store.Save`, then `redirectResult`. |
-| 5 | `Callback` | [`zerodha/zerodha.go`](../../../internal/broker/zerodha/zerodha.go) | Checks `status` and `request_token`, `GenerateSession`, `expiresAt` (next 06:00 IST). |
-| 6 | `Save` | [`session/store.go`](../../../internal/broker/session/store.go) | `crypt.Encrypt` the token, `UpsertBrokerSession` (0 rows means the user has no account for that broker). |
-| 7 | `list`, `disconnect` | [`session/handler.go`](../../../internal/broker/session/handler.go) | `list`: state `connected` / `expired` / `disconnected`, worked out at request time. `disconnect`: `Store.Delete`, then `revoke` → `zerodha.Revoke` if the token has not expired. |
-| 8 | `Authenticator`, `Factory` | [`session/session.go`](../../../internal/broker/session/session.go) | Broker-neutral contract. A new broker implements them and adds one line to `brokerLogins()`. |
+| #   | Function                   | File                                                                | What                                                                                                                                                                                            |
+| --- | -------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `registerRoutes()`         | [`trader/routes.go`](../../../cmd/trader/routes.go)                 | `sessions := session.NewStore(...)`, then `session.RegisterRoutes(authed, sessions, accounts, brokerLogins(), cfg.IsProd(), time.Now)`. `brokerLogins()` maps `zerodha.Broker` → `zerodha.New`. |
+| 2   | `login`                    | [`session/handler.go`](../../../internal/broker/session/handler.go) | `authenticator()` (factory for the broker + `account.Store.Get`), `newState`, `setStateCookie`, 302 to `Authenticator.LoginURL(state)`.                                                         |
+| 3   | `LoginURL`                 | [`zerodha/zerodha.go`](../../../internal/broker/zerodha/zerodha.go) | Kite login URL carrying `state`.                                                                                                                                                                |
+| 4   | `callback`                 | [`session/handler.go`](../../../internal/broker/session/handler.go) | Compares and clears the state cookie, `authenticator()`, `Authenticator.Callback`, `Store.Save`, then `redirectResult`.                                                                         |
+| 5   | `Callback`                 | [`zerodha/zerodha.go`](../../../internal/broker/zerodha/zerodha.go) | Checks `status` and `request_token`, `GenerateSession`, `expiresAt` (next 06:00 IST).                                                                                                           |
+| 6   | `Save`                     | [`session/store.go`](../../../internal/broker/session/store.go)     | `crypt.Encrypt` the token, `UpsertBrokerSession` (0 rows means the user has no account for that broker).                                                                                        |
+| 7   | `list`, `disconnect`       | [`session/handler.go`](../../../internal/broker/session/handler.go) | `list`: state `connected` / `expired` / `disconnected`, worked out at request time. `disconnect`: `Store.Delete`, then `revoke` → `zerodha.Revoke` if the token has not expired.                |
+| 8   | `Authenticator`, `Factory` | [`session/session.go`](../../../internal/broker/session/session.go) | Broker-neutral contract. A new broker implements them and adds one line to `brokerLogins()`.                                                                                                    |
 
 ## Data
 

@@ -58,14 +58,14 @@ queries fast and (later) old data small.
 
 **What it adds:**
 
-| Feature               | One-line meaning                                       |
-| --------------------- | ------------------------------------------------------ |
-| Hypertable            | Table auto-split by time into chunks                   |
-| `time_bucket`         | `GROUP BY` "every 5 minutes", "every day"              |
-| `first` / `last`      | Value from the earliest / latest row in a group        |
-| Compression           | Old chunks stored ~90% smaller                         |
-| Retention             | Delete old chunks instantly                            |
-| Continuous aggregates | Auto-updated views, e.g. 5m candles from 1m candles    |
+| Feature               | One-line meaning                                    |
+| --------------------- | --------------------------------------------------- |
+| Hypertable            | Table auto-split by time into chunks                |
+| `time_bucket`         | `GROUP BY` "every 5 minutes", "every day"           |
+| `first` / `last`      | Value from the earliest / latest row in a group     |
+| Compression           | Old chunks stored ~90% smaller                      |
+| Retention             | Delete old chunks instantly                         |
+| Continuous aggregates | Auto-updated views, e.g. 5m candles from 1m candles |
 
 ---
 
@@ -202,13 +202,13 @@ ORDER BY bucket;
 
 Example (₹, to keep it readable):
 
-| 1m    | O       | H       | L       | C       | V     |
-| ----- | ------- | ------- | ------- | ------- | ----- |
-| 09:15 | 1874.50 | 1876.00 | 1872.25 | 1873.00 | 2,300 |
-| 09:16 | 1873.50 | 1875.00 | 1873.00 | 1874.75 | 1,800 |
-| 09:17 | 1874.75 | 1879.00 | 1874.50 | 1878.25 | 3,100 |
-| 09:18 | 1878.25 | 1878.50 | 1871.00 | 1871.50 | 4,000 |
-| 09:19 | 1871.50 | 1873.00 | 1870.25 | 1872.00 | 2,200 |
+| 1m             | O                 | H               | L               | C                | V              |
+| -------------- | ----------------- | --------------- | --------------- | ---------------- | -------------- |
+| 09:15          | 1874.50           | 1876.00         | 1872.25         | 1873.00          | 2,300          |
+| 09:16          | 1873.50           | 1875.00         | 1873.00         | 1874.75          | 1,800          |
+| 09:17          | 1874.75           | 1879.00         | 1874.50         | 1878.25          | 3,100          |
+| 09:18          | 1878.25           | 1878.50         | 1871.00         | 1871.50          | 4,000          |
+| 09:19          | 1871.50           | 1873.00         | 1870.25         | 1872.00          | 2,200          |
 | **09:15 (5m)** | **1874.50** first | **1879.00** max | **1870.25** min | **1872.00** last | **13,400** sum |
 
 `first(x, start_at)` means "x from the row with the smallest `start_at`".
@@ -219,11 +219,11 @@ Always pass the time column as the second argument.
 **In short:** buckets are counted in UTC. Minute buckets line up with IST
 by luck; hours and days need a hint.
 
-| Bucket             | Without a hint     | Write this                                                           |
-| ------------------ | ------------------ | -------------------------------------------------------------------- |
-| 1, 3, 5, 15, 30 min | 09:15, 09:20 … ✓  | `time_bucket('5 minutes', start_at)`                                 |
-| 1 hour             | 09:30, 10:30 … ✗   | `time_bucket('1 hour', start_at, origin => '2000-01-03 09:15+05:30')` |
-| 1 day              | starts 05:30 IST ✗ | `time_bucket('1 day', start_at, 'Asia/Kolkata')`                     |
+| Bucket              | Without a hint     | Write this                                                            |
+| ------------------- | ------------------ | --------------------------------------------------------------------- |
+| 1, 3, 5, 15, 30 min | 09:15, 09:20 … ✓   | `time_bucket('5 minutes', start_at)`                                  |
+| 1 hour              | 09:30, 10:30 … ✗   | `time_bucket('1 hour', start_at, origin => '2000-01-03 09:15+05:30')` |
+| 1 day               | starts 05:30 IST ✗ | `time_bucket('1 day', start_at, 'Asia/Kolkata')`                      |
 
 Why minutes work: IST is UTC+5:30 = 330 minutes, and 330 divides by 1, 3, 5,
 15 and 30. When you add a new timeframe, check one bucket by hand.
@@ -237,9 +237,9 @@ value forward").
 
 ### 3.4 sqlc or hand-written pgx?
 
-| Query uses                                     | Write it with                    |
-| ---------------------------------------------- | -------------------------------- |
-| plain SQL (`WHERE`, `ORDER BY`, `INSERT`)      | sqlc, as usual                   |
+| Query uses                                                | Write it with                                         |
+| --------------------------------------------------------- | ----------------------------------------------------- |
+| plain SQL (`WHERE`, `ORDER BY`, `INSERT`)                 | sqlc, as usual                                        |
 | `time_bucket`, `first`, `last`, other Timescale functions | hand-written pgx in the feature package (`CLAUDE.md`) |
 
 sqlc doesn't know the types of Timescale functions.
@@ -265,14 +265,14 @@ CREATE TABLE candles_1m (
 SELECT create_hypertable('candles_1m', by_range('start_at', INTERVAL '7 days'));
 ```
 
-| Choice                                     | Why                                                      |
-| ------------------------------------------ | -------------------------------------------------------- |
-| `start_at timestamptz`                     | time column; UTC like every timestamp in the repo        |
-| `PRIMARY KEY (instrument_token, start_at)` | includes time (Rule 2); blocks duplicates                |
-| prices in `bigint` paise                   | repo rule; also compresses well                          |
-| 7-day chunks                               | right size today and at 500+ instruments                 |
-| table per timeframe (`_1m`)                | other timeframes come from it (Part 5)                   |
-| no foreign key to `instruments`            | history must outlive the daily instruments list          |
+| Choice                                     | Why                                               |
+| ------------------------------------------ | ------------------------------------------------- |
+| `start_at timestamptz`                     | time column; UTC like every timestamp in the repo |
+| `PRIMARY KEY (instrument_token, start_at)` | includes time (Rule 2); blocks duplicates         |
+| prices in `bigint` paise                   | repo rule; also compresses well                   |
+| 7-day chunks                               | right size today and at 500+ instruments          |
+| table per timeframe (`_1m`)                | other timeframes come from it (Part 5)            |
+| no foreign key to `instruments`            | history must outlive the daily instruments list   |
 
 The primary key index covers the usual queries ("one instrument, a time
 range" and "latest candle"). No extra index needed.
@@ -329,13 +329,13 @@ rows, err := pool.Query(ctx, q, token, dayStart) // same instant, sent as UTC
 
 ### 4.4 A candle's life
 
-| When        | The 09:15 INFY candle is in               |
-| ----------- | ----------------------------------------- |
-| 09:15–09:16 | marketd memory (still forming)            |
-| ~09:16:00   | JetStream `MARKET_CANDLES` (kept 7 days)  |
-| ~09:16:01   | `candles_1m`, newest chunk                |
+| When        | The 09:15 INFY candle is in                    |
+| ----------- | ---------------------------------------------- |
+| 09:15–09:16 | marketd memory (still forming)                 |
+| ~09:16:00   | JetStream `MARKET_CANDLES` (kept 7 days)       |
+| ~09:16:01   | `candles_1m`, newest chunk                     |
 | after 30 d  | same chunk, compressed (once Part 5 is set up) |
-| forever     | `candles_1m` (we don't delete candles)    |
+| forever     | `candles_1m` (we don't delete candles)         |
 
 ---
 
@@ -442,10 +442,10 @@ Things that will bite you:
 
 **Continuous aggregate or candle builder?** (`NATS_GUIDE.md` 4.12)
 
-| Need                                         | Use                         |
-| -------------------------------------------- | --------------------------- |
-| trader acts the moment a 5m candle closes    | candle builder → JetStream (instant) |
-| charts, backtests, a year of 5m candles      | continuous aggregate (no Go code)    |
+| Need                                      | Use                                  |
+| ----------------------------------------- | ------------------------------------ |
+| trader acts the moment a 5m candle closes | candle builder → JetStream (instant) |
+| charts, backtests, a year of 5m candles   | continuous aggregate (no Go code)    |
 
 ---
 
@@ -493,15 +493,15 @@ schema. Look, don't touch.
 
 ### 6.4 Common errors
 
-| You see                                                   | Fix                                                   |
-| --------------------------------------------------------- | ----------------------------------------------------- |
-| `cannot create a unique index without the column "start_at"` | add `start_at` to the key (Rule 2)                 |
-| recent-data query is slow                                 | add a `start_at` range to `WHERE` (Rule 1)            |
-| `… cannot run inside a transaction block`                 | add `-- +goose NO TRANSACTION`                        |
-| daily candles start at 05:30 IST                          | `time_bucket('1 day', start_at, 'Asia/Kolkata')`      |
-| hourly candles start at 09:30                             | add `origin => '2000-01-03 09:15+05:30'`              |
-| newest 5m bucket missing                                  | refresh lag; set `materialized_only = false`          |
-| batch insert fails with `duplicate key`                   | use `INSERT … ON CONFLICT DO NOTHING`, not `COPY`     |
+| You see                                                      | Fix                                               |
+| ------------------------------------------------------------ | ------------------------------------------------- |
+| `cannot create a unique index without the column "start_at"` | add `start_at` to the key (Rule 2)                |
+| recent-data query is slow                                    | add a `start_at` range to `WHERE` (Rule 1)        |
+| `… cannot run inside a transaction block`                    | add `-- +goose NO TRANSACTION`                    |
+| daily candles start at 05:30 IST                             | `time_bucket('1 day', start_at, 'Asia/Kolkata')`  |
+| hourly candles start at 09:30                                | add `origin => '2000-01-03 09:15+05:30'`          |
+| newest 5m bucket missing                                     | refresh lag; set `materialized_only = false`      |
+| batch insert fails with `duplicate key`                      | use `INSERT … ON CONFLICT DO NOTHING`, not `COPY` |
 
 ---
 
@@ -512,15 +512,15 @@ entries. This is plain Postgres storage, not TimescaleDB.
 
 ### The numbers
 
-| Part                                                         | Bytes    |
-| ------------------------------------------------------------ | -------- |
-| Row header (23, padded to 24)                                | 24       |
-| 7 columns × 8 bytes                                          | 56       |
-| Line pointer                                                 | 4        |
-| **Row**                                                      | **84**   |
-| Primary key index entry (28 bytes, pages ~80% full)          | ~35      |
-| `start_at` index that `create_hypertable` adds by default (check with `\d candles_1m`) | ~35 |
-| **Total**                                                    | **~155** |
+| Part                                                                                   | Bytes    |
+| -------------------------------------------------------------------------------------- | -------- |
+| Row header (23, padded to 24)                                                          | 24       |
+| 7 columns × 8 bytes                                                                    | 56       |
+| Line pointer                                                                           | 4        |
+| **Row**                                                                                | **84**   |
+| Primary key index entry (28 bytes, pages ~80% full)                                    | ~35      |
+| `start_at` index that `create_hypertable` adds by default (check with `\d candles_1m`) | ~35      |
+| **Total**                                                                              | **~155** |
 
 Measure it once there's real data (a few thousand rows or more; tiny tables
 look much bigger per row):
@@ -553,14 +553,14 @@ tidy up and only update the slot.
 **Row header (24 bytes).** Bookkeeping on every row, mostly so many
 transactions can read and write at once without blocking (**MVCC**):
 
-| Field     | What it's for                                             |
-| --------- | --------------------------------------------------------- |
-| `xmin`    | transaction that inserted the row                         |
-| `xmax`    | transaction that deleted or updated it (0 while alive)    |
-| `cid`     | which statement inside that transaction                   |
-| `ctid`    | the row's address, or its newer version's after an UPDATE |
-| flags     | column count, "has NULLs", "insert is committed", …       |
-| `hoff`    | where the column data starts                              |
+| Field  | What it's for                                             |
+| ------ | --------------------------------------------------------- |
+| `xmin` | transaction that inserted the row                         |
+| `xmax` | transaction that deleted or updated it (0 while alive)    |
+| `cid`  | which statement inside that transaction                   |
+| `ctid` | the row's address, or its newer version's after an UPDATE |
+| flags  | column count, "has NULLs", "insert is committed", …       |
+| `hoff` | where the column data starts                              |
 
 A transaction sees a row if `xmin` committed before it started and `xmax`
 didn't. An `UPDATE` never edits in place: it marks the old row with `xmax`
@@ -583,18 +583,18 @@ SELECT ctid, xmin, xmax, instrument_token, start_at FROM candles_1m LIMIT 3;
 
 ## Words used in this guide
 
-| Word                  | Meaning                                                    |
-| --------------------- | ---------------------------------------------------------- |
-| Hypertable            | Table TimescaleDB splits by time; used like a normal table |
-| Time column           | The column it's split by (`start_at`)                      |
-| Chunk                 | One internal table holding one time range                  |
-| Chunk interval        | Time range per chunk (7 days for us)                       |
-| Chunk exclusion       | Skipping chunks outside the query's time range             |
-| `time_bucket`         | Rounds a time down to its bucket; for `GROUP BY` time      |
-| `first` / `last`      | Value from the earliest / latest row in a group            |
-| Compression           | Old chunks stored column-wise, much smaller                |
-| Retention policy      | Job that drops chunks older than a limit                   |
-| Continuous aggregate  | View kept up to date incrementally (e.g. `candles_5m`)     |
-| Policy / job          | Background task TimescaleDB runs on its own                |
-| ctid                  | A row's physical address: (page, slot)                     |
-| MVCC                  | How Postgres lets readers and writers work without blocking |
+| Word                 | Meaning                                                     |
+| -------------------- | ----------------------------------------------------------- |
+| Hypertable           | Table TimescaleDB splits by time; used like a normal table  |
+| Time column          | The column it's split by (`start_at`)                       |
+| Chunk                | One internal table holding one time range                   |
+| Chunk interval       | Time range per chunk (7 days for us)                        |
+| Chunk exclusion      | Skipping chunks outside the query's time range              |
+| `time_bucket`        | Rounds a time down to its bucket; for `GROUP BY` time       |
+| `first` / `last`     | Value from the earliest / latest row in a group             |
+| Compression          | Old chunks stored column-wise, much smaller                 |
+| Retention policy     | Job that drops chunks older than a limit                    |
+| Continuous aggregate | View kept up to date incrementally (e.g. `candles_5m`)      |
+| Policy / job         | Background task TimescaleDB runs on its own                 |
+| ctid                 | A row's physical address: (page, slot)                      |
+| MVCC                 | How Postgres lets readers and writers work without blocking |

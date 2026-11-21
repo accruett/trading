@@ -5,18 +5,18 @@ in the same commit as the change.
 
 ## API routes
 
-| Route | Auth | Package |
-|---|---|---|
-| `GET /healthz`, `GET /readyz` | public | `httpserver` |
-| `POST /api/v1/auth/login` | public | `user/auth` |
-| `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` | session | `user/auth` |
-| `GET /api/v1/system/status` | session | `system/heartbeat` |
-| `GET /api/v1/market/quotes` | session | `market/quote` |
-| `GET /api/v1/market/ticker` | session | `market/ticker` |
-| `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker` | session | `broker/account` |
-| `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker` | session | `broker/session` |
-| `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects) | session (redirects when missing) | `broker/session` |
-| anything else `GET` | public | `ui` (embedded Angular) |
+| Route                                                                                   | Auth                             | Package                 |
+| --------------------------------------------------------------------------------------- | -------------------------------- | ----------------------- |
+| `GET /healthz`, `GET /readyz`                                                           | public                           | `httpserver`            |
+| `POST /api/v1/auth/login`                                                               | public                           | `user/auth`             |
+| `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`                                       | session                          | `user/auth`             |
+| `GET /api/v1/system/status`                                                             | session                          | `system/heartbeat`      |
+| `GET /api/v1/market/quotes`                                                             | session                          | `market/quote`          |
+| `GET /api/v1/market/ticker`                                                             | session                          | `market/ticker`         |
+| `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`         | session                          | `broker/account`        |
+| `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker`                 | session                          | `broker/session`        |
+| `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects) | session (redirects when missing) | `broker/session`        |
+| anything else `GET`                                                                     | public                           | `ui` (embedded Angular) |
 
 ## UI routes (`web/`)
 
@@ -59,24 +59,23 @@ erDiagram
   }
 ```
 
-| Migration | Adds |
-|---|---|
-| `00001_init` | TimescaleDB extension |
-| `00002_service_heartbeats` | `service_heartbeats` |
-| `00003_users` | `users`, `user_sessions` |
-| `00004_broker_accounts` | `broker_accounts` (secret stored encrypted) |
-| `00005_broker_sessions` | `broker_sessions` (access token stored encrypted) |
-| `00006_instruments` | `instruments` (replaced daily by marketd; prices in paise) |
-| `00007_ticker_status` | `ticker_status` (marketd's ticker state, overwritten every 15 s) |
+| Migration                  | Adds                                                             |
+| -------------------------- | ---------------------------------------------------------------- |
+| `00001_init`               | TimescaleDB extension                                            |
+| `00002_service_heartbeats` | `service_heartbeats`                                             |
+| `00003_users`              | `users`, `user_sessions`                                         |
+| `00004_broker_accounts`    | `broker_accounts` (secret stored encrypted)                      |
+| `00005_broker_sessions`    | `broker_sessions` (access token stored encrypted)                |
+| `00006_instruments`        | `instruments` (replaced daily by marketd; prices in paise)       |
+| `00007_ticker_status`      | `ticker_status` (marketd's ticker state, overwritten every 15 s) |
 
 ## NATS subjects and streams
 
 Subjects follow `<domain>.v<N>.<type>[.<qualifier>]`; streams are created by
 `marketd` only.
 
-| Subject | Kind | Publisher | Subscribers | Payload |
-|---|---|---|---|---|
+| Subject                  | Kind                   | Publisher      | Subscribers                                                                        | Payload                                                              |
+| ------------------------ | ---------------------- | -------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `market.v1.tick.<token>` | core NATS (not stored) | marketd ticker | trader (`market/quote`, all tokens via `market.v1.tick.>`); candle builder planned | `ticker.Tick` JSON: `token`, `ltp_paise`, `volume`, `oi`, `at` (UTC) |
 
 No JetStream streams yet.
-

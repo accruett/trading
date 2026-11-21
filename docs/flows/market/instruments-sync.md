@@ -30,13 +30,13 @@ its ₹0.0025 tick doesn't fit paise. The download gets a 1-minute timeout
 
 **marketd**
 
-| # | Function | File | What |
-|---|---|---|---|
-| 1 | `scheduleJobs()` | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go) | `instrument.Schedule(ctx, sched, instrument.NewStore(pool), zerodha.Instruments, log)`. |
-| 2 | `Schedule` | [`instrument/sync.go`](../../../internal/market/instrument/sync.go) | Runs `refresh` once now (a failure is only logged), then on cron `30 8 * * *`. `refresh` refuses an empty list (`errEmpty`). |
-| 3 | `Instruments` → `fetchInstruments` | [`zerodha/instrument.go`](../../../internal/broker/zerodha/instrument.go) | No API key, 1-minute timeout, keeps NSE/BSE/NFO/BFO; `toInstrument` (`toPaise`, `dateUTC`). |
-| 4 | `Replace` | [`instrument/store.go`](../../../internal/market/instrument/store.go) | `pgx.BeginFunc`, `DELETE` + `CopyFrom`. Hand-written pgx, not sqlc (bulk load). |
-| 5 | `Instrument`, `Fetcher` | [`instrument/instrument.go`](../../../internal/market/instrument/instrument.go) | Types. `Fetcher` is the function type that keeps `gokiteconnect` out of this package. |
+| #   | Function                           | File                                                                            | What                                                                                                                         |
+| --- | ---------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `scheduleJobs()`                   | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go)                               | `instrument.Schedule(ctx, sched, instrument.NewStore(pool), zerodha.Instruments, log)`.                                      |
+| 2   | `Schedule`                         | [`instrument/sync.go`](../../../internal/market/instrument/sync.go)             | Runs `refresh` once now (a failure is only logged), then on cron `30 8 * * *`. `refresh` refuses an empty list (`errEmpty`). |
+| 3   | `Instruments` → `fetchInstruments` | [`zerodha/instrument.go`](../../../internal/broker/zerodha/instrument.go)       | No API key, 1-minute timeout, keeps NSE/BSE/NFO/BFO; `toInstrument` (`toPaise`, `dateUTC`).                                  |
+| 4   | `Replace`                          | [`instrument/store.go`](../../../internal/market/instrument/store.go)           | `pgx.BeginFunc`, `DELETE` + `CopyFrom`. Hand-written pgx, not sqlc (bulk load).                                              |
+| 5   | `Instrument`, `Fetcher`            | [`instrument/instrument.go`](../../../internal/market/instrument/instrument.go) | Types. `Fetcher` is the function type that keeps `gokiteconnect` out of this package.                                        |
 
 ## Data
 
