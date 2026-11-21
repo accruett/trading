@@ -10,7 +10,7 @@ the reference feature package (background job + HTTP routes + sqlc queries).
 
 ## Architecture
 
-For diagrams of the system, packages, flows and data, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+For the system overview, packages, flows and data, see [docs/README.md](docs/README.md) (start there after a break).
 To add a feature, follow [docs/FEATURE_GUIDE.md](docs/FEATURE_GUIDE.md): which building
 blocks to use, in what order, with diagrams.
 
@@ -94,7 +94,7 @@ internal/                features under <domain>/<feature>, shared infrastructur
     auth/                login/logout, server-side sessions, RequireUser middleware, session cleanup job
 web/                     Angular source
 deploy/                  docker-compose (Postgres + optional pgAdmin), systemd units
-docs/                    ARCHITECTURE.md (system diagrams), FEATURE_GUIDE.md (how to add a feature)
+docs/                    README.md (start here), NOW.md (status), architecture/, flows/, FEATURE_GUIDE.md
 ```
 
 ## Getting started

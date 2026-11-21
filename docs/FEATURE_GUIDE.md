@@ -2,7 +2,7 @@
 
 How to add a feature to this repo, step by step: which building blocks a
 feature needs, in what order to build them, and when a block is worth adding.
-`CLAUDE.md` has the hard rules; `docs/ARCHITECTURE.md` shows the system as it
+`CLAUDE.md` has the hard rules; `docs/architecture/` and `docs/flows/` show the system as it
 is. This guide is the workflow in between.
 
 Use it by hand, or one step at a time with Claude Code, e.g.
@@ -93,7 +93,7 @@ flowchart TB
         s8["<b>8. NATS subject</b><br/>Build if:<br/>data crosses between<br/>marketd and trader"]
         s9["<b>9. Wire in serve</b><br/>Always"]
         s10["<b>10. UI</b><br/>Build if:<br/>users interact<br/>with it"]
-        s11["<b>11. Docs + checks</b><br/>Always:<br/>ARCHITECTURE.md,<br/>make arch, make check"]
+        s11["<b>11. Docs + checks</b><br/>Always:<br/>flows, reference, NOW.md,<br/>make arch, make check"]
         s8 --> s9 --> s10 --> s11
     end
 
@@ -373,7 +373,9 @@ things there is the dependency injection; there is no container.
 
 **When:** always, in the same commit.
 
-- `docs/ARCHITECTURE.md`: flows, API/UI routes, tables, NATS subjects, status.
+- `docs/flows/`: add or update the flow file (and its row in `flows/README.md`).
+- `docs/architecture/reference.md`: API/UI routes, tables, NATS subjects.
+- `docs/NOW.md`: status.
 - `make arch` to refresh the generated sections.
 - New package? Add it to the Layout block in `README.md`.
 - `make fmt lint test`, `make test-integration`, then `make check`.
@@ -551,5 +553,5 @@ Questions to answer in step 0 for anything touching markets, money or orders:
 - [ ] Package comment and doc comments on exported symbols.
 - [ ] Unit tests (fakes) + integration tests (`//go:build integration`).
 - [ ] New settings in `.env.example` (placeholders only).
-- [ ] `docs/ARCHITECTURE.md` updated, `make arch` run, README Layout current.
+- [ ] `docs/flows/`, `architecture/reference.md` and `NOW.md` updated, `make arch` run, README Layout current.
 - [ ] `make fmt lint test` and `make check` pass.

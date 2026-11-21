@@ -1,6 +1,6 @@
 //go:build ignore
 
-// Command archdoc regenerates the generated sections of docs/ARCHITECTURE.md
+// Command archdoc regenerates the generated sections of docs/architecture/packages.md
 // (package dependency graph and package table) from the Go source.
 //
 //	go run scripts/archdoc/main.go          # rewrite the file
@@ -20,7 +20,7 @@ import (
 
 const (
 	module   = "github.com/accruett/trading/"
-	docPath  = "docs/ARCHITECTURE.md"
+	docPath  = "docs/architecture/packages.md"
 	beginTag = "<!-- BEGIN GENERATED:%s -->"
 	endTag   = "<!-- END GENERATED:%s -->"
 )
@@ -87,53 +87,113 @@ func listPackages() ([]pkg, error) {
 
 func id(path string) string { return strings.NewReplacer("/", "_", ".", "_").Replace(path) }
 
+// domain returns the domain of a feature package (internal/<domain>/<feature>),
+// or "" for cmd/* and shared infrastructure (internal/<name>).
+func domain(path string) string {
+	parts := strings.Split(path, "/")
+	if len(parts) == 3 && parts[0] == "internal" {
+		return parts[1]
+	}
+	return ""
+}
+
+func isInfra(path string) bool {
+	return strings.HasPrefix(path, "internal/") && domain(path) == ""
+}
+
+// graph draws feature packages grouped by domain, with only feature → feature
+// imports. cmd/* (imports everything; wiring is in overview.md) and shared
+// infrastructure (used by every feature) are left out to keep it readable.
 func graph(pkgs []pkg) string {
-	var b strings.Builder
-	b.WriteString("```mermaid\nflowchart LR\n")
-	var cmds, libs []pkg
+	byDomain := map[string][]pkg{}
+	var domains, infra []string
 	for _, p := range pkgs {
-		if strings.HasPrefix(p.ImportPath, "cmd/") {
-			cmds = append(cmds, p)
-		} else {
-			libs = append(libs, p)
+		d := domain(p.ImportPath)
+		switch {
+		case d != "":
+			if byDomain[d] == nil {
+				domains = append(domains, d)
+			}
+			byDomain[d] = append(byDomain[d], p)
+		case isInfra(p.ImportPath):
+			infra = append(infra, "`"+strings.TrimPrefix(p.ImportPath, "internal/")+"`")
 		}
 	}
-	b.WriteString("  subgraph cmd\n")
-	for _, p := range cmds {
-		fmt.Fprintf(&b, "    %s[%q]\n", id(p.ImportPath), p.ImportPath)
+	sort.Strings(domains)
+
+	var b strings.Builder
+	b.WriteString("```mermaid\nflowchart LR\n")
+	for _, d := range domains {
+		fmt.Fprintf(&b, "  subgraph %s\n", d)
+		for _, p := range byDomain[d] {
+			fmt.Fprintf(&b, "    %s[%q]\n", id(p.ImportPath), strings.TrimPrefix(p.ImportPath, "internal/"))
+		}
+		b.WriteString("  end\n")
 	}
-	b.WriteString("  end\n  subgraph internal\n")
-	for _, p := range libs {
-		fmt.Fprintf(&b, "    %s[%q]\n", id(p.ImportPath), strings.TrimPrefix(p.ImportPath, "internal/"))
-	}
-	b.WriteString("  end\n")
-	known := map[string]bool{}
-	for _, p := range pkgs {
-		known[p.ImportPath] = true
-	}
-	for _, p := range pkgs {
-		imps := append([]string(nil), p.Imports...)
-		sort.Strings(imps)
-		for _, imp := range imps {
-			imp = strings.TrimPrefix(imp, module)
-			if known[imp] {
-				fmt.Fprintf(&b, "  %s --> %s\n", id(p.ImportPath), id(imp))
+	for _, d := range domains {
+		for _, p := range byDomain[d] {
+			imps := append([]string(nil), p.Imports...)
+			sort.Strings(imps)
+			for _, imp := range imps {
+				imp = strings.TrimPrefix(imp, module)
+				if domain(imp) != "" {
+					fmt.Fprintf(&b, "  %s --> %s\n", id(p.ImportPath), id(imp))
+				}
 			}
 		}
 	}
-	b.WriteString("```\n")
+	b.WriteString("```\n\n")
+	fmt.Fprintf(&b, "Not drawn: `cmd/*` (wires everything) and the shared infrastructure every\nfeature may use: %s.\n", strings.Join(infra, ", "))
 	return b.String()
 }
 
+// table lists packages grouped as Commands, one block per domain, then
+// Infrastructure, each with its package synopsis minus the "Package x" prefix.
 func table(pkgs []pkg) string {
+	var cmds, infra []pkg
+	byDomain := map[string][]pkg{}
+	var domains []string
+	for _, p := range pkgs {
+		switch d := domain(p.ImportPath); {
+		case strings.HasPrefix(p.ImportPath, "cmd/"):
+			cmds = append(cmds, p)
+		case d != "":
+			if byDomain[d] == nil {
+				domains = append(domains, d)
+			}
+			byDomain[d] = append(byDomain[d], p)
+		default:
+			infra = append(infra, p)
+		}
+	}
+	sort.Strings(domains)
+
 	var b strings.Builder
 	b.WriteString("| Package | What it does |\n|---|---|\n")
-	for _, p := range pkgs {
-		doc := strings.TrimSpace(p.Doc)
-		doc = strings.ReplaceAll(doc, "|", "\\|")
-		fmt.Fprintf(&b, "| `%s` | %s |\n", p.ImportPath, doc)
+	section := func(title string, list []pkg) {
+		fmt.Fprintf(&b, "| **%s** | |\n", title)
+		for _, p := range list {
+			name := strings.TrimPrefix(p.ImportPath, "internal/")
+			fmt.Fprintf(&b, "| `%s` | %s |\n", name, synopsis(p.Doc))
+		}
 	}
+	section("Commands", cmds)
+	for _, d := range domains {
+		section(d, byDomain[d])
+	}
+	section("Infrastructure", infra)
 	return b.String()
+}
+
+// synopsis turns "Package foo does x." / "Command foo does x." into "Does x."
+// and "Package foo is the x." into "The x.".
+func synopsis(doc string) string {
+	doc = strings.TrimSpace(doc)
+	if f := strings.Fields(doc); len(f) > 2 && (f[0] == "Package" || f[0] == "Command") {
+		rest := strings.TrimPrefix(strings.Join(f[2:], " "), "is ") // "is the X" → "The X"
+		doc = strings.ToUpper(rest[:1]) + rest[1:]
+	}
+	return strings.ReplaceAll(doc, "|", "\\|")
 }
 
 func replace(doc, name, body string) (string, error) {

@@ -59,10 +59,10 @@ sqlc-check: ## fail if generated sqlc code is out of date
 	sqlc diff
 
 # ---------- docs ----------
-arch: ## regenerate the generated sections of docs/ARCHITECTURE.md
+arch: ## regenerate the generated sections of docs/architecture/packages.md
 	go run scripts/archdoc/main.go
 
-arch-check: ## fail if docs/ARCHITECTURE.md generated sections are stale
+arch-check: ## fail if docs/architecture/packages.md generated sections are stale
 	go run scripts/archdoc/main.go -check
 
 # ---------- web ----------

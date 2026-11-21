@@ -20,10 +20,14 @@ Angular UI. Currently **infrastructure only**; features are built on top.
   A new domain gets a directory with its first feature. The package name is
   the leaf directory name; leaf names are unique across `internal/`. Rules:
   `docs/FEATURE_GUIDE.md` → Naming conventions.
-- `docs/ARCHITECTURE.md`: diagrams of the system, packages, flows and data.
-  Keep it current: any change to a flow, route, table, NATS subject or package
-  responsibility updates it in the same commit; `make arch` refreshes the
-  generated sections and `make check` fails if they are stale.
+- `docs/`: start at `docs/README.md`. `NOW.md` (status, in progress, next),
+  `architecture/` (`overview.md` system + wiring, `packages.md`,
+  `reference.md` routes/tables/NATS subjects), `flows/` (one file per flow,
+  grouped by feature; big features get a folder).
+  Keep them current: any change to a flow, route, table, NATS subject or package
+  responsibility updates the matching flow file, `reference.md` and `NOW.md` in
+  the same commit; `make arch` refreshes the generated sections of
+  `packages.md` and `make check` fails if they are stale.
 - `web/`: Angular source; `make web` builds it into `internal/ui/dist` for embedding.
 
 ## Hard rules
@@ -46,7 +50,7 @@ make test              # Go unit tests, -race
 make lint              # golangci-lint v2 (run via go run, pinned)
 make fmt               # gofmt + goimports grouping
 make sqlc              # regenerate internal/db from queries + migrations
-make arch              # regenerate the generated parts of docs/ARCHITECTURE.md
+make arch              # regenerate the generated parts of docs/architecture/packages.md
 make check             # sqlc-check + arch-check + lint + Go tests + Angular tests (CI)
 make up                # start local Postgres (docker compose, needs .env)
 make migrate-up        # apply migrations
@@ -76,8 +80,9 @@ test-only interface; see Abstractions under Code conventions):
 3. **Wire it** in `cmd/trader` (or `cmd/marketd`): jobs as one call in
    `scheduleJobs()` (`jobs.go`), routes as one line in `registerRoutes()`
    (`cmd/trader/routes.go`); other components in `serve()` (`main.go`).
-4. **Docs**: update `docs/ARCHITECTURE.md` in the same commit (flows, API/UI
-   routes, tables, NATS subjects, status), then run `make arch`.
+4. **Docs**: in the same commit, add or update the flow file in `docs/flows/`
+   (and its row in `flows/README.md`), `docs/architecture/reference.md`
+   (routes, tables, NATS subjects) and `docs/NOW.md` (status), then run `make arch`.
 5. Config: add fields to `internal/config` (env tags via `caarlos0/env`) and
    document them in `.env.example` (no inline comments: systemd reads them as values).
 

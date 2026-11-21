@@ -12,7 +12,7 @@ If you know Redis: Part 1 is Redis pub/sub, Part 2 is Redis Streams.
 > Parts 1–3 describe NATS itself and what the repo has today. In Part 4,
 > publishing ticks and trader's live-price subscription are built; the candle
 > builder, candle writer and trader's candle reading are still the **plan**.
-> The real subjects and streams are listed in `docs/ARCHITECTURE.md`.
+> The real subjects and streams are listed in `docs/architecture/reference.md`.
 
 ---
 
