@@ -54,26 +54,18 @@ Kite Connect subscription and is refused when `APP_ENV=prod`.
 
 ## Code path
 
-1. `cmd/marketd/main.go` → `serve()` step 3 → `newTicker()`
-   (`cmd/marketd/ticker.go`): picks `sim`, `kite` (when
-   `MARKETD_TICKER_USER_ID` is set) or off; builds the `ticker.Status` and a
-   `run` func around `ticker.Run` (kite) or `ticker.RunAlways` (sim).
-2. `serve()` step 5 → `startTicker()`: runs `run` in a goroutine with its own
-   cancel. The stop is deferred so it runs before NATS drains.
-3. `internal/market/ticker/ticker.go` → `Run`: `window()` →
-   `calendar.NextSession` (`internal/market/calendar/calendar.go`), sleep
-   until the window opens, then `RunAlways` with a deadline at the window's end.
-4. `ticker.go` → `RunAlways`: wraps `publisher` + `Status.tick` into `onTick`,
-   calls the `Stream`, waits 1 minute and calls it again on error.
-5. `internal/broker/zerodha/ticker.go` → `Ticker` (the `ticker.Stream`):
-   `tickerCredentials` (`account.Store.Get` + `session.Store.Get`, refuses an
-   expired session), `kiteticker` with `OnConnect` (subscribe, full mode) and
-   `OnTick` → `toTick`. Returns after 10 failed reconnects.
-6. `internal/market/ticker/publish.go` → `publisher`: JSON →
-   `nc.Publish(Subject(token))`.
-7. Dev source: `internal/market/ticker/sim.go` → `Simulated`.
-8. Consumers subscribe with `internal/market/ticker/subscribe.go` →
-   `Subscribe` (see [live prices](live-prices.md)).
+**marketd**
+
+| # | Function | File | What |
+|---|---|---|---|
+| 1 | `serve()` step 3 → `newTicker()` | [`marketd/main.go`](../../../cmd/marketd/main.go), [`marketd/ticker.go`](../../../cmd/marketd/ticker.go) | Picks `sim`, `kite` (when `MARKETD_TICKER_USER_ID` is set) or off; builds the `ticker.Status` and a `run` func around `ticker.Run` (kite) or `ticker.RunAlways` (sim). |
+| 2 | `serve()` step 5 → `startTicker()` | [`marketd/ticker.go`](../../../cmd/marketd/ticker.go) | Runs `run` in a goroutine with its own cancel. The stop is deferred so it runs before NATS drains. |
+| 3 | `Run` | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go) | `window()` → `calendar.NextSession` ([`calendar/calendar.go`](../../../internal/market/calendar/calendar.go)), sleeps until the window opens, then `RunAlways` with a deadline at the window's end. |
+| 4 | `RunAlways` | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go) | Wraps `publisher` + `Status.tick` into `onTick`, calls the `Stream`, waits 1 minute and calls it again on error. |
+| 5 | `Ticker` | [`zerodha/ticker.go`](../../../internal/broker/zerodha/ticker.go) | The `ticker.Stream`: `tickerCredentials` (`account.Store.Get` + `session.Store.Get`, refuses an expired session), `kiteticker` with `OnConnect` (subscribe, full mode) and `OnTick` → `toTick`. Returns after 10 failed reconnects. |
+| 6 | `publisher` | [`ticker/publish.go`](../../../internal/market/ticker/publish.go) | JSON → `nc.Publish(Subject(token))`. |
+| 7 | `Simulated` | [`ticker/sim.go`](../../../internal/market/ticker/sim.go) | Dev source. |
+| 8 | `Subscribe` | [`ticker/subscribe.go`](../../../internal/market/ticker/subscribe.go) | Used by consumers (see [live prices](live-prices.md)). |
 
 ## Data
 

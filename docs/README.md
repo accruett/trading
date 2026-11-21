@@ -6,7 +6,7 @@ Coming back after a break? Read in this order:
 2. [`architecture/overview.md`](architecture/overview.md): the two binaries,
    start-up order, and where dependencies are wired.
 3. [`flows/README.md`](flows/README.md): every flow, one file each, grouped by
-   feature. Open the one you are about to change.
+   domain (`flows/<domain>/`). Open the one you are about to change.
 
 Look things up as needed:
 

@@ -373,7 +373,7 @@ things there is the dependency injection; there is no container.
 
 **When:** always, in the same commit.
 
-- `docs/flows/`: add or update the flow file (and its row in `flows/README.md`).
+- `docs/flows/<domain>/`: add or update the flow file (and its row in `flows/README.md`).
 - `docs/architecture/reference.md`: API/UI routes, tables, NATS subjects.
 - `docs/NOW.md`: status.
 - `make arch` to refresh the generated sections.

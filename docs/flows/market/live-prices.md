@@ -28,14 +28,15 @@ check `at` and refuse stale quotes.
 
 ## Code path
 
-1. `cmd/trader/main.go` → `serve()` step 2: `quotes := quote.NewCache()`,
-   `ticker.Subscribe(nc, ticker.SubjectAll, quotes.Set, ...)`.
-2. `internal/market/ticker/subscribe.go` → `Subscribe`: decodes JSON, logs and
-   drops invalid messages, calls `onTick`.
-3. `internal/market/quote/cache.go` → `Set` (latest per token) and `All`
-   (copy, sorted), behind an `RWMutex`.
-4. `cmd/trader/routes.go` → `quote.RegisterRoutes(authed, quotes)`;
-   `internal/market/quote/handler.go` → `list` maps `ticker.Tick` → `quoteResponse`.
+**trader**
+
+| # | Function | File | What |
+|---|---|---|---|
+| 1 | `serve()` step 2 | [`trader/main.go`](../../../cmd/trader/main.go) | `quotes := quote.NewCache()`, `ticker.Subscribe(nc, ticker.SubjectAll, quotes.Set, ...)`. |
+| 2 | `Subscribe` | [`ticker/subscribe.go`](../../../internal/market/ticker/subscribe.go) | Decodes JSON, logs and drops invalid messages, calls `onTick`. |
+| 3 | `Set`, `All` | [`quote/cache.go`](../../../internal/market/quote/cache.go) | `Set` keeps the latest per token; `All` returns a sorted copy. Behind an `RWMutex`. |
+| 4 | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go) | `quote.RegisterRoutes(authed, quotes)`. |
+| 5 | `list` | [`quote/handler.go`](../../../internal/market/quote/handler.go) | Maps `ticker.Tick` → `quoteResponse`. |
 
 ## Data
 

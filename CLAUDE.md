@@ -22,8 +22,8 @@ Angular UI. Currently **infrastructure only**; features are built on top.
   `docs/FEATURE_GUIDE.md` → Naming conventions.
 - `docs/`: start at `docs/README.md`. `NOW.md` (status, in progress, next),
   `architecture/` (`overview.md` system + wiring, `packages.md`,
-  `reference.md` routes/tables/NATS subjects), `flows/` (one file per flow,
-  grouped by feature; big features get a folder).
+  `reference.md` routes/tables/NATS subjects), `flows/<domain>/` (one file per
+  flow, folders match `internal/<domain>`; index in `flows/README.md`).
   Keep them current: any change to a flow, route, table, NATS subject or package
   responsibility updates the matching flow file, `reference.md` and `NOW.md` in
   the same commit; `make arch` refreshes the generated sections of
@@ -80,7 +80,7 @@ test-only interface; see Abstractions under Code conventions):
 3. **Wire it** in `cmd/trader` (or `cmd/marketd`): jobs as one call in
    `scheduleJobs()` (`jobs.go`), routes as one line in `registerRoutes()`
    (`cmd/trader/routes.go`); other components in `serve()` (`main.go`).
-4. **Docs**: in the same commit, add or update the flow file in `docs/flows/`
+4. **Docs**: in the same commit, add or update the flow file in `docs/flows/<domain>/`
    (and its row in `flows/README.md`), `docs/architecture/reference.md`
    (routes, tables, NATS subjects) and `docs/NOW.md` (status), then run `make arch`.
 5. Config: add fields to `internal/config` (env tags via `caarlos0/env`) and
