@@ -3,9 +3,10 @@
 TimescaleDB is **Postgres with extra features for time-series data**. We use
 it to store candles. If you know Postgres, you already know 90% of it.
 
-> **Status.** Built: the extension (`00001_init`) and the `candles_1m`
-> hypertable (`00008_candles_1m`). Not built yet: compression, retention,
-> continuous aggregates ([Part 5](#part-5-later-compression-retention-continuous-aggregates)).
+> **Status.** Built: the extension (`00001_init`). In progress: the
+> `candles_1m` hypertable (`00008_candles_1m`). Not built yet: `candles_1d`
+> ([4.5](#45-daily-candles-candles_1d)), compression, retention, continuous
+> aggregates ([Part 5](#part-5-later-compression-retention-continuous-aggregates)).
 > How candles reach the database: `docs/NATS_GUIDE.md` Part 4.
 
 ## TL;DR: five things to remember
@@ -17,8 +18,10 @@ it to store candles. If you know Postgres, you already know 90% of it.
 3. Every primary key or `UNIQUE` index must **include the time column**.
 4. `time_bucket('5 minutes', start_at)` is how you `GROUP BY` time.
    `first()` / `last()` give a candle's open and close.
-5. Store 1m candles only. Compression and continuous aggregates come later,
-   as new migrations.
+5. Intraday candles: store 1m only; 3m/5m/15m/1h are derived from them.
+   Daily candles are **not** derived: they come from the broker after the
+   close, into `candles_1d` ([4.5](#45-daily-candles-candles_1d)).
+   Compression and continuous aggregates come later, as new migrations.
 
 **Contents**
 
@@ -223,10 +226,14 @@ by luck; hours and days need a hint.
 | ------------------- | ------------------ | --------------------------------------------------------------------- |
 | 1, 3, 5, 15, 30 min | 09:15, 09:20 … ✓   | `time_bucket('5 minutes', start_at)`                                  |
 | 1 hour              | 09:30, 10:30 … ✗   | `time_bucket('1 hour', start_at, origin => '2000-01-03 09:15+05:30')` |
-| 1 day               | starts 05:30 IST ✗ | `time_bucket('1 day', start_at, 'Asia/Kolkata')`                      |
 
 Why minutes work: IST is UTC+5:30 = 330 minutes, and 330 divides by 1, 3, 5,
 15 and 30. When you add a new timeframe, check one bucket by hand.
+
+**No daily bucket.** Bucketing a day of 1m candles gives the wrong close:
+the exchange's official close is the weighted average price of the last 30
+minutes, not the last trade. Daily candles come from the broker instead
+([4.5](#45-daily-candles-candles_1d)).
 
 ### 3.3 Missing minutes
 
@@ -271,7 +278,7 @@ SELECT create_hypertable('candles_1m', by_range('start_at', INTERVAL '7 days'));
 | `PRIMARY KEY (instrument_token, start_at)` | includes time (Rule 2); blocks duplicates         |
 | prices in `bigint` paise                   | repo rule; also compresses well                   |
 | 7-day chunks                               | right size today and at 500+ instruments          |
-| table per timeframe (`_1m`)                | other timeframes come from it (Part 5)            |
+| table per timeframe (`_1m`)                | intraday timeframes come from it (Part 5)         |
 | no foreign key to `instruments`            | history must outlive the daily instruments list   |
 
 The primary key index covers the usual queries ("one instrument, a time
@@ -337,6 +344,40 @@ rows, err := pool.Query(ctx, q, token, dayStart) // same instant, sent as UTC
 | after 30 d  | same chunk, compressed (once Part 5 is set up) |
 | forever     | `candles_1m` (we don't delete candles)         |
 
+### 4.5 Daily candles: `candles_1d`
+
+> Planned, not built. Its own feature (an end-of-day job in marketd).
+
+**In short:** one row per instrument per trading day, downloaded from the
+broker's historical API after the session ends. Not built from `candles_1m`.
+
+**Why not from 1m candles?** The official close is the weighted average
+price of the last 30 minutes of trading. The last 1m candle's close is the
+last trade, which is usually a different number. Daily indicators and
+backtests must use the official close.
+
+```sql
+CREATE TABLE candles_1d (
+  instrument_token bigint NOT NULL,
+  trading_day      date   NOT NULL,   -- calendar day: date, not timestamptz
+  open_paise       bigint NOT NULL,
+  high_paise       bigint NOT NULL,
+  low_paise        bigint NOT NULL,
+  close_paise      bigint NOT NULL,   -- official close from the broker
+  volume           bigint NOT NULL,
+  PRIMARY KEY (instrument_token, trading_day)
+);
+```
+
+| Choice                           | Why                                                                    |
+| -------------------------------- | ---------------------------------------------------------------------- |
+| `trading_day date`               | a day has no time of day; `date` can't shift a day between IST and UTC |
+| plain table, not hypertable      | ~500 instruments × 250 days ≈ 125k rows a year; nothing to split       |
+| upsert (`ON CONFLICT DO UPDATE`) | the broker's value is the truth, so a rerun or late correction wins    |
+
+Before relying on it, compare one day's close from the broker with the NSE
+bhavcopy close.
+
 ---
 
 ## Part 5: Later: compression, retention, continuous aggregates
@@ -396,10 +437,13 @@ ticks, if we ever stored them).
 flowchart LR
   W[candle writer] -->|INSERT| C1[(candles_1m)]
   C1 -->|"refreshed every minute"| C5[(candles_5m)]
-  C1 -->|"refreshed every minute"| CD[(candles_1d)]
+  B[end-of-day job] -->|"upsert from broker"| CD[(candles_1d)]
   Q[charts, backtests] -->|SELECT| C5
   Q -->|SELECT| CD
 ```
+
+Only intraday timeframes are aggregates. `candles_1d` is a plain table
+filled from the broker ([4.5](#45-daily-candles-candles_1d)).
 
 ```sql
 -- +goose NO TRANSACTION
@@ -438,7 +482,8 @@ Things that will bite you:
   in `make db-shell`.
 - **The newest bucket lags** by up to a minute. To include not-yet-refreshed
   rows: `ALTER MATERIALIZED VIEW candles_5m SET (timescaledb.materialized_only = false);`
-- Hourly and daily views need the IST hints from [3.2](#32-ist-boundaries).
+- Hourly views need the IST hint from [3.2](#32-ist-boundaries). There is
+  no daily view: see [4.5](#45-daily-candles-candles_1d).
 
 **Continuous aggregate or candle builder?** (`NATS_GUIDE.md` 4.12)
 
@@ -498,7 +543,6 @@ schema. Look, don't touch.
 | `cannot create a unique index without the column "start_at"` | add `start_at` to the key (Rule 2)                |
 | recent-data query is slow                                    | add a `start_at` range to `WHERE` (Rule 1)        |
 | `… cannot run inside a transaction block`                    | add `-- +goose NO TRANSACTION`                    |
-| daily candles start at 05:30 IST                             | `time_bucket('1 day', start_at, 'Asia/Kolkata')`  |
 | hourly candles start at 09:30                                | add `origin => '2000-01-03 09:15+05:30'`          |
 | newest 5m bucket missing                                     | refresh lag; set `materialized_only = false`      |
 | batch insert fails with `duplicate key`                      | use `INSERT … ON CONFLICT DO NOTHING`, not `COPY` |

@@ -161,8 +161,10 @@ database, applied by `trader migrate`, even for tables only `marketd` uses.
   not with a `CHECK`, so adding a value needs no migration.
 - Money and prices are `bigint` **paise** (₹1 = 100), never `numeric` or
   `float`. Name the columns for the unit: `price_paise`, `pnl_paise`.
-- Time-series data (completed candles): make it a Timescale hypertable.
-  Live ticks are never stored (see [Trading-specific checks](#trading-specific-checks)).
+- Time-series data (completed intraday candles): make it a Timescale
+  hypertable. Daily candles (`candles_1d`, from the broker) are small: a
+  plain table keyed by `date`. Live ticks are never stored (see
+  [Trading-specific checks](#trading-specific-checks)).
 - Never edit an applied migration; add a new one.
 
 **Test:** `make migrate-up`, then `trader migrate status`.

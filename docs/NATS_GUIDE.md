@@ -572,6 +572,11 @@ The stream already records `market.v1.candle.>`, so it records them without
 any change. trader chooses what it reads by its filter
 (`market.v1.candle.5m.>`), and the writer stores them all.
 
+**Not daily.** The builder never makes a 1d candle: the official close is
+the weighted average price of the last 30 minutes, which ticks can't give
+us. Daily candles are downloaded from the broker after the close into
+`candles_1d` (`TIMESCALEDB_GUIDE.md` 4.5).
+
 ### 4.13 Subjects at a glance
 
 | Subject                                   | Kind                               | Published by   | Read by                                                    |
