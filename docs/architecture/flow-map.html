@@ -1,0 +1,393 @@
+<title>Trading Flow Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one hand-laid SVG, three lanes (marketd | shared NATS + Postgres | trader), stage bands top to bottom */
+:root {
+  --bg: #f4f6f9; --surface: #ffffff; --lane: #e9edf3; --fg: #17202b; --muted: #5f6b7b;
+  --done: #1d3b5c; --on-done: #ffffff; --wip: #c27c1a; --plan: #8d97a5; --plan-fg: #6f7a89;
+  --edge: #2a4a70; --ext: #3d4a5c;
+  --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1319; --surface: #1a212b; --lane: #151b23; --fg: #e4e9f0; --muted: #96a1b0;
+  --done: #2f6aa6; --on-done: #ffffff; --wip: #cf8a26; --plan: #5d6876; --plan-fg: #8590a0;
+  --edge: #7fb2e5; --ext: #a9b5c4; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1319; --surface: #1a212b; --lane: #151b23; --fg: #e4e9f0; --muted: #96a1b0;
+  --done: #2f6aa6; --on-done: #ffffff; --wip: #cf8a26; --plan: #5d6876; --plan-fg: #8590a0;
+  --edge: #7fb2e5; --ext: #a9b5c4; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); padding-block: 16px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { overflow-x: auto; }
+svg { display: block; margin: 0 auto; font-family: var(--sans); }
+.lane { fill: var(--lane); }
+.lane-title { fill: var(--fg); font: 600 17px var(--sans); }
+.lane-sub { fill: var(--muted); font: 12px var(--mono); }
+.band-title { fill: var(--muted); font: 600 11px var(--mono); letter-spacing: .1em; }
+.band-line { stroke: var(--plan); stroke-width: 1; stroke-dasharray: 2 4; opacity: .6; }
+.n-done { fill: var(--done); stroke: var(--done); stroke-width: 2; }
+.n-wip { fill: var(--wip); stroke: var(--wip); stroke-width: 2; }
+.n-plan { fill: var(--bg); stroke: var(--plan); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.n-ext { fill: var(--surface); stroke: var(--ext); stroke-width: 2; }
+.n-ext.plan { stroke: var(--plan); stroke-dasharray: 6 4; stroke-width: 1.5; }
+.n-line { fill: none; }
+.t-done, .t-wip { fill: var(--on-done); }
+.t-plan { fill: var(--plan-fg); }
+.t-ext { fill: var(--fg); }
+.t-ext.plan { fill: var(--plan-fg); }
+.t1 { font-size: 13px; font-weight: 600; }
+.t2 { font-size: 11.5px; opacity: .88; }
+.e { fill: none; }
+.e-done { stroke: var(--edge); stroke-width: 1.9; }
+.e-wip { stroke: var(--wip); stroke-width: 1.7; }
+.e-plan { stroke: var(--plan); stroke-width: 1.4; stroke-dasharray: 5 4; }
+.e-label-bg { fill: var(--bg); }
+.e-label { font: 11px var(--mono); fill: var(--muted); }
+.legend-text { fill: var(--fg); font-size: 12.5px; }
+</style>
+
+<div class="wrap"><svg id="map" role="img" aria-label="Flow map: marketd and trader side by side with shared NATS and Postgres in the middle"></svg></div>
+
+<script>
+const W = 210, ROW = 84, BAND_HEAD = 34, BAND_PAD = 14, TOP = 150;
+const COLX = { M: [40, 300], S: [625], T: [930, 1190] };
+const LANES = [
+  { id: "M", x: 20, w: 510, title: "cmd/marketd", sub: "market data · hosts NATS · health :8081" },
+  { id: "S", x: 590, w: 280, title: "SHARED", sub: "NATS + Postgres only" },
+  { id: "T", x: 910, w: 510, title: "cmd/trader", sub: "API + UI :8080 · trading · migrations" },
+];
+const BANDS = [
+  ["START-UP", "START-UP"],
+  ["REFERENCE DATA", "LOGIN · BROKER SETUP"],
+  ["LIVE TICKS", "HOME PAGE · LIVE STATUS"],
+  ["1-MINUTE CANDLES", "STRATEGIES"],
+  ["STALE ALERT · GAP FILL", "RISK CHECKS · BEFORE EVERY ORDER"],
+  ["DAILY CANDLES", "ORDERS · BROKERS"],
+  ["", "BACKTESTING"],
+  ["", "OPERATIONS"],
+];
+
+// id, lane, band, col, row, status, shape, text ("|" = new line)
+const N = [
+  // ---- band 0 start-up
+  ["m_pool","M",0,0,0,"done","box","Postgres pool"],
+  ["m_schema","M",0,1,0,"done","box","schema check|refuse if pending"],
+  ["m_nats","M",0,0,1,"done","box","embedded NATS|+ JetStream"],
+  ["m_sched","M",0,1,1,"done","job","scheduler"],
+  ["m_tick0","M",0,0,2,"done","box","start ticker"],
+  ["m_http","M",0,1,2,"done","box","health HTTP|/healthz · /readyz"],
+  ["m_stream","M",0,0,3,"plan","box","1.8 CreateOrUpdateStream|MARKET_CANDLES"],
+  ["s_pg","S",0,0,0,"done","db","Postgres 17|+ TimescaleDB"],
+  ["s_nats","S",0,0,1,"done","stream","NATS server|lives in marketd"],
+  ["t_pool","T",0,0,0,"done","box","Postgres pool"],
+  ["t_schema","T",0,1,0,"done","box","schema check|refuse if pending"],
+  ["t_natsc","T",0,0,1,"done","box","NATS client|reconnects"],
+  ["t_sub","T",0,1,1,"done","box","tick subscription"],
+  ["t_sched","T",0,0,2,"done","job","scheduler|heartbeat · session cleanup"],
+  ["t_http","T",0,1,2,"done","box","HTTP :8080|API + embedded UI"],
+  ["t_mig","T",0,0,3,"done","box","trader migrate|up · down · status"],
+
+  // ---- band 1 reference data | login + broker
+  ["m_isync","M",1,0,0,"done","job","instruments-sync|on start + 08:30 IST"],
+  ["m_kinst","M",1,0,1,"done","ext","Zerodha Kite|instruments file"],
+  ["m_instr","M",1,0,2,"done","db","instruments|NSE BSE NFO BFO · paise"],
+  ["m_cal","M",1,1,0,"done","box","market/calendar|NSE holidays|session phases"],
+  ["s_bacc","S",1,0,1,"done","db","broker_accounts|secret encrypted"],
+  ["s_bsess","S",1,0,4,"done","db","broker_sessions|access token encrypted"],
+  ["t_login","T",1,0,0,"done","ui","/login"],
+  ["t_auth","T",1,0,1,"done","box","POST /auth/login"],
+  ["t_users","T",1,0,2,"done","db","users|user_sessions"],
+  ["t_cookie","T",1,0,3,"done","box","session cookie|authGuard"],
+  ["t_kite","T",1,0,4,"done","ext","Zerodha Kite login|request → access token"],
+  ["t_cli","T",1,0,5,"done","box","trader user CLI|create users"],
+  ["t_brk","T",1,1,0,"done","ui","/settings/brokers"],
+  ["t_put","T",1,1,1,"done","box","PUT /broker-accounts|crypt: encrypt secret"],
+  ["t_conn","T",1,1,3,"done","box","Connect|GET /broker-sessions/:broker/login"],
+  ["t_cb","T",1,1,4,"done","box","callback|crypt: encrypt token"],
+  ["t_disc","T",1,1,5,"done","box","status · disconnect|GET · DELETE"],
+
+  // ---- band 2 live ticks | home page
+  ["m_src","M",2,0,0,"done","box","ticker source|kite or sim"],
+  ["m_key","M",2,0,1,"done","box","read API key + token|MARKETD_TICKER_USER_ID"],
+  ["m_kws","M",2,0,2,"done","ext","Zerodha Kite|websocket"],
+  ["m_conn","M",2,0,3,"done","box","connect in session only|reconnect on drop"],
+  ["m_pub","M",2,0,4,"done","box","publish tick JSON|fixed token list"],
+  ["m_tstat","M",2,1,0,"done","job","ticker-status|every 15 s"],
+  ["m_hb","M",2,1,1,"done","job","heartbeat|every 15 s"],
+  ["s_tstat","S",2,0,0,"done","db","ticker_status|state · last tick · count"],
+  ["s_hb","S",2,0,1,"done","db","service_heartbeats|both binaries"],
+  ["s_tick","S",2,0,4,"done","stream","market.v1.tick.<token>|core NATS · JSON"],
+  ["t_tapi","T",2,1,0,"done","box","GET /market/ticker"],
+  ["t_sapi","T",2,0,1,"done","box","GET /system/status"],
+  ["t_hb","T",2,0,2,"done","job","heartbeat|every 15 s"],
+  ["t_home","T",2,1,3,"done","ui","home page|prices · ticker · health"],
+  ["t_quote","T",2,0,4,"done","box","quote cache|latest tick per token"],
+  ["t_qapi","T",2,0,5,"done","box","GET /market/quotes"],
+  ["t_watch","T",2,1,5,"plan","ui","watchlist charts|dashboard · settings"],
+
+  // ---- band 3 candles | strategies
+  ["c0","M",3,0,0,"wip","box","subscribe ticks"],
+  ["c1","M",3,0,1,"wip","box","1.1 onTick → OHLC|late tick ignored"],
+  ["c2","M",3,0,2,"wip","box","1.2 volume|day total → delta"],
+  ["c3","M",3,0,3,"wip","box","1.3 session filter|calendar.IsOpen"],
+  ["c4","M",3,0,4,"wip","box","1.4 closeDue timer|grace period"],
+  ["c5","M",3,0,5,"wip","box","1.5 builder loop|goroutine · channel · select"],
+  ["c6","M",3,1,5,"plan","box","1.8 publish|msg-ID dedup"],
+  ["c7","M",3,1,6,"plan","box","1.9 candle writer|durable consumer|ack after insert"],
+  ["s_mc","S",3,0,5,"plan","stream","MARKET_CANDLES|JetStream"],
+  ["s_c1m","S",3,0,6,"plan","db","1.6 candles_1m|hypertable|ON CONFLICT DO NOTHING"],
+  ["st5","T",3,1,2,"plan","ui","2.11 UI toggles"],
+  ["st6","T",3,1,3,"plan","box","2.10 API|list · enable · disable"],
+  ["st4","T",3,1,4,"plan","db","2.9 strategies|settings · tokens · mode"],
+  ["aud","T",3,0,3,"plan","db","settings audit log"],
+  ["st1","T",3,0,5,"plan","box","2.7 durable consumer"],
+  ["ind","T",3,1,6,"plan","box","2.1–2.5 indicators|EMA · RSI · ATR|VWAP · Supertrend"],
+  ["st2","T",3,0,6,"plan","box","2.6 Strategy.OnCandle|→ Signal, never an order"],
+  ["st3","T",3,0,7,"plan","db","2.8 signals"],
+
+  // ---- band 4 stale + gap | risk
+  ["sa","M",4,0,0,"plan","box","1.21 stale check|no ticks N s in hours"],
+  ["sb","M",4,0,1,"plan","box","1.23 one alert|per stale period"],
+  ["sc","M",4,0,2,"plan","box","1.22 Telegram notifier"],
+  ["s_tgm","M",4,0,3,"plan","ext","Telegram"],
+  ["sd","M",4,0,4,"plan","box","tick delay monitor|exchange vs received"],
+  ["g0","M",4,1,0,"plan","job","1.19 after close|1.20 on startup"],
+  ["g1","M",4,1,1,"plan","box","1.17 gap finder|vs session minutes"],
+  ["g2","M",4,1,2,"plan","box","1.18 fetch 1m history|missing range"],
+  ["rk1","T",4,0,0,"plan","box","5.1 max qty / value"],
+  ["rk2","T",4,0,1,"plan","box","5.2 position limit"],
+  ["rk3","T",4,0,2,"plan","box","5.3 price band|circuit limits"],
+  ["rk4","T",4,0,3,"plan","box","5.4 margin|capital · Kite margins"],
+  ["rkx","T",4,1,0,"plan","box","rejected|saved with reason"],
+  ["rkp","T",4,1,1,"plan","box","5.5 live day P&L|realized + unrealized"],
+  ["rkl","T",4,1,2,"plan","box","5.8 loss limit hit"],
+  ["rkh","T",4,1,3,"plan","box","5.6 halted flag|blocks new orders"],
+  ["rks","T",4,1,4,"plan","box","5.7 square off all"],
+  ["rkk","T",4,1,5,"plan","ui","5.9 kill switch|API + STOP button"],
+  ["rkc","T",4,0,5,"plan","job","5.10 auto close intraday|~3:20 PM"],
+
+  // ---- band 5 daily | orders
+  ["d0","M",5,0,0,"plan","ext","Kite historical|3 req/s"],
+  ["d1","M",5,0,1,"plan","box","1.14 historical client|CLI first"],
+  ["d2","M",5,1,1,"plan","job","1.16 post-session job|all tokens · rate-limited"],
+  ["s_agg","S",5,0,0,"plan","db","1.12–1.13 aggregates|5m · 15m · 1h · IST"],
+  ["s_c1d","S",5,0,1,"plan","db","1.15 candles_1d|upsert · official close"],
+  ["o3","T",5,0,0,"plan","box","4.3 client order ID|never placed twice"],
+  ["o1","T",5,0,1,"plan","box","4.1 order state machine|created → filled|rejected · cancelled"],
+  ["o2","T",5,0,2,"plan","db","4.2 orders + order_events|one tx · audit log"],
+  ["o4","T",5,0,3,"plan","box","4.4 Broker interface"],
+  ["p1","T",5,0,4,"plan","box","paper broker|4.4 market at tick LTP|4.5 limit orders"],
+  ["o5","T",5,0,5,"plan","box","4.6 positions|from fills"],
+  ["o6","T",5,0,6,"plan","ui","4.8 UI|orders · positions"],
+  ["rc2","T",5,1,0,"plan","job","6.5 reconcile|startup + schedule"],
+  ["rc1","T",5,1,1,"plan","box","6.4 reconcile|ours vs Kite"],
+  ["z1","T",5,1,3,"plan","box","6.1 Zerodha client|behind a flag"],
+  ["z2","T",5,1,4,"plan","box","6.2 rate limit|~10 orders/s"],
+  ["kord","T",5,1,5,"plan","ext","Kite orders API"],
+  ["z3","T",5,1,6,"plan","box","6.3 Kite order updates"],
+
+  // ---- band 6 backtest
+  ["bt0","T",6,0,0,"plan","ui","3.11 UI run form"],
+  ["bt1","T",6,0,1,"plan","box","3.10 start run API|background job"],
+  ["bt9","T",6,1,1,"plan","box","3.8 trader backtest CLI"],
+  ["bt2","T",6,0,2,"plan","box","3.1 load candles|date range"],
+  ["bt3","T",6,0,3,"plan","box","3.2 replay engine|fill at next open|same strategy code"],
+  ["bt4","T",6,0,4,"plan","box","3.3 slippage"],
+  ["bt5","T",6,0,5,"plan","box","3.4–3.6 costs|brokerage · STT · exchange|SEBI · stamp · GST"],
+  ["bt6","T",6,1,5,"plan","box","3.7 metrics|CAGR · Sharpe · max DD|win rate"],
+  ["bt7","T",6,1,4,"plan","db","3.9 backtest_runs|backtest_trades"],
+  ["bt8","T",6,1,3,"plan","ui","report|equity chart · trades"],
+
+  // ---- band 7 ops
+  ["n2","T",7,0,0,"plan","box","alerts|fills · rejections · risk hits|login expired · mismatches"],
+  ["n1","T",7,0,1,"plan","box","Telegram notifier"],
+  ["tgt","T",7,0,2,"plan","ext","Telegram"],
+  ["bk1","T",7,1,0,"plan","job","daily pg_dump|before phase 4"],
+  ["bk2","T",7,1,1,"plan","box","restore test|fresh DB"],
+  ["md","T",7,1,2,"plan","box","order delay monitor|sent vs acked"],
+];
+
+// from, to, label
+const E = [
+  ["m_pool","m_schema"],["m_schema","m_nats"],["m_nats","m_sched"],["m_sched","m_tick0"],["m_tick0","m_http"],["m_nats","m_stream"],
+  ["m_pool","s_pg"],["m_nats","s_nats","hosts"],
+  ["t_pool","t_schema"],["t_schema","t_natsc"],["t_natsc","t_sub"],["t_sub","t_sched"],["t_sched","t_http"],
+  ["t_pool","s_pg"],["t_natsc","s_nats","connects"],["t_mig","s_pg","migrations"],
+
+  ["m_isync","m_kinst"],["m_kinst","m_instr"],
+  ["t_login","t_auth"],["t_auth","t_users"],["t_users","t_cookie"],
+  ["t_brk","t_put"],["t_put","s_bacc","writes"],
+  ["t_conn","t_kite","302"],["t_kite","t_cb"],["t_cb","s_bsess","writes"],["t_disc","s_bsess"],
+
+  ["m_src","m_key"],["s_bsess","m_key","API key + token"],["m_key","m_kws","login"],["m_kws","m_conn","ticks"],["m_conn","m_pub"],
+  ["m_cal","m_conn","session window"],
+  ["m_tstat","s_tstat","writes"],["m_hb","s_hb"],["m_pub","s_tick","publish"],
+  ["s_tstat","t_tapi","reads"],["s_hb","t_sapi","reads"],["t_hb","s_hb"],
+  ["s_tick","t_quote","market.v1.tick.>"],["t_quote","t_qapi"],
+  ["t_tapi","t_home"],["t_sapi","t_home"],["t_qapi","t_home"],
+
+  ["s_tick","c0","subscribe"],["c0","c1"],["c1","c2"],["c2","c3"],["c3","c4"],["c4","c5"],
+  ["c5","c6"],["c6","s_mc"],["s_mc","c7"],["c7","s_c1m","batch insert"],
+  ["s_mc","st1","own consumer"],["st1","st2"],["st2","st3"],["ind","st2"],
+  ["st5","st6"],["st6","st4"],["st4","st2","loads"],["st4","aud"],
+
+  ["sa","sb"],["sb","sc"],["sc","s_tgm"],["sa","s_tstat","stale flag"],["sd","s_tstat"],
+  ["g0","g1"],["g1","g2"],["g1","s_c1m","reads gaps"],["g2","s_c1m","insert"],
+  ["st3","rk1","signal"],["rk1","rk2"],["rk2","rk3"],["rk3","rk4"],["rk1","rkx","fail"],
+  ["rkp","rkl"],["rkl","rkh"],["rkh","rks"],["rkk","rks"],["rkc","rks"],
+
+  ["s_c1m","s_agg","continuous aggregate"],["g2","d0"],["d2","d1"],["d1","d0"],["d2","s_c1d","upsert"],
+  ["rk4","o3","pass"],["rkh","o3","blocks"],["rks","o1"],
+  ["o3","o1"],["o1","o2"],["o1","o4"],["o4","p1"],["p1","o5","fills"],["o5","o6"],["o5","rkp","positions"],
+  ["o4","z1"],["z1","z2"],["z2","kord"],["kord","z3"],["z3","o1","updates"],
+  ["rc2","rc1"],["rc1","kord","compare"],
+
+  ["s_c1d","bt2","candles_1m · 1d"],["bt0","bt1"],["bt1","bt2"],["bt9","bt2"],["bt2","bt3"],["bt3","bt4"],["bt4","bt5"],
+  ["bt5","bt6"],["bt6","bt7"],["bt7","bt8"],
+
+  ["n2","n1"],["n1","tgt"],["bk1","bk2"],
+];
+
+// ---------- layout ----------
+const bandRows = BANDS.map((_, b) => Math.max(1, ...N.filter(n => n[2] === b).map(n => n[4] + 1)));
+const bandTop = []; let y = TOP;
+bandRows.forEach((r, b) => { bandTop[b] = y; y += BAND_HEAD + r * ROW + BAND_PAD; });
+const HEIGHT = y + 20, WIDTH = 1440;
+
+const nodes = {};
+N.forEach(([id, lane, band, col, row, status, shape, text]) => {
+  const lines = text.split("|");
+  const h = lines.length * 16 + 24;
+  const slotY = bandTop[band] + BAND_HEAD + row * ROW;
+  const x = COLX[lane][col];
+  const top = slotY + (70 - h) / 2;
+  nodes[id] = { id, lane, band, col, row, status, shape, lines, x, y: top, w: W, h, cx: x + W / 2, cy: top + h / 2 };
+});
+
+// ---------- svg helpers ----------
+const svg = document.getElementById("map");
+const NS = "http://www.w3.org/2000/svg";
+svg.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
+svg.setAttribute("width", WIDTH); svg.setAttribute("height", HEIGHT);
+function el(tag, attrs, parent = svg) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.appendChild(e); return e;
+}
+const defs = el("defs", {});
+[["done", "var(--edge)"], ["wip", "var(--wip)"], ["plan", "var(--plan)"]].forEach(([k, c]) => {
+  const m = el("marker", { id: "arr-" + k, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+  el("path", { d: "M0,0 L10,5 L0,10 z", style: `fill:${c}` }, m);
+});
+
+// ---------- legend ----------
+const lg = el("g", {});
+el("text", { x: 20, y: 30, class: "lane-title" }, lg).textContent = "Trading platform · flow map";
+const legendItems = [
+  ["done", "box", "Done"], ["wip", "box", "In progress"], ["plan", "box", "Planned"], ["done", "ext", "External"],
+  ["done", "db", "Table"], ["done", "stream", "NATS / stream"], ["done", "ui", "UI page"], ["done", "job", "Job / cron"],
+];
+legendItems.forEach(([st, sh, label], i) => {
+  const x = 20 + i * 172, yy = 48;
+  drawShape({ x, y: yy, w: 54, h: 26, status: st, shape: sh }, lg);
+  el("text", { x: x + 64, y: yy + 17, class: "legend-text" }, lg).textContent = label;
+});
+[["done", "solid arrow · built"], ["plan", "dashed arrow · planned"]].forEach(([k, label], i) => {
+  const x = 20 + i * 260, yy = 98;
+  el("path", { d: `M${x},${yy} L${x + 54},${yy}`, class: `e e-${k}`, "marker-end": `url(#arr-${k})` }, lg);
+  el("text", { x: x + 64, y: yy + 4, class: "legend-text" }, lg).textContent = label;
+});
+
+// ---------- lanes + bands ----------
+const laneTop = TOP - 30;
+LANES.forEach(l => {
+  el("rect", { x: l.x, y: laneTop - 10, width: l.w, height: HEIGHT - laneTop - 10, rx: 12, class: "lane" });
+  el("text", { x: l.x + 16, y: laneTop + 10, class: "lane-title" }).textContent = l.title;
+  el("text", { x: l.x + 16 + (l.title.length * 9.6) + 10, y: laneTop + 10, class: "lane-sub" }).textContent = l.sub;
+});
+BANDS.forEach(([mt, tt], b) => {
+  const yy = bandTop[b];
+  [["M", mt], ["T", tt]].forEach(([lid, t]) => {
+    if (!t) return;
+    const l = LANES.find(x => x.id === lid);
+    el("line", { x1: l.x + 12, x2: l.x + l.w - 12, y1: yy + 4, y2: yy + 4, class: "band-line" });
+    el("text", { x: l.x + 20, y: yy + 22, class: "band-title" }).textContent = t;
+  });
+  const s = LANES[1];
+  el("line", { x1: s.x + 12, x2: s.x + s.w - 12, y1: yy + 4, y2: yy + 4, class: "band-line" });
+});
+
+// ---------- edges (drawn under nodes) ----------
+const eg = el("g", {});
+const lg2 = el("g", {});
+function blocked(a, b) {
+  const lo = Math.min(a.cy, b.cy), hi = Math.max(a.cy, b.cy);
+  return Object.values(nodes).some(n => n !== a && n !== b && n.lane === a.lane && n.col === a.col && n.cy > lo && n.cy < hi);
+}
+E.forEach(([f, t, label]) => {
+  const a = nodes[f], b = nodes[t]; if (!a || !b) return;
+  const kind = (a.status === "plan" || b.status === "plan") ? "plan" : (a.status === "wip" || b.status === "wip") ? "wip" : "done";
+  let p0, p1, p2, p3;
+  const sameCol = a.lane === b.lane && a.col === b.col;
+  if (!sameCol) {
+    const dir = b.cx > a.cx ? 1 : -1;
+    const sx = dir > 0 ? a.x + a.w : a.x, ex = dir > 0 ? b.x : b.x + b.w;
+    const dx = Math.max(30, Math.abs(ex - sx) / 2);
+    p0 = [sx, a.cy]; p1 = [sx + dir * dx, a.cy]; p2 = [ex - dir * dx, b.cy]; p3 = [ex, b.cy];
+  } else if (blocked(a, b)) {
+    const lastCol = COLX[a.lane].length - 1;
+    const right = a.col === 0 && lastCol > 0;
+    const side = right ? a.x + a.w : a.x, dir = right ? 1 : -1;
+    const bulge = 36;
+    p0 = [side, a.cy]; p1 = [side + dir * bulge, a.cy]; p2 = [side + dir * bulge, b.cy]; p3 = [side, b.cy];
+  } else {
+    const down = b.cy > a.cy;
+    const sy = down ? a.y + a.h : a.y, ey = down ? b.y : b.y + b.h;
+    p0 = [a.cx, sy]; p1 = [a.cx, (sy + ey) / 2]; p2 = [b.cx, (sy + ey) / 2]; p3 = [b.cx, ey];
+  }
+  const d = `M${p0} C${p1} ${p2} ${p3}`;
+  el("path", { d, class: `e e-${kind}`, "marker-end": `url(#arr-${kind})` }, eg);
+  if (label) {
+    const mx = (p0[0] + 3 * p1[0] + 3 * p2[0] + p3[0]) / 8, my = (p0[1] + 3 * p1[1] + 3 * p2[1] + p3[1]) / 8;
+    const tw = label.length * 6.7 + 10;
+    el("rect", { x: mx - tw / 2, y: my - 9, width: tw, height: 16, rx: 4, class: "e-label-bg" }, lg2);
+    el("text", { x: mx, y: my + 3, "text-anchor": "middle", class: "e-label" }, lg2).textContent = label;
+  }
+});
+
+// ---------- nodes ----------
+function drawShape(n, parent) {
+  const { x, y, w, h, status, shape } = n;
+  const isExt = shape === "ext";
+  const cls = isExt ? `n-ext${status === "plan" ? " plan" : ""}` : `n-${status}`;
+  const g = el("g", {}, parent);
+  if (shape === "db") {
+    const e = Math.min(7, h / 5);
+    el("path", { d: `M${x},${y + e} a${w / 2},${e} 0 0 1 ${w},0 v${h - 2 * e} a${w / 2},${e} 0 0 1 ${-w},0 z`, class: cls }, g);
+    el("path", { d: `M${x},${y + e} a${w / 2},${e} 0 0 0 ${w},0`, class: cls + " n-line", style: "fill:none" }, g);
+  } else if (shape === "job") {
+    const k = Math.min(14, h / 2.4);
+    el("polygon", { points: `${x + k},${y} ${x + w - k},${y} ${x + w},${y + h / 2} ${x + w - k},${y + h} ${x + k},${y + h} ${x},${y + h / 2}`, class: cls }, g);
+  } else if (shape === "ui") {
+    el("rect", { x, y, width: w, height: h, rx: h / 2, class: cls }, g);
+  } else {
+    el("rect", { x, y, width: w, height: h, rx: 6, class: cls }, g);
+    if (shape === "stream") {
+      el("line", { x1: x + 9, x2: x + 9, y1: y, y2: y + h, class: cls }, g);
+      el("line", { x1: x + w - 9, x2: x + w - 9, y1: y, y2: y + h, class: cls }, g);
+    }
+  }
+  return g;
+}
+const ng = el("g", {});
+Object.values(nodes).forEach(n => {
+  const g = drawShape(n, ng);
+  const tcls = n.shape === "ext" ? `t-ext${n.status === "plan" ? " plan" : ""}` : `t-${n.status}`;
+  const extra = n.shape === "db" ? 4 : 0;
+  const startY = n.cy - (n.lines.length - 1) * 8 + 4 + extra / 2;
+  n.lines.forEach((line, i) => {
+    el("text", { x: n.cx, y: startY + i * 16, "text-anchor": "middle", class: `${tcls} ${i === 0 ? "t1" : "t2"}` }, g).textContent = line;
+  });
+});
+</script>

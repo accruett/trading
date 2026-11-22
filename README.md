@@ -40,6 +40,18 @@ Two Go binaries from one repo, plus Postgres/TimescaleDB:
   is down, and reconnects to NATS when it comes back (`/readyz` shows 503 meanwhile).
 - The binaries communicate **only through NATS subjects and Postgres**, never directly.
 
+### Flow map
+
+Every flow end to end, marketd on the left, trader on the right, NATS and
+Postgres between them. Solid boxes are built, amber is in progress, dashed is
+planned (numbers are roadmap tasks).
+
+![Flow map: marketd and trader side by side with shared NATS and Postgres](docs/architecture/flow-map.svg)
+
+Source: [`docs/architecture/flow-map.html`](docs/architecture/flow-map.html)
+(node and edge lists at the top of its script). After editing it, regenerate
+the SVG with `node docs/architecture/flow-map-export.mjs`.
+
 ### Stack
 
 | Concern    | Choice                                                                       |
