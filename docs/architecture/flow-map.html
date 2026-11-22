@@ -7,16 +7,19 @@
   --bg: #f4f6f9; --surface: #ffffff; --lane: #e9edf3; --fg: #17202b; --muted: #5f6b7b;
   --done: #1d3b5c; --on-done: #ffffff; --wip: #c27c1a; --plan: #8d97a5; --plan-fg: #6f7a89;
   --edge: #2a4a70; --ext: #3d4a5c;
+  --k-db: #0f5e57; --k-stream: #4a3d8f; --k-ui: #2f6b3a; --k-job: #8a2f55;
   --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0f1319; --surface: #1a212b; --lane: #151b23; --fg: #e4e9f0; --muted: #96a1b0;
   --done: #2f6aa6; --on-done: #ffffff; --wip: #cf8a26; --plan: #5d6876; --plan-fg: #8590a0;
-  --edge: #7fb2e5; --ext: #a9b5c4; color-scheme: dark } }
+  --edge: #7fb2e5; --ext: #a9b5c4;
+  --k-db: #1f8a80; --k-stream: #6a5bc0; --k-ui: #3f8f4c; --k-job: #b0466f; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #0f1319; --surface: #1a212b; --lane: #151b23; --fg: #e4e9f0; --muted: #96a1b0;
   --done: #2f6aa6; --on-done: #ffffff; --wip: #cf8a26; --plan: #5d6876; --plan-fg: #8590a0;
-  --edge: #7fb2e5; --ext: #a9b5c4; color-scheme: dark }
+  --edge: #7fb2e5; --ext: #a9b5c4;
+  --k-db: #1f8a80; --k-stream: #6a5bc0; --k-ui: #3f8f4c; --k-job: #b0466f; color-scheme: dark }
 body { background: var(--bg); color: var(--fg); padding-block: 16px;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .wrap { overflow-x: auto; }
@@ -27,6 +30,10 @@ svg { display: block; margin: 0 auto; font-family: var(--sans); }
 .band-title { fill: var(--muted); font: 600 11px var(--mono); letter-spacing: .1em; }
 .band-line { stroke: var(--plan); stroke-width: 1; stroke-dasharray: 2 4; opacity: .6; }
 .n-done { fill: var(--done); stroke: var(--done); stroke-width: 2; }
+.n-done.k-db { fill: var(--k-db); stroke: var(--k-db); }
+.n-done.k-stream { fill: var(--k-stream); stroke: var(--k-stream); }
+.n-done.k-ui { fill: var(--k-ui); stroke: var(--k-ui); }
+.n-done.k-job { fill: var(--k-job); stroke: var(--k-job); }
 .n-wip { fill: var(--wip); stroke: var(--wip); stroke-width: 2; }
 .n-plan { fill: var(--bg); stroke: var(--plan); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .n-ext { fill: var(--surface); stroke: var(--ext); stroke-width: 2; }
@@ -50,7 +57,7 @@ svg { display: block; margin: 0 auto; font-family: var(--sans); }
 <div class="wrap"><svg id="map" role="img" aria-label="Flow map: marketd and trader side by side with shared NATS and Postgres in the middle"></svg></div>
 
 <script>
-const W = 210, ROW = 84, BAND_HEAD = 34, BAND_PAD = 14, TOP = 150;
+const W = 210, ROW = 84, BAND_HEAD = 34, BAND_PAD = 14, TOP = 180;
 const COLX = { M: [40, 300], S: [625], T: [930, 1190] };
 const LANES = [
   { id: "M", x: 20, w: 510, title: "cmd/marketd", sub: "market data · hosts NATS · health :8081" },
@@ -284,19 +291,22 @@ const defs = el("defs", {});
 // ---------- legend ----------
 const lg = el("g", {});
 el("text", { x: 20, y: 30, class: "lane-title" }, lg).textContent = "Trading platform · flow map";
-const legendItems = [
-  ["done", "box", "Done"], ["wip", "box", "In progress"], ["plan", "box", "Planned"], ["done", "ext", "External"],
-  ["done", "db", "Table"], ["done", "stream", "NATS / stream"], ["done", "ui", "UI page"], ["done", "job", "Job / cron"],
-];
-legendItems.forEach(([st, sh, label], i) => {
-  const x = 20 + i * 172, yy = 48;
+el("text", { x: 20, y: 64, class: "band-title" }, lg).textContent = "STATUS";
+el("text", { x: 20, y: 106, class: "band-title" }, lg).textContent = "KIND (when built)";
+[["done", "box", "Done · filled"], ["wip", "box", "In progress"], ["plan", "box", "Planned · dashed"]].forEach(([st, sh, label], i) => {
+  const x = 170 + i * 190, yy = 46;
   drawShape({ x, y: yy, w: 54, h: 26, status: st, shape: sh }, lg);
   el("text", { x: x + 64, y: yy + 17, class: "legend-text" }, lg).textContent = label;
 });
-[["done", "solid arrow · built"], ["plan", "dashed arrow · planned"]].forEach(([k, label], i) => {
-  const x = 20 + i * 260, yy = 98;
+[["done", "built arrow"], ["plan", "planned arrow"]].forEach(([k, label], i) => {
+  const x = 770 + i * 200, yy = 59;
   el("path", { d: `M${x},${yy} L${x + 54},${yy}`, class: `e e-${k}`, "marker-end": `url(#arr-${k})` }, lg);
   el("text", { x: x + 64, y: yy + 4, class: "legend-text" }, lg).textContent = label;
+});
+[["box", "Step"], ["db", "Table"], ["stream", "NATS / stream"], ["ui", "UI page"], ["job", "Job / cron"], ["ext", "External"]].forEach(([sh, label], i) => {
+  const x = 170 + i * 190, yy = 88;
+  drawShape({ x, y: yy, w: 54, h: 26, status: "done", shape: sh }, lg);
+  el("text", { x: x + 64, y: yy + 17, class: "legend-text" }, lg).textContent = label;
 });
 
 // ---------- lanes + bands ----------
@@ -360,7 +370,7 @@ E.forEach(([f, t, label]) => {
 function drawShape(n, parent) {
   const { x, y, w, h, status, shape } = n;
   const isExt = shape === "ext";
-  const cls = isExt ? `n-ext${status === "plan" ? " plan" : ""}` : `n-${status}`;
+  const cls = isExt ? `n-ext${status === "plan" ? " plan" : ""}` : `n-${status} k-${shape}`;
   const g = el("g", {}, parent);
   if (shape === "db") {
     const e = Math.min(7, h / 5);

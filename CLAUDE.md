@@ -27,7 +27,11 @@ Angular UI. Currently **infrastructure only**; features are built on top.
   Keep them current: any change to a flow, route, table, NATS subject or package
   responsibility updates the matching flow file, `reference.md` and `NOW.md` in
   the same commit; `make arch` refreshes the generated sections of
-  `packages.md` and `make check` fails if they are stale.
+  `packages.md` and `make check` fails if they are stale. The same commit
+  updates the flow map in `docs/architecture/flow-map.html` (a box's status
+  `plan` → `wip` → `done`, new boxes and arrows), then
+  `node docs/architecture/flow-map-export.mjs` regenerates the
+  `flow-map.svg` shown in `README.md`.
 - `web/`: Angular source; `make web` builds it into `internal/ui/dist` for embedding.
 
 ## Hard rules
@@ -82,7 +86,8 @@ test-only interface; see Abstractions under Code conventions):
    (`cmd/trader/routes.go`); other components in `serve()` (`main.go`).
 4. **Docs**: in the same commit, add or update the flow file in `docs/flows/<domain>/`
    (and its row in `flows/README.md`), `docs/architecture/reference.md`
-   (routes, tables, NATS subjects) and `docs/NOW.md` (status), then run `make arch`.
+   (routes, tables, NATS subjects), `docs/NOW.md` (status) and the flow map
+   (`docs/architecture/flow-map.html`, then export the SVG), then run `make arch`.
 5. Config: add fields to `internal/config` (env tags via `caarlos0/env`) and
    document them in `.env.example` (no inline comments: systemd reads them as values).
 
