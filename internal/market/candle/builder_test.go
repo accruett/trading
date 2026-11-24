@@ -110,6 +110,25 @@ func TestBuildFromTickBuckets(t *testing.T) {
 	}
 }
 
+// TestBuildFromTickLateVolume: a late tick carries an older, lower day total.
+// It must not lower the baseline, or the next tick counts volume twice.
+func TestBuildFromTickLateVolume(t *testing.T) {
+	b, cache := newBuilder(t)
+	for _, tk := range []ticker.Tick{
+		{Token: 1, LTPPaise: 100, Volume: 10, At: ist(9, 16, 0)}, // baseline 10
+		{Token: 1, LTPPaise: 100, Volume: 20, At: ist(9, 16, 5)}, // +10
+		{Token: 1, LTPPaise: 100, Volume: 18, At: ist(9, 16, 3)}, // late, lower total: +0
+		{Token: 1, LTPPaise: 100, Volume: 22, At: ist(9, 16, 9)}, // +2, not +4
+	} {
+		b.BuildFromTick(tk)
+	}
+
+	got := cache.Last(candle.TF1m, 1, 1)
+	if len(got) != 1 || got[0].Volume != 12 {
+		t.Errorf("1m candles %+v, want one with volume 12", got)
+	}
+}
+
 func TestBuildFromTickNoSession(t *testing.T) {
 	cache := candle.NewCache()
 	b := candle.NewBuilder(cache) // SetSession never called

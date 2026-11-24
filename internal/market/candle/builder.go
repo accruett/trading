@@ -75,10 +75,11 @@ func (b *Builder) BuildFromTick(t ticker.Tick) {
 
 func (b *Builder) volumeDelta(t ticker.Tick) int64 {
 	prev, seen := b.lastVolume[t.Token]
-	b.lastVolume[t.Token] = t.Volume
-	if !seen || t.Volume < prev {
+	if seen && t.Volume < prev {
 		return 0
 	}
+	b.lastVolume[t.Token] = t.Volume
+
 	return int64(t.Volume - prev)
 }
 
