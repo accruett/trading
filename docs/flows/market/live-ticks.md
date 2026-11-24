@@ -80,7 +80,7 @@ Kite Connect subscription and is refused when `APP_ENV=prod`.
 
 ## Gaps
 
-- Ticks are not stored, and candle building is planned (`NATS_GUIDE.md` Part 4).
+- Ticks are not stored.
 - Streams one user's Kite session only.
 - `internal/market/calendar/holidays.go` needs the 2027 list when NSE
   publishes it in December.

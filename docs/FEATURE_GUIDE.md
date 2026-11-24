@@ -161,10 +161,8 @@ database, applied by `trader migrate`, even for tables only `marketd` uses.
   not with a `CHECK`, so adding a value needs no migration.
 - Money and prices are `bigint` **paise** (₹1 = 100), never `numeric` or
   `float`. Name the columns for the unit: `price_paise`, `pnl_paise`.
-- Time-series data (completed intraday candles): make it a Timescale
-  hypertable. Daily candles (`candles_1d`, from the broker) are small: a
-  plain table keyed by `date`. Live ticks are never stored (see
-  [Trading-specific checks](#trading-specific-checks)).
+- Time-series data: make it a Timescale hypertable. Live ticks are never
+  stored (see [Trading-specific checks](#trading-specific-checks)).
 - Never edit an applied migration; add a new one.
 
 **Test:** `make migrate-up`, then `trader migrate status`.
@@ -497,7 +495,7 @@ not commitments.
 | `broker/session`                                        | trader           | ✓ access token                | —              | —               | ✓ encryption, `Authenticator` interface                         | ✓ login/callback/status/disconnect | — (expiry check planned)     | — (session event planned)                              |
 | `broker/zerodha`                                        | trader + marketd | —                             | —              | —               | — (implements `session.Authenticator` and `instrument.Fetcher`) | —                                  | —                            | —                                                      |
 | `market/instrument`                                     | marketd          | ✓ table only (no queries yet) | ✓ COPY replace | —               | ✓ `Replace` in one tx, `Fetcher` type                           | later (search)                     | ✓ daily 08:30 IST + on start | — (event when the ticker needs it)                     |
-| Live ticks → live candles (ticks done, candles planned) | marketd          | — (ticks not stored)          | —              | —               | — (in-memory candle builder)                                    | —                                  | —                            | ✓ `market.v1.tick.<token>` (done) / candle subjects    |
+| `market/ticker`                                         | marketd          | — (ticks not stored)          | —              | —               | —                                                               | —                                  | —                            | ✓ publishes `market.v1.tick.<token>`                   |
 | `market/quote`                                          | trader           | — (not stored)                | —              | —               | — (in-memory `Cache`, no DB)                                    | ✓ `GET /market/quotes`             | —                            | ✓ subscribes `market.v1.tick.>` via `ticker.Subscribe` |
 
 ## Trading-specific checks
@@ -517,16 +515,8 @@ Questions to answer in step 0 for anything touching markets, money or orders:
   - Paise fit NSE/BSE equity and F&O (tick ≥ ₹0.01). Currency derivatives
     (tick ₹0.0025) would not fit; revisit before trading them.
 - **Live ticks**: never stored row by row. `marketd` reads ticks from the
-  Kite websocket and builds the current candles **in memory** (per instrument,
-  per timeframe: open/high/low/close/volume), publishing ticks and candle
-  updates on NATS.
+  Kite websocket and publishes them on NATS.
   - Tick handling must never block on Postgres: no DB calls on the tick path.
-  - Candle boundaries use exchange time (`config.IST`) from the tick's
-    exchange timestamp, not the time it arrived.
-  - In-memory state is lost on restart: rebuild the current candle from
-    Kite historical data, or accept a partial candle, and say which.
-  - Persisting _completed_ candles (if needed) is a separate step: write
-    them asynchronously, off the tick path, in batches.
 - **Time**: IST market hours (09:15–15:30 for NSE equity), exchange holidays,
   pre-open; store UTC `timestamptz`, compute in `config.IST`.
 - **Idempotency**: anything that places or modifies orders needs an

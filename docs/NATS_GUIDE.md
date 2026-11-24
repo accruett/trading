@@ -1,18 +1,17 @@
-# NATS and JetStream, from basics to live candles
+# NATS and JetStream, from basics to our app
 
 This guide builds up in four parts, each using only what came before:
 
 1. [Core NATS](#part-1-core-nats): sending messages to whoever is listening right now
 2. [JetStream](#part-2-jetstream): keeping messages so nobody misses them
 3. [Both together](#part-3-core-nats-and-jetstream-together): one server, one publish, two behaviours
-4. [Our app](#part-4-our-app-from-websocket-tick-to-timescaledb): a tick from the Kite websocket → 1m candle → TimescaleDB
+4. [Our app today](#part-4-our-app-today-live-ticks): live ticks from the Kite websocket to trader
 
 If you know Redis: Part 1 is Redis pub/sub, Part 2 is Redis Streams.
 
-> Parts 1–3 describe NATS itself and what the repo has today. In Part 4,
-> publishing ticks and trader's live-price subscription are built; the candle
-> builder, candle writer and trader's candle reading are still the **plan**.
-> The real subjects and streams are listed in `docs/architecture/reference.md`.
+> Parts 1–3 describe NATS itself. Their candle names (`MARKET_CANDLES`,
+> `trader-candles`, …) are examples to explain the ideas, not a design.
+> Part 4 is what the repo has today.
 
 ---
 
@@ -259,341 +258,39 @@ is pure waste. A missed tick is harmless; a missed candle is not.
 
 ---
 
-## Part 4: Our app, from websocket tick to TimescaleDB
+## Part 4: Our app today: live ticks
 
-> Plan for the market-data feature, 1m candles only. 3m/5m are added at the
-> end (section 4.12).
-
-### 4.1 The players
-
-| Who                | Lives in | Job                                                                                |
-| ------------------ | -------- | ---------------------------------------------------------------------------------- |
-| **Kite websocket** | Zerodha  | Sends us ticks for the instruments we ask for                                      |
-| **ticker**         | marketd  | Reads the websocket, converts each tick, **publishes** it                          |
-| **NATS server**    | marketd  | Delivers ticks live; records candles (JetStream)                                   |
-| **candle builder** | marketd  | **Subscribes** to ticks, builds 1m candles in memory, **publishes** closed candles |
-| **candle writer**  | marketd  | **Reads** closed candles from JetStream, saves them to TimescaleDB in batches      |
-| **trader**         | trader   | **Subscribes** to ticks (live price) and **reads** closed candles (to act on them) |
-| **TimescaleDB**    | Postgres | Permanent candle history (charts, backtests)                                       |
-
-Everything market-data related lives in marketd, as the repo rules say;
-trader only listens.
-
-### 4.2 The whole picture
+### 4.1 What is built
 
 ```mermaid
 flowchart LR
-  K[Kite websocket] -->|tick| TK[ticker]
+  K[Kite websocket] -->|tick| TK["ticker (marketd)"]
   TK -->|"core publish<br/>market.v1.tick.408065"| N{{NATS}}
-
-  N -->|"subscribe<br/>market.v1.tick.>"| CB["candle builder<br/>(1m candles in memory)"]
-  N -->|"subscribe<br/>market.v1.tick.408065"| TR1[trader: live price]
-
-  CB -->|"JetStream publish<br/>market.v1.candle.1m.NSE.INFY<br/>(once a minute)"| ST[("stream MARKET_CANDLES")]
-
-  ST -->|"bookmark 'candle-writer'"| CW[candle writer]
-  ST -->|"bookmark 'trader-candles'"| TR2[trader: act on closed candle]
-  CW -->|"batch INSERT"| DB[(TimescaleDB<br/>candles table)]
-
-  classDef md fill:#e8f0fe,stroke:#4a6fa5
-  class TK,CB,CW md
+  N -->|"subscribe<br/>market.v1.tick.>"| TR["trader: live price<br/>(market/quote)"]
 ```
 
-Blue boxes run inside marketd. Ticks travel through **core NATS** (live
-only). Candles travel through **JetStream** (recorded).
+- The **ticker** in marketd reads the Kite websocket, converts each tick to
+  `ticker.Tick` (prices in paise, time in UTC) and publishes it on core
+  NATS. It never waits for a subscriber and never touches the database.
+- **trader** subscribes to `market.v1.tick.>` and keeps the latest tick per
+  token for `GET /api/v1/market/quotes`. If trader is down it misses ticks,
+  which is fine: the next tick is the current price again.
+- Tick subjects use the instrument token (INFY is 408065), not the symbol:
+  symbols like `NIFTY 50` contain spaces, which subjects can't.
 
-Tick subjects use the instrument token (INFY is 408065), not the symbol:
-symbols like `NIFTY 50` contain spaces, which subjects can't, and every
-consumer looks instruments up by token anyway.
+The real subjects and streams are listed in `docs/architecture/reference.md`.
 
-### 4.3 Step 0: marketd starts (before 09:15)
+### 4.2 Next
 
-In `serve()` of `cmd/marketd/main.go`, in this order:
+1m candles from live ticks are in progress. This part grows as they are built.
 
-1. Connect to Postgres.
-2. Start the NATS server, connect marketd's own client.
-3. **Create the stream** `MARKET_CANDLES` (records `market.v1.candle.>`, keep
-   7 days). Only marketd creates streams; this is safe to run on every start.
-4. Start the **candle writer** (creates its bookmark `candle-writer`).
-5. Start the **candle builder**: it subscribes to `market.v1.tick.>`.
-6. Start the **ticker**: connect to the Kite websocket and subscribe to the
-   instruments we want (from the `instruments` table).
-
-Subscribers start before the ticker, so no early tick is published to an
-empty room. trader can start at any time; it connects to NATS and creates
-its own bookmark `trader-candles`.
-
-### 4.4 Step 1: a tick arrives from the websocket
-
-Kite sends a tick for INFY (instrument token 408065):
-
-```text
-LastPrice 1874.50   VolumeTraded 50600   Timestamp 09:15:00.4 (exchange time)
-```
-
-The **ticker** converts it to our own struct, prices in **paise** (integer,
-as the repo rules require), and publishes it on core NATS:
-
-```go
-type Tick struct {
-	Token    uint32    `json:"token"`     // 408065
-	LTPPaise int64     `json:"ltp_paise"` // 187450
-	Volume   uint32    `json:"volume"`    // 50600, running total for the day
-	OI       uint32    `json:"oi"`        // 0 for equity
-	At       time.Time `json:"at"`        // exchange timestamp, UTC
-}
-
-nc.Publish("market.v1.tick.408065", data) // returns immediately
-```
-
-`ticker.RunAlways` does this for every tick; the broker's stream only
-converts Kite's tick to `Tick`. The ticker does nothing else. It never waits for a subscriber and never
-touches the database, so the websocket is read at full speed.
-
-### 4.5 Step 2: who receives the tick
-
-NATS delivers that one message to **every** current subscriber:
-
-| Subscriber               | Subscribed to                                                                                                            | Why                                                                                          |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| candle builder (marketd) | `market.v1.tick.>`                                                                                                       | needs every tick of every instrument to build candles                                        |
-| trader                   | `market.v1.tick.>` today (all tokens; per-instrument subjects such as `market.v1.tick.408065` once there are watchlists) | live price: `market/quote` cache, `GET /api/v1/market/quotes`; later stop-loss/target checks |
-
-If trader is down, it simply misses ticks. That is fine: when it comes back,
-the next tick is the current price again.
-
-Why does the builder subscribe through NATS rather than get ticks directly
-from the ticker in Go? It keeps the ticker and builder independent: the
-ticker only publishes, and anything (builder, trader, a debug tool) listens
-the same way. Inside marketd this connection is in-memory, so it costs almost
-nothing.
-
-### 4.6 Step 3: building the 1m candle
-
-The builder keeps **one forming candle per instrument in memory**:
-`map[token]*Candle`. A candle is:
-
-```go
-type Candle struct {
-	Token      int64
-	Exchange   string
-	Symbol     string
-	Timeframe  string    // "1m"
-	Start      time.Time // 09:15:00 for the 09:15–09:16 candle
-	OpenPaise  int64
-	HighPaise  int64
-	LowPaise   int64
-	ClosePaise int64
-	Volume     int64
-}
-```
-
-For every tick it asks one question: **which minute does this tick belong
-to?** `start := tick.Time.Truncate(time.Minute)` (09:15:40 → 09:15:00). Then:
-
-```mermaid
-flowchart TD
-  T[tick arrives] --> S{"inside market hours?<br/>09:15–15:30, trading day<br/>(calendar package)"}
-  S -- no --> I[ignore for candles]
-  S -- yes --> Q{"forming candle for<br/>this instrument?"}
-  Q -- no --> NEW["start new candle<br/>open = high = low = close = price"]
-  Q -- "yes, same minute" --> UPD["update<br/>high = max, low = min,<br/>close = price, volume += traded"]
-  Q -- "yes, tick is in a later minute" --> CLOSE["close old candle → publish it<br/>then start new candle"]
-  Q -- "yes, tick is in an earlier minute<br/>(arrived late)" --> I
-```
-
-**Volume:** Kite sends `VolumeTraded` as the **day's running total**, not
-per tick. The volume of one tick = this total − the previous total for the
-same instrument. The builder remembers the previous total per instrument
-and updates it on **every** tick, even ticks it ignores for candles (such as
-pre-open ticks). The very first tick it ever sees for an instrument has no
-previous total, so it adds 0.
-
-**Worked example, INFY** (the builder last saw a day volume of 50,000 from
-the pre-open):
-
-| #   | Exchange time | Price ₹ | Day volume | What the builder does                                                       | Candle after the tick                                   |
-| --- | ------------- | ------- | ---------- | --------------------------------------------------------------------------- | ------------------------------------------------------- |
-| 1   | 09:15:00.4    | 1874.50 | 50,600     | no candle yet → **new 09:15 candle**, +600                                  | O 1874.50 H 1874.50 L 1874.50 C 1874.50 V 600           |
-| 2   | 09:15:12.1    | 1876.00 | 51,100     | same minute → update, +500                                                  | O 1874.50 **H 1876.00** L 1874.50 **C 1876.00** V 1,100 |
-| 3   | 09:15:40.7    | 1872.25 | 52,000     | same minute → update, +900                                                  | O 1874.50 H 1876.00 **L 1872.25** **C 1872.25** V 2,000 |
-| 4   | 09:15:59.8    | 1873.00 | 52,300     | same minute → update, +300                                                  | O 1874.50 H 1876.00 L 1872.25 **C 1873.00** V 2,300     |
-| 5   | 09:16:00.3    | 1873.50 | 52,450     | **later minute** → close & publish 09:15 candle; **new 09:16 candle**, +150 | 09:16: O 1873.50 H 1873.50 L 1873.50 C 1873.50 V 150    |
-
-The 09:15 candle that gets published at row 5:
-`O 1874.50  H 1876.00  L 1872.25  C 1873.00  V 2,300`.
-
-**What if no tick comes?** An illiquid stock may not trade at 09:16 at all,
-so "the next tick closes the candle" would leave its 09:15 candle open for
-a long time. So the builder also has a **1-second timer**: every second it
-closes any candle whose minute ended more than 2 seconds ago (the 2 s is a
-grace period for late ticks). If a stock didn't trade during a whole minute,
-no candle is made for that minute, the same as Kite's historical data.
-
-**One goroutine owns the map.** The builder subscribes with
-`nc.ChanSubscribe("market.v1.tick.>", ticks)`, which drops each tick into a
-Go channel instead of calling a function. One goroutine runs a `select` loop
-that reads that channel and the 1-second timer, so nothing else touches the
-candles and no locks are needed:
-
-```go
-for {
-	select {
-	case <-ctx.Done():
-		return
-	case m := <-ticks: // a tick from NATS
-		b.onTick(m)     // update / close / start candles
-	case now := <-timer.C: // every second
-		b.closeDue(now) // close candles whose minute ended > 2 s ago
-	}
-}
-```
-
-In Redis you would get this safety from a Lua script; here it comes from
-having one owner.
-
-### 4.7 Step 4: where JetStream comes in (candle closed)
-
-When a candle closes (row 5 above, or the timer), the builder publishes it
-**with JetStream**, not core NATS:
-
-```go
-msgID := fmt.Sprintf("1m.%d.%d", c.Token, c.Start.Unix()) // e.g. 1m.408065.1793762100
-js.Publish(ctx, "market.v1.candle.1m.NSE.INFY", data, jetstream.WithMsgID(msgID))
-```
-
-- The stream `MARKET_CANDLES` records it on disk, e.g. as seq 1,234.
-- `js.Publish` waits for the receipt, so the builder knows it was stored.
-- `WithMsgID` gives each candle a unique ID. If the same candle is published
-  twice within 2 minutes (e.g. after a restart), the stream keeps one copy.
-
-Now the two readers pick it up from the stream, each with its own bookmark:
-
-| Reader                  | Bookmark                                        | What it does with a closed candle                      |
-| ----------------------- | ----------------------------------------------- | ------------------------------------------------------ |
-| trader                  | `trader-candles` (only `market.v1.candle.1m.>`) | runs its logic on the finished 09:15 candle, then acks |
-| candle writer (marketd) | `candle-writer` (all candles)                   | saves it to TimescaleDB, then acks                     |
-
-This is where JetStream earns its place: if trader was restarting at 09:16,
-or the database was down, the candle **waits in the stream** until they come
-back. With core NATS it would be lost.
-
-### 4.8 Step 5: when candles reach TimescaleDB
-
-The **candle writer** is a loop in marketd:
-
-1. Ask the stream for up to 500 candles, waiting at most 1 second
-   (`cons.Fetch(500, jetstream.FetchMaxWait(time.Second))`).
-2. Write the whole batch in **one** insert into the `candles` hypertable,
-   with `ON CONFLICT DO NOTHING` (primary key: token, timeframe, start), so a
-   duplicate does no harm.
-3. Only after the database commit, **ack** the batch. If the insert fails,
-   it does not ack, and the stream redelivers those candles later.
-
-At 09:16:00, around 500 instruments close their 09:15 candle at once. The
-writer picks them up in one batch and they are in TimescaleDB about **1–2
-seconds after the minute ends**.
-
-The builder never writes to the database itself. The tick path stays fast,
-and a slow or down database only makes the writer fall behind; candles wait
-safely in the stream (up to its 7-day limit).
-
-### 4.9 Where a candle lives during its life
-
-| Time                | State of the 09:15 INFY candle      | Stored where                               |
-| ------------------- | ----------------------------------- | ------------------------------------------ |
-| 09:15:00 – 09:16:00 | forming, changes on every tick      | marketd **memory** only                    |
-| 09:16:00.3          | closed, published                   | **JetStream stream** on disk (kept 7 days) |
-| ~09:16:01           | saved by the writer                 | **TimescaleDB**, permanently               |
-| after 7 days        | removed from the stream by `MaxAge` | TimescaleDB only                           |
-
-### 4.10 The full timeline
-
-```mermaid
-sequenceDiagram
-  participant K as Kite WS
-  participant TK as ticker
-  participant N as NATS
-  participant CB as candle builder
-  participant TR as trader
-  participant ST as stream MARKET_CANDLES
-  participant CW as candle writer
-  participant DB as TimescaleDB
-
-  K->>TK: INFY 1874.50 @09:15:00.4
-  TK->>N: publish market.v1.tick.408065
-  N->>CB: tick
-  N->>TR: tick (live price)
-  Note over CB: new 09:15 candle
-
-  K->>TK: more ticks until 09:15:59.8
-  Note over CB: high / low / close / volume updated
-
-  K->>TK: INFY 1873.50 @09:16:00.3
-  TK->>N: publish tick
-  N->>CB: tick (minute changed)
-  CB->>ST: JetStream publish 09:15 candle
-  ST-->>CB: stored, seq 1234
-  Note over CB: new 09:16 candle
-
-  ST->>TR: seq 1234 (bookmark trader-candles)
-  TR->>ST: ack
-  CW->>ST: fetch up to 500, wait 1 s
-  ST->>CW: seq 1234 + other instruments' 09:15 candles
-  CW->>DB: one batch INSERT … ON CONFLICT DO NOTHING
-  CW->>ST: ack batch
-```
-
-### 4.11 When something goes wrong
-
-| What happens          | Ticks                         | Closed candles                                                                                                       |
-| --------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| trader down for 5 min | missed (fine, they are stale) | waiting in the stream; delivered when trader is back                                                                 |
-| TimescaleDB down      | not affected                  | waiting in the stream; written when the DB is back                                                                   |
-| marketd restarts      | none while down               | stream is on disk, nothing lost; the **forming** candle in memory is lost, so the current minute's candle is partial |
-| Kite websocket drops  | none                          | no new candles; open candles are closed by the timer                                                                 |
-
-The partial candle after a marketd restart is accepted for v1. A later
-improvement can rebuild it from Kite historical data.
-
-### 4.12 Adding 3m and 5m later
-
-Only the builder changes:
-
-- its map becomes one forming candle **per instrument per timeframe**;
-- each tick updates the 1m, 3m and 5m candles; the start is
-  `tick.Time.Truncate(3 * time.Minute)` and so on (IST is UTC+5:30, and 330
-  minutes divides by 1, 3, 5 and 15, so these boundaries land on 09:15,
-  09:18, 09:20 … as expected. **Hourly would not**: truncating to an hour
-  gives :30 boundaries in IST, so 1h needs "minutes since 09:15" maths);
-- closed candles go to `market.v1.candle.3m.NSE.INFY`, `…5m…`.
-
-The stream already records `market.v1.candle.>`, so it records them without
-any change. trader chooses what it reads by its filter
-(`market.v1.candle.5m.>`), and the writer stores them all.
-
-**Not daily.** The builder never makes a 1d candle: the official close is
-the weighted average price of the last 30 minutes, which ticks can't give
-us. Daily candles are downloaded from the broker after the close into
-`candles_1d` (`TIMESCALEDB_GUIDE.md` 4.5).
-
-### 4.13 Subjects at a glance
-
-| Subject                                   | Kind                               | Published by   | Read by                                                    |
-| ----------------------------------------- | ---------------------------------- | -------------- | ---------------------------------------------------------- |
-| `market.v1.tick.<exchange>.<symbol>`      | core NATS (live only)              | ticker         | candle builder, trader                                     |
-| `market.v1.candle.1m.<exchange>.<symbol>` | JetStream, stream `MARKET_CANDLES` | candle builder | trader (`trader-candles`), candle writer (`candle-writer`) |
-
-### 4.14 Watching it yourself
+### 4.3 Watching it yourself
 
 With the `nats` command-line tool
 (`go install github.com/nats-io/natscli/nats@latest`) and marketd running:
 
 ```bash
-nats sub 'market.v1.tick.408065'            # live INFY ticks scrolling by
-nats sub 'market.v1.candle.1m.>'            # a burst of candles every minute
-nats stream info MARKET_CANDLES             # how many candles are stored
-nats consumer info MARKET_CANDLES candle-writer   # is the writer keeping up?
+nats sub 'market.v1.tick.408065'   # live INFY ticks scrolling by
 ```
 
 ---
@@ -602,7 +299,7 @@ nats consumer info MARKET_CANDLES candle-writer   # is the writer keeping up?
 
 | Word                | Meaning                                                         |
 | ------------------- | --------------------------------------------------------------- |
-| Subject             | Name of a message channel, e.g. `market.v1.tick.NSE.INFY`       |
+| Subject             | Name of a message channel, e.g. `market.v1.tick.408065`         |
 | Publish / subscribe | Send to a subject / receive from a subject                      |
 | Core NATS           | Live delivery only; nothing stored                              |
 | JetStream           | Feature in the same server that records messages to disk        |

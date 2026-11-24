@@ -6,17 +6,13 @@ no strategy details, no personal or account data (public repo).
 
 ## In progress
 
-- 1m candles from live ticks: `market/candle` builder (in memory) →
-  JetStream `MARKET_CANDLES` → writer → `candles_1m` hypertable. Plan in
-  `NATS_GUIDE.md` Part 4 and `TIMESCALEDB_GUIDE.md` Part 4.
+- 1m candles from live ticks (`market/candle`).
 
 ## Next
 
-- Intraday timeframes (3m/5m/15m/1h) as continuous aggregates over
-  `candles_1m` (`TIMESCALEDB_GUIDE.md` 5.3).
-- Daily candles: `candles_1d`, downloaded from the broker after each session
-  (official close = last-30-minute weighted average, so never built from
-  1m candles; `TIMESCALEDB_GUIDE.md` 4.5).
+- Intraday timeframes from the 1m candles.
+- Daily candles from the broker after each session (the official close is
+  the last-30-minute weighted average, so not built from 1m candles).
 
 ## Open questions
 
@@ -37,5 +33,5 @@ no strategy details, no personal or account data (public repo).
 | Ticks to NATS (`market.v1.tick.<token>`, core NATS, JSON)                                                                                                                                                           | done        |
 | Live prices in trader (`market/quote`: latest tick per token in memory, `GET /api/v1/market/quotes`)                                                                                                                | done        |
 | Ticker status (`ticker_status`, saved every 15 s by marketd; `GET /api/v1/market/ticker`; home page)                                                                                                                | done        |
-| 1m candle building (`market/candle`, `candles_1m`)                                                                                                                                                                  | in progress |
-| Daily candles from the broker (`candles_1d`)                                                                                                                                                                        | planned     |
+| 1m candle building (`market/candle`)                                                                                                                                                                                | in progress |
+| Daily candles from the broker                                                                                                                                                                                       | planned     |
