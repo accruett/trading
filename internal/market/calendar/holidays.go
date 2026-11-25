@@ -34,6 +34,6 @@ var holidays = map[string]string{
 var specials = map[string]special{
 	"2026-02-01": {name: "Union Budget", hours: normal},
 	"2026-11-08": {name: "Muhurat trading", hours: hours{
-		preOpen: clock{14, 5}, preOpenMatch: clock{14, 13}, open: clock{14, 20}, close: clock{15, 30},
+		preOpen: clock{14, 5}, open: clock{14, 20}, close: clock{15, 30},
 	}},
 }

@@ -1,7 +1,5 @@
-// Package calendar knows NSE/BSE trading days and session times (IST):
-// weekends, exchange holidays and special sessions such as Muhurat trading.
-// Both binaries import it; the holiday data in holidays.go is typed in from
-// NSE circulars.
+// Package calendar knows NSE/BSE trading days and session times (IST),
+// including holidays and special sessions such as Muhurat trading.
 package calendar
 
 import (
@@ -11,27 +9,12 @@ import (
 	"github.com/accruett/trading/internal/config"
 )
 
-// Phase is where the market is in its trading day.
-type Phase string
-
-// Phases of a trading day. Pre-open is call-auction order entry; in
-// PreOpenMatch the exchange matches those orders and no orders can be placed
-// or changed until the open. The market is Closed outside a session and on
-// days without one.
-const (
-	Closed       Phase = "closed"
-	PreOpen      Phase = "pre_open"
-	PreOpenMatch Phase = "pre_open_match"
-	Open         Phase = "open"
-)
-
 // Session is one trading day's timings as absolute instants.
 type Session struct {
-	Name           string // "" on a normal day, e.g. "Muhurat trading"
-	PreOpenAt      time.Time
-	PreOpenMatchAt time.Time // pre-open order entry ends, matching starts
-	OpenAt         time.Time
-	CloseAt        time.Time
+	Name      string // "" on a normal day, e.g. "Muhurat trading"
+	PreOpenAt time.Time
+	OpenAt    time.Time
+	CloseAt   time.Time
 }
 
 // clock is a time of day in IST.
@@ -39,10 +22,9 @@ type clock struct{ hour, min int }
 
 // hours are a session's timings as times of day.
 type hours struct {
-	preOpen      clock
-	preOpenMatch clock
-	open         clock
-	close        clock
+	preOpen clock
+	open    clock
+	close   clock
 }
 
 // special is a session on a day that is otherwise closed or has other hours.
@@ -52,7 +34,7 @@ type special struct {
 }
 
 // normal are NSE equity and F&O hours on a regular trading day.
-var normal = hours{preOpen: clock{9, 0}, preOpenMatch: clock{9, 8}, open: clock{9, 15}, close: clock{15, 30}}
+var normal = hours{preOpen: clock{9, 0}, open: clock{9, 15}, close: clock{15, 30}}
 
 // maxClosedDays bounds NextSession's search; no real closure is this long.
 const maxClosedDays = 14
@@ -76,27 +58,6 @@ func SessionOn(day time.Time) (Session, bool) {
 		return Session{}, false
 	}
 	return sessionAt(d, "", normal), true
-}
-
-// PhaseAt returns the market phase at t. Intervals are half-open: at the
-// exact close time the market is Closed.
-func PhaseAt(t time.Time) Phase {
-	s, ok := SessionOn(t)
-	switch {
-	case !ok, t.Before(s.PreOpenAt), !t.Before(s.CloseAt):
-		return Closed
-	case t.Before(s.PreOpenMatchAt):
-		return PreOpen
-	case t.Before(s.OpenAt):
-		return PreOpenMatch
-	default:
-		return Open
-	}
-}
-
-// IsOpen reports whether the market is in its normal session at t.
-func IsOpen(t time.Time) bool {
-	return PhaseAt(t) == Open
 }
 
 // HasData reports whether t's IST year has a holiday list. Without one every
@@ -124,11 +85,10 @@ func NextSession(t time.Time) (Session, bool) {
 // sessionAt builds the session with h's timings on d's date (d is in IST).
 func sessionAt(d time.Time, name string, h hours) Session {
 	return Session{
-		Name:           name,
-		PreOpenAt:      at(d, h.preOpen),
-		PreOpenMatchAt: at(d, h.preOpenMatch),
-		OpenAt:         at(d, h.open),
-		CloseAt:        at(d, h.close),
+		Name:      name,
+		PreOpenAt: at(d, h.preOpen),
+		OpenAt:    at(d, h.open),
+		CloseAt:   at(d, h.close),
 	}
 }
 
