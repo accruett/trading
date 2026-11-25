@@ -67,7 +67,7 @@ the SVG with `node docs/architecture/flow-map-export.mjs`.
 ```
 cmd/marketd/main.go      market-data binary; serve() is the boot sequence
 cmd/marketd/jobs.go      scheduleJobs(): every marketd background job
-cmd/marketd/ticker.go    builds and runs the ticker (off, sim or kite)
+cmd/marketd/ticker.go    builds and runs the Kite ticker
 cmd/trader/main.go       API/UI binary; serve() is the boot sequence
 cmd/trader/jobs.go       scheduleJobs(): every trader background job
 cmd/trader/routes.go     registerRoutes(): every /api/v1 route

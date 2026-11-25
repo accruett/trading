@@ -11,7 +11,7 @@ import (
 )
 
 const getTickerStatus = `-- name: GetTickerStatus :one
-SELECT instance, source, state, tokens, next_connect_at, last_error,
+SELECT instance, state, tokens, next_connect_at, last_error,
   last_error_at, last_tick_at, session_ticks, updated_at
 FROM ticker_status
 ORDER BY updated_at DESC
@@ -24,7 +24,6 @@ func (q *Queries) GetTickerStatus(ctx context.Context) (TickerStatus, error) {
 	var i TickerStatus
 	err := row.Scan(
 		&i.Instance,
-		&i.Source,
 		&i.State,
 		&i.Tokens,
 		&i.NextConnectAt,
@@ -38,12 +37,11 @@ func (q *Queries) GetTickerStatus(ctx context.Context) (TickerStatus, error) {
 }
 
 const upsertTickerStatus = `-- name: UpsertTickerStatus :exec
-INSERT INTO ticker_status (instance, source, state, tokens, next_connect_at,
+INSERT INTO ticker_status (instance, state, tokens, next_connect_at,
   last_error, last_error_at, last_tick_at, session_ticks, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
 ON CONFLICT (instance) DO UPDATE
-SET source        = EXCLUDED.source,
-  state           = EXCLUDED.state,
+SET state         = EXCLUDED.state,
   tokens          = EXCLUDED.tokens,
   next_connect_at = EXCLUDED.next_connect_at,
   last_error      = EXCLUDED.last_error,
@@ -55,7 +53,6 @@ SET source        = EXCLUDED.source,
 
 type UpsertTickerStatusParams struct {
 	Instance      string
-	Source        string
 	State         string
 	Tokens        int32
 	NextConnectAt *time.Time
@@ -68,7 +65,6 @@ type UpsertTickerStatusParams struct {
 func (q *Queries) UpsertTickerStatus(ctx context.Context, arg UpsertTickerStatusParams) error {
 	_, err := q.db.Exec(ctx, upsertTickerStatus,
 		arg.Instance,
-		arg.Source,
 		arg.State,
 		arg.Tokens,
 		arg.NextConnectAt,

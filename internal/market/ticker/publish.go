@@ -8,21 +8,19 @@ import (
 	"github.com/nats-io/nats.go"
 )
 
-// SubjectAll matches every tick subject; the candle builder subscribes to it.
+// SubjectAll matches every instrument's tick subject.
 const SubjectAll = "market.v1.tick.>"
 
-// subjectPrefix + decimal token = one instrument's tick subject.
 const subjectPrefix = "market.v1.tick."
 
-// Subject is the core-NATS subject for token's ticks, e.g. market.v1.tick.408065.
-func Subject(token uint32) string {
+// subject is token's tick subject, e.g. market.v1.tick.408065.
+func subject(token uint32) string {
 	return subjectPrefix + strconv.FormatUint(uint64(token), 10)
 }
 
-// publisher returns the onTick RunAlways gives the Stream: it publishes each
-// tick as JSON on Subject(t.Token) over core NATS (fire-and-forget: a tick
-// nobody is subscribed to is dropped). nc.Publish only buffers (a background
-// goroutine flushes), so it is safe on the stream's read goroutine.
+// publisher returns an onTick that publishes each tick as JSON on core NATS
+// (fire-and-forget). nc.Publish only buffers, so it is safe on the stream's
+// read goroutine.
 func publisher(nc *nats.Conn, log *slog.Logger) func(Tick) {
 	return func(t Tick) {
 		log.Debug("tick",
@@ -41,7 +39,7 @@ func publisher(nc *nats.Conn, log *slog.Logger) func(Tick) {
 
 		// Fails only when the connection is closed (shutdown) or the payload
 		// is over the server limit; while reconnecting, nats.go buffers.
-		if err := nc.Publish(Subject(t.Token), data); err != nil {
+		if err := nc.Publish(subject(t.Token), data); err != nil {
 			log.Error("tick publish", "token", t.Token, "err", err)
 		}
 	}

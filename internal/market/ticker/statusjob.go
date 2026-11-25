@@ -36,7 +36,6 @@ func ScheduleStatus(ctx context.Context, s *scheduler.Scheduler, queries *db.Que
 func statusParams(instance string, snap StatusSnapshot) db.UpsertTickerStatusParams {
 	return db.UpsertTickerStatusParams{
 		Instance:      instance,
-		Source:        snap.Source,
 		State:         string(snap.State),
 		Tokens:        int32(snap.Tokens), //nolint:gosec // a few thousand tokens at most
 		NextConnectAt: timeOrNil(snap.NextConnectAt),

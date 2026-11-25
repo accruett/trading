@@ -26,4 +26,4 @@ where something comes from, start at `serve()` and follow the argument.
 | `cmd/trader/migrate.go`, `user.go` | CLI: `trader migrate ...`, `trader user ...`                                        |
 | `cmd/marketd/main.go`              | `serve()`: pool, schema check, embedded NATS, scheduler, ticker, health HTTP        |
 | `cmd/marketd/jobs.go`              | `scheduleJobs()`: every marketd job                                                 |
-| `cmd/marketd/ticker.go`            | `newTicker()`, `startTicker()`: picks kite or sim source                            |
+| `cmd/marketd/ticker.go`            | `newTicker()`, `startTicker()`: Kite ticker (off without a user id)                 |

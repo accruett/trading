@@ -33,10 +33,10 @@ func TestSubscribeDecodesTicksAndDropsBadMessages(t *testing.T) {
 	// The bad message goes first. One subscription gets messages in publish
 	// order, so by the time the good tick arrives the bad one has already
 	// been handled (and must have been dropped).
-	if err := nc.Publish(Subject(1), []byte("not json")); err != nil {
+	if err := nc.Publish(subject(1), []byte("not json")); err != nil {
 		t.Fatalf("Publish bad: %v", err)
 	}
-	if err := nc.Publish(Subject(want.Token), data); err != nil {
+	if err := nc.Publish(subject(want.Token), data); err != nil {
 		t.Fatalf("Publish tick: %v", err)
 	}
 

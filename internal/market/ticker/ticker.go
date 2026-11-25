@@ -1,13 +1,6 @@
-// Package ticker streams live ticks from the broker's websocket and publishes
-// them on core NATS. It defines Tick, Stream and the tick subjects; the broker
-// package implements Stream (connect, convert to Tick, nothing else), and Run
-// keeps it connected during each trading session (see market/calendar) and
-// publishes every tick on Subject(token). Simulated is a Stream of made-up
-// ticks for development. It imports no broker SDK. Subscribe is the receiving
-// side: consumers (trader's quote cache, later the candle builder) use it to
-// get Ticks back from NATS. Status tracks what the ticker is doing;
-// ScheduleStatus saves it to ticker_status in marketd and RegisterRoutes
-// serves it from trader.
+// Package ticker streams live broker ticks onto NATS during trading sessions
+// (marketd) and decodes them for consumers (Subscribe, trader). It imports no
+// broker SDK; the broker package implements Stream.
 package ticker
 
 import (
@@ -33,9 +26,8 @@ const (
 	noDataRecheck = time.Hour
 )
 
-// Tick is one live quote for an instrument. It is also the JSON payload
-// published on Subject(Token): renaming or retyping a field is an
-// incompatible change and needs a v2 subject.
+// Tick is one live quote, and the JSON payload on its NATS subject: renaming
+// or retyping a field needs a v2 subject.
 type Tick struct {
 	Token    uint32    `json:"token"`     // broker instrument token
 	LTPPaise int64     `json:"ltp_paise"` // last traded price in paise
@@ -49,11 +41,9 @@ type Tick struct {
 // good (returns an error). onTick runs on the read goroutine: keep it fast.
 type Stream func(ctx context.Context, tokens []uint32, onTick func(Tick)) error
 
-// Run streams ticks during each trading session until ctx is cancelled. It
-// sleeps until the next session's window (connectLead before pre-open to
-// disconnectLag after the close), streams until the window ends, and repeats.
-// Started mid-session, it connects at once. Every tick is published on nc
-// (see RunAlways). st records what it is doing.
+// Run streams ticks onto nc during each session window (connectLead before
+// pre-open to disconnectLag after the close) until ctx is cancelled. Started
+// mid-session, it connects at once.
 func Run(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, st *Status, retryDelay time.Duration, log *slog.Logger) {
 	for {
 		start, end, ok := window(time.Now())
@@ -76,7 +66,7 @@ func Run(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, st 
 
 		log.Info("ticker session started", "disconnect_at", end)
 		sessionCtx, cancel := context.WithDeadline(ctx, end)
-		RunAlways(sessionCtx, stream, tokens, nc, st, retryDelay, log)
+		streamSession(sessionCtx, stream, tokens, nc, st, retryDelay, log)
 		cancel()
 		if ctx.Err() != nil {
 			return
@@ -95,12 +85,10 @@ func window(now time.Time) (start, end time.Time, ok bool) {
 	return s.PreOpenAt.Add(-connectLead), s.CloseAt.Add(disconnectLag), true
 }
 
-// RunAlways calls stream until ctx is done, waiting retryDelay after each
-// failure, regardless of market hours (Run uses it within each session). Each
-// attempt reconnects from scratch, so a Stream that loads credentials on
-// every call picks up a new broker login. Every tick is published on nc and
-// counted in st.
-func RunAlways(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, st *Status, retryDelay time.Duration, log *slog.Logger) {
+// streamSession calls stream until ctx (the session window) is done, waiting
+// retryDelay after each failure. Each attempt reconnects from scratch, so a
+// new broker login is picked up.
+func streamSession(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, st *Status, retryDelay time.Duration, log *slog.Logger) {
 	publish := publisher(nc, log)
 	onTick := func(t Tick) {
 		st.tick(time.Now())

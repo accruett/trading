@@ -17,7 +17,7 @@ import (
 
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
 
-func TestRunAlwaysRetriesUntilCancelled(t *testing.T) {
+func TestStreamSessionRetriesUntilCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -44,16 +44,16 @@ func TestRunAlwaysRetriesUntilCancelled(t *testing.T) {
 		return errors.New("connection lost")
 	}
 
-	st := NewStatus("test", 1)
+	st := NewStatus(1)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunAlways(ctx, stream, []uint32{7}, nc, st, time.Millisecond, discard)
+		streamSession(ctx, stream, []uint32{7}, nc, st, time.Millisecond, discard)
 	}()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("RunAlways did not return after ctx was cancelled")
+		t.Fatal("streamSession did not return after ctx was cancelled")
 	}
 	if calls != 3 {
 		t.Errorf("stream called %d times, want 3", calls)
@@ -73,16 +73,16 @@ func TestRunAlwaysRetriesUntilCancelled(t *testing.T) {
 		if err != nil {
 			t.Fatalf("tick %d: %v", i, err)
 		}
-		if msg.Subject != Subject(7) {
-			t.Errorf("tick %d subject = %q, want %q", i, msg.Subject, Subject(7))
+		if msg.Subject != subject(7) {
+			t.Errorf("tick %d subject = %q, want %q", i, msg.Subject, subject(7))
 		}
 	}
 }
 
-func TestRunAlwaysStopsDuringRetryDelay(t *testing.T) {
+func TestStreamSessionStopsDuringRetryDelay(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	stream := func(context.Context, []uint32, func(Tick)) error {
-		time.AfterFunc(10*time.Millisecond, cancel) // cancelled while RunAlways waits an hour
+		time.AfterFunc(10*time.Millisecond, cancel) // cancelled while streamSession waits an hour
 		return errors.New("connection lost")
 	}
 
@@ -90,16 +90,16 @@ func TestRunAlwaysStopsDuringRetryDelay(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunAlways(ctx, stream, nil, nc, NewStatus("test", 0), time.Hour, discard)
+		streamSession(ctx, stream, nil, nc, NewStatus(0), time.Hour, discard)
 	}()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("RunAlways waited out retryDelay after ctx was cancelled")
+		t.Fatal("streamSession waited out retryDelay after ctx was cancelled")
 	}
 }
 
-func TestRunAlwaysStopsAtDeadline(t *testing.T) {
+func TestStreamSessionStopsAtDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	stream := func(ctx context.Context, _ []uint32, _ func(Tick)) error {
@@ -111,12 +111,12 @@ func TestRunAlwaysStopsAtDeadline(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunAlways(ctx, stream, nil, nc, NewStatus("test", 0), time.Hour, discard)
+		streamSession(ctx, stream, nil, nc, NewStatus(0), time.Hour, discard)
 	}()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("RunAlways did not return at the window's end")
+		t.Fatal("streamSession did not return at the window's end")
 	}
 }
 
@@ -181,7 +181,7 @@ func testConn(t *testing.T) *nats.Conn {
 }
 
 func TestSubject(t *testing.T) {
-	if got, want := Subject(408065), "market.v1.tick.408065"; got != want {
+	if got, want := subject(408065), "market.v1.tick.408065"; got != want {
 		t.Errorf("Subject = %q, want %q", got, want)
 	}
 }
@@ -210,8 +210,8 @@ func TestPublisher(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NextMsg: %v", err)
 	}
-	if msg.Subject != Subject(want.Token) {
-		t.Errorf("subject = %q, want %q", msg.Subject, Subject(want.Token))
+	if msg.Subject != subject(want.Token) {
+		t.Errorf("subject = %q, want %q", msg.Subject, subject(want.Token))
 	}
 	var got Tick
 	if err := json.Unmarshal(msg.Data, &got); err != nil {

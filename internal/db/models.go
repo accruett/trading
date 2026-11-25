@@ -54,7 +54,6 @@ type ServiceHeartbeat struct {
 
 type TickerStatus struct {
 	Instance      string
-	Source        string
 	State         string
 	Tokens        int32
 	NextConnectAt *time.Time

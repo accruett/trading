@@ -10,10 +10,10 @@ func TestStatusParams(t *testing.T) {
 	at := time.Date(2026, 11, 5, 9, 16, 0, 0, ist)
 
 	p := statusParams("host", StatusSnapshot{
-		Source: "kite", State: StateStreaming, Tokens: 7,
+		State: StateStreaming, Tokens: 7,
 		LastTickAt: at, SessionTicks: 42,
 	})
-	if p.Instance != "host" || p.Source != "kite" || p.State != "streaming" || p.Tokens != 7 || p.SessionTicks != 42 {
+	if p.Instance != "host" || p.State != "streaming" || p.Tokens != 7 || p.SessionTicks != 42 {
 		t.Errorf("params = %+v", p)
 	}
 	if p.NextConnectAt != nil || p.LastError != nil || p.LastErrorAt != nil {

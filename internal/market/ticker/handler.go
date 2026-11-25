@@ -24,7 +24,6 @@ func RegisterRoutes(api *gin.RouterGroup, queries *db.Queries) {
 
 // statusResponse is the API shape; the DB row is mapped to it, never sent as-is.
 type statusResponse struct {
-	Source        string     `json:"source"`
 	State         string     `json:"state"`
 	Tokens        int32      `json:"tokens"`
 	NextConnectAt *time.Time `json:"next_connect_at"`
@@ -55,7 +54,6 @@ func (h *handler) status(c *gin.Context) {
 // toResponse maps a ticker_status row to the API shape as of now.
 func toResponse(r db.TickerStatus, now time.Time) statusResponse {
 	return statusResponse{
-		Source:        r.Source,
 		State:         r.State,
 		Tokens:        r.Tokens,
 		NextConnectAt: r.NextConnectAt,

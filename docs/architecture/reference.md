@@ -48,7 +48,6 @@ erDiagram
   }
   ticker_status {
     text instance PK
-    text source "kite, sim, off"
     text state "disabled, idle, streaming, retrying"
     integer tokens
     timestamptz next_connect_at "NULL unless idle"

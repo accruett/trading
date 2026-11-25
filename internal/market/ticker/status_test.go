@@ -7,8 +7,8 @@ import (
 )
 
 func TestStatusTransitions(t *testing.T) {
-	st := NewStatus("kite", 7)
-	if got := st.Snapshot(); got.State != StateDisabled || got.Source != "kite" || got.Tokens != 7 {
+	st := NewStatus(7)
+	if got := st.Snapshot(); got.State != StateDisabled || got.Tokens != 7 {
 		t.Fatalf("new status = %+v, want disabled kite with 7 tokens", got)
 	}
 

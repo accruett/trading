@@ -16,9 +16,8 @@ const (
 	StateRetrying  State = "retrying"  // stream returned an error, waiting to retry
 )
 
-// Status is the ticker's live state, safe for concurrent use: Run, RunAlways
-// and the tick callback write it, ScheduleStatus reads it. Nothing on the
-// tick path touches Postgres; the job saves a snapshot every StatusInterval.
+// Status is the ticker's live state, safe for concurrent use. Run writes it;
+// ScheduleStatus saves a snapshot, so the tick path never touches Postgres.
 type Status struct {
 	mu   sync.Mutex
 	snap StatusSnapshot
@@ -27,7 +26,6 @@ type Status struct {
 // StatusSnapshot is a copy of a Status at one moment. Zero times and an empty
 // LastError mean "not set".
 type StatusSnapshot struct {
-	Source        string // kite, sim or off
 	State         State
 	Tokens        int       // how many instruments the ticker subscribes to
 	NextConnectAt time.Time // when the next session window opens; set only while idle
@@ -37,10 +35,10 @@ type StatusSnapshot struct {
 	SessionTicks  int64     // ticks since the stream last started
 }
 
-// NewStatus returns a Status for source and tokens instruments, in
-// StateDisabled until Run or RunAlways starts.
-func NewStatus(source string, tokens int) *Status {
-	return &Status{snap: StatusSnapshot{Source: source, State: StateDisabled, Tokens: tokens}}
+// NewStatus returns a Status for tokens instruments, in StateDisabled until
+// Run starts.
+func NewStatus(tokens int) *Status {
+	return &Status{snap: StatusSnapshot{State: StateDisabled, Tokens: tokens}}
 }
 
 // Snapshot returns a copy of the current status.

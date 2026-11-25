@@ -1,6 +1,6 @@
 # Live ticks
 
-**Trigger:** each trading session window from `market/calendar` (kite), or always (sim). **Runs in:** marketd.
+**Trigger:** each trading session window from `market/calendar`. **Runs in:** marketd.
 
 ## How it works
 
@@ -37,20 +37,12 @@ pre-open to 15 min after the close. Between sessions it sleeps; with no
 upcoming session (next year's holiday list missing) it logs an error and checks
 again hourly.
 
-Every tick is published by `ticker.RunAlways` as JSON `ticker.Tick` on core
+Every tick is published by `ticker.streamSession` as JSON `ticker.Tick` on core
 NATS, subject `market.v1.tick.<token>` (see `../architecture/reference.md`). Broker
 streams only connect and convert to `Tick`; publishing is the ticker's job, so
 a new broker implements `ticker.Stream` and nothing else. Ticks are not stored.
 Consumers receive them with `ticker.Subscribe` (decodes JSON, drops invalid
 messages).
-
-With `MARKETD_TICKER_SOURCE=sim`, `ticker.Simulated` replaces `zerodha.Ticker`
-and `ticker.RunAlways` replaces `ticker.Run`: made-up ticks every second for the
-same tokens around the clock, with no Kite account, session or user id. Prices
-random-walk (at most 0.05% or one tick per tick, on the 5-paise grid) from a
-start derived from the token; volume grows through the day and resets at IST
-midnight, and is 0 for index tokens as on Kite; OI is 0. It is for development without a
-Kite Connect subscription and is refused when `APP_ENV=prod`.
 
 ## Code path
 
@@ -58,25 +50,23 @@ Kite Connect subscription and is refused when `APP_ENV=prod`.
 
 | #   | Function                           | File                                                                                                     | What                                                                                                                                                                                                                                |
 | --- | ---------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `serve()` step 3 → `newTicker()`   | [`marketd/main.go`](../../../cmd/marketd/main.go), [`marketd/ticker.go`](../../../cmd/marketd/ticker.go) | Picks `sim`, `kite` (when `MARKETD_TICKER_USER_ID` is set) or off; builds the `ticker.Status` and a `run` func around `ticker.Run` (kite) or `ticker.RunAlways` (sim).                                                              |
+| 1   | `serve()` step 3 → `newTicker()`   | [`marketd/main.go`](../../../cmd/marketd/main.go), [`marketd/ticker.go`](../../../cmd/marketd/ticker.go) | Kite when `MARKETD_TICKER_USER_ID` is set, else off; builds the `ticker.Status` and a `run` func around `ticker.Run`.                                                                                                               |
 | 2   | `serve()` step 5 → `startTicker()` | [`marketd/ticker.go`](../../../cmd/marketd/ticker.go)                                                    | Runs `run` in a goroutine with its own cancel. The stop is deferred so it runs before NATS drains.                                                                                                                                  |
-| 3   | `Run`                              | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)                                          | `window()` → `calendar.NextSession` ([`calendar/calendar.go`](../../../internal/market/calendar/calendar.go)), sleeps until the window opens, then `RunAlways` with a deadline at the window's end.                                 |
-| 4   | `RunAlways`                        | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)                                          | Wraps `publisher` + `Status.tick` into `onTick`, calls the `Stream`, waits 1 minute and calls it again on error.                                                                                                                    |
+| 3   | `Run`                              | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)                                          | `window()` → `calendar.NextSession` ([`calendar/calendar.go`](../../../internal/market/calendar/calendar.go)), sleeps until the window opens, then `streamSession` with a deadline at the window's end.                                 |
+| 4   | `streamSession`                    | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)                                          | Wraps `publisher` + `Status.tick` into `onTick`, calls the `Stream`, waits 1 minute and calls it again on error.                                                                                                                    |
 | 5   | `Ticker`                           | [`zerodha/ticker.go`](../../../internal/broker/zerodha/ticker.go)                                        | The `ticker.Stream`: `tickerCredentials` (`account.Store.Get` + `session.Store.Get`, refuses an expired session), `kiteticker` with `OnConnect` (subscribe, full mode) and `OnTick` → `toTick`. Returns after 10 failed reconnects. |
-| 6   | `publisher`                        | [`ticker/publish.go`](../../../internal/market/ticker/publish.go)                                        | JSON → `nc.Publish(Subject(token))`.                                                                                                                                                                                                |
-| 7   | `Simulated`                        | [`ticker/sim.go`](../../../internal/market/ticker/sim.go)                                                | Dev source.                                                                                                                                                                                                                         |
-| 8   | `Subscribe`                        | [`ticker/subscribe.go`](../../../internal/market/ticker/subscribe.go)                                    | Used by consumers (see [live prices](live-prices.md)).                                                                                                                                                                              |
+| 6   | `publisher`                        | [`ticker/publish.go`](../../../internal/market/ticker/publish.go)                                        | JSON → `nc.Publish(subject(token))`.                                                                                                                                                                                                |
+| 7   | `Subscribe`                        | [`ticker/subscribe.go`](../../../internal/market/ticker/subscribe.go)                                    | Used by consumers (see [live prices](live-prices.md)).                                                                                                                                                                              |
 
 ## Data
 
-- Reads `broker_accounts` + `broker_sessions` for one user (kite only).
+- Reads `broker_accounts` + `broker_sessions` for one user.
 - Publishes `market.v1.tick.<token>` (core NATS, JSON `ticker.Tick`).
 - Writes no table on the tick path; status goes through [ticker status](ticker-status.md).
 
 ## Config
 
-- `MARKETD_TICKER_SOURCE` (`kite` | `sim`; `sim` refused in prod),
-  `MARKETD_TICKER_USER_ID` (0 = ticker off), `SECRETS_KEY`, `NATS_HOST`, `NATS_PORT`.
+- `MARKETD_TICKER_USER_ID` (0 = ticker off), `SECRETS_KEY`, `NATS_HOST`, `NATS_PORT`.
 
 ## Gaps
 

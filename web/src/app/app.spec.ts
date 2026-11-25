@@ -65,7 +65,7 @@ describe('App routing', () => {
     await nav;
     (await nextRequest(http, '/api/v1/system/status')).flush({ version: 'v1.2.3', services: [] });
     (await nextRequest(http, '/api/v1/market/ticker')).flush({
-      ticker: { source: 'kite', state: 'idle' },
+      ticker: { state: 'idle' },
     });
     await harness.fixture.whenStable();
 

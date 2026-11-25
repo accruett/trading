@@ -1,5 +1,4 @@
-// Package config loads typed configuration from environment variables
-// (and an optional .env file for local development).
+// Package config loads typed config from env vars (and .env in dev).
 package config
 
 import (
@@ -61,16 +60,7 @@ type Marketd struct {
 	// TickerUserID is the app user (users.id) whose Kite session streams
 	// live ticks; 0 disables the ticker.
 	TickerUserID int64 `env:"MARKETD_TICKER_USER_ID" envDefault:"0"`
-	// TickerSource is where ticks come from: TickerKite (live, during
-	// trading sessions) or TickerSim (made-up prices, around the clock; dev only).
-	TickerSource string `env:"MARKETD_TICKER_SOURCE" envDefault:"kite"`
 }
-
-// Ticker sources for MARKETD_TICKER_SOURCE.
-const (
-	TickerKite = "kite"
-	TickerSim  = "sim"
-)
 
 // Trader is the config for the trader binary.
 type Trader struct {
@@ -95,15 +85,6 @@ func (c Marketd) validate() error {
 	}
 	if c.TickerUserID < 0 {
 		return fmt.Errorf("MARKETD_TICKER_USER_ID must be >= 0, got %d", c.TickerUserID)
-	}
-	switch c.TickerSource {
-	case TickerKite:
-	case TickerSim:
-		if c.IsProd() {
-			return errors.New("MARKETD_TICKER_SOURCE=sim is not allowed when APP_ENV=prod")
-		}
-	default:
-		return fmt.Errorf("MARKETD_TICKER_SOURCE must be kite or sim, got %q", c.TickerSource)
 	}
 	return nil
 }
