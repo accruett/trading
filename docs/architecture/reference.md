@@ -76,6 +76,6 @@ Subjects follow `<domain>.v<N>.<type>[.<qualifier>]`; streams are created by
 
 | Subject                  | Kind                   | Publisher      | Subscribers                                                                        | Payload                                                              |
 | ------------------------ | ---------------------- | -------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `market.v1.tick.<token>` | core NATS (not stored) | marketd ticker | trader (`market/quote`, all tokens via `market.v1.tick.>`) | `ticker.Tick` JSON: `token`, `ltp_paise`, `volume`, `oi`, `at` (UTC) |
+| `market.v1.tick.<token>` | core NATS (not stored) | marketd ticker | trader (`market/quote`, `market/candle`, all tokens via `market.v1.tick.>`) | `ticker.Tick` JSON: `token`, `ltp_paise`, `volume`, `oi`, `at` (UTC) |
 
 No JetStream streams yet.

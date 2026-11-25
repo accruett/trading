@@ -18,9 +18,8 @@ Angular UI. Currently **infrastructure only**; features are built on top.
   `broker/account` (broker API credentials), `user/auth` (app login and
   sessions), `system/{heartbeat,buildinfo}` (process health and version).
   A new domain gets a directory with its first feature. The package name is
-  the leaf directory name; leaf names are unique across `internal/`. Rules:
-  `docs/FEATURE_GUIDE.md` → Naming conventions.
-- `docs/`: start at `docs/README.md`. `NOW.md` (status, in progress, next),
+  the leaf directory name; leaf names are unique across `internal/`.
+- `docs/`: start at `docs/README.md`. `NOW.md` (in progress, open questions),
   `architecture/` (`overview.md` system + wiring, `packages.md`,
   `reference.md` routes/tables/NATS subjects), `flows/<domain>/` (one file per
   flow, folders match `internal/<domain>`; index in `flows/README.md`).
@@ -65,31 +64,14 @@ go test -race -run TestName ./internal/<pkg>   # single test
 
 Run `make fmt lint test` after Go changes; `make sqlc-check` if SQL changed.
 
-## Adding a feature
+## Wiring and config
 
-Full step-by-step guide (which blocks a feature needs, build order, diagrams):
-`docs/FEATURE_GUIDE.md`. Follow `internal/system/heartbeat` (the reference feature
-package) and `internal/broker/account` (Store + handler, but don't copy its
-test-only interface; see Abstractions under Code conventions):
-
-1. **SQL**: schema change → `make migration name=<snake_case>` in
-   `internal/db/migrations`; queries → `internal/db/queries/<feature>.sql`
-   with sqlc annotations; then `make sqlc`. Hot paths (bulk upserts, `COPY`,
-   Timescale functions) are hand-written pgx in the feature package, on the same pool.
-2. **Package** `internal/<domain>/<feature>/`:
-   - jobs: `Schedule(ctx, sched, queries, ...)` registering via `scheduler.Cron/Every`;
-     jobs must honour their `ctx`.
-   - HTTP: `RegisterRoutes(api *gin.RouterGroup, ...)` with a `handler` struct
-     holding dependencies; one method per endpoint.
-3. **Wire it** in `cmd/trader` (or `cmd/marketd`): jobs as one call in
-   `scheduleJobs()` (`jobs.go`), routes as one line in `registerRoutes()`
-   (`cmd/trader/routes.go`); other components in `serve()` (`main.go`).
-4. **Docs**: in the same commit, add or update the flow file in `docs/flows/<domain>/`
-   (and its row in `flows/README.md`), `docs/architecture/reference.md`
-   (routes, tables, NATS subjects), `docs/NOW.md` (status) and the flow map
-   (`docs/architecture/flow-map.html`, then export the SVG), then run `make arch`.
-5. Config: add fields to `internal/config` (env tags via `caarlos0/env`) and
-   document them in `.env.example` (no inline comments: systemd reads them as values).
+- Jobs are registered in `scheduleJobs()` (`cmd/<binary>/jobs.go`), routes in
+  `registerRoutes()` (`cmd/trader/routes.go`), everything else in `serve()`
+  (`main.go`).
+- New config fields go in `internal/config` (env tags via `caarlos0/env`) and
+  get a placeholder in `.env.example` (no inline comments: systemd reads them
+  as values).
 
 ## Code conventions
 
@@ -97,8 +79,8 @@ test-only interface; see Abstractions under Code conventions):
   time of day (instrument expiry) are `date`. Use `config.IST` for
   market-hours logic; cron expressions are evaluated in IST. Never depend on
   the machine or session timezone: SQL that groups by hour or day passes IST
-  explicitly (`time_bucket(..., 'Asia/Kolkata')` or an IST `origin`, see
-  `docs/TIMESCALEDB_GUIDE.md` §3.2), never `::date` on a `timestamptz`.
+  explicitly (`time_bucket(..., 'Asia/Kolkata')` or an IST `origin`), never
+  `::date` on a `timestamptz`.
   Anything a human reads (UI, CLI, logs, `make db-shell`) shows IST.
 - **API**: map DB models to response structs (DB columns are not the API).
   Errors are JSON `{"error": "..."}`; attach the real error with `c.Error(err)`
@@ -112,7 +94,7 @@ test-only interface; see Abstractions under Code conventions):
 - **Abstractions**: use concrete types by default. Add an interface only for a
   second real implementation or to keep a broker SDK out of a package, never
   just for test fakes. Existing test-only interfaces are known debt: don't copy
-  them. Details: `docs/FEATURE_GUIDE.md` → Naming conventions → Interfaces.
+  them.
 - **Errors**: wrap with `fmt.Errorf("...: %w", err)`; use `errors.Is/As` (errorlint).
 - **Imports**: three groups: stdlib / third-party / `github.com/accruett/trading`.
 - **Docs**: every package has a package comment and exported symbols are

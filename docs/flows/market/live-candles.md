@@ -1,0 +1,58 @@
+# Live candles in trader
+
+**Trigger:** every message on `market.v1.tick.>`. **Runs in:** trader.
+
+## How it works
+
+```mermaid
+sequenceDiagram
+  participant N as NATS (core)
+  participant S as ticker.Subscribe (trader)
+  participant B as candle.Builder
+  participant C as candle.Cache
+  participant X as Strategy (later)
+  N-->>S: market.v1.tick.#lt;token#gt; (JSON Tick)
+  S->>B: BuildFromTick(tick)
+  B->>B: drop if outside the session
+  B->>C: Set(candle, timeframe) for 1m, 5m, 15m, 1h, 1d
+  X->>C: Last(timeframe, token, n) (copy, oldest first)
+```
+
+trader builds 1m, 5m, 15m, 1h and 1d candles from every tick and keeps them in
+memory. Buckets count from the session open, so 1h candles start at 09:15,
+10:15, … and the last one of the day is 15 minutes long. Ticks before the open
+or at/after the close are dropped. Volume is the change in the tick's
+day-total volume; the first tick of a token in a session adds 0. A late tick
+(older than the token's current candle) is skipped for that timeframe but
+still updates the longer ones it falls in. The last candle returned by `Last`
+may still be forming.
+
+The session comes from `calendar.SessionOn` once, at trader start. With no
+session (weekend, holiday) every tick is dropped.
+
+## Code path
+
+**trader**
+
+| #   | Function         | File                                                                  | What                                                                         |
+| --- | ---------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 1   | `serve()` step 2 | [`trader/main.go`](../../../cmd/trader/main.go)                       | Creates the Cache and Builder, sets today's session, subscribes the Builder. |
+| 2   | `Subscribe`      | [`ticker/subscribe.go`](../../../internal/market/ticker/subscribe.go) | Decodes JSON, logs and drops invalid messages, calls `onTick`.               |
+| 3   | `BuildFromTick`  | [`candle/builder.go`](../../../internal/market/candle/builder.go)     | Session check, volume delta, bucket per timeframe, updates OHLC.             |
+| 4   | `Set`, `Last`    | [`candle/candle.go`](../../../internal/market/candle/candle.go)       | Stores candles per timeframe and token; `Last` returns a copy.               |
+
+## Data
+
+- Subscribes `market.v1.tick.>`. No tables: memory only.
+
+## Config
+
+- `NATS_URL` (NATS hosted by marketd).
+
+## Gaps
+
+- The session is set only at start: a trader running past midnight drops the
+  next day's ticks until it restarts.
+- Not persisted: empty after a trader restart.
+- The 1d candle is built from ticks, not the official daily close.
+- Nothing reads the cache yet.

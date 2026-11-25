@@ -128,11 +128,10 @@ const N = [
   ["t_home","T",2,1,3,"done","ui","home page|prices · ticker · health"],
   ["t_quote","T",2,0,4,"done","box","quote cache|latest tick per token"],
   ["t_qapi","T",2,0,5,"done","box","GET /market/quotes"],
+  ["t_candle","T",2,0,3,"done","box","candle cache|1m · 5m · 15m · 1h · 1d"],
 
   // ---- band 3: modules not built yet, one empty box each (detail is added as they are built)
-  ["m_c1m","M",3,0,0,"wip","box","1m candles"],
-  ["m_cint","M",3,0,1,"plan","box","Intraday timeframes"],
-  ["m_c1d","M",3,0,2,"plan","box","Daily candles"],
+  ["m_c1d","M",3,0,0,"plan","box","Daily candles"],
   ["t_strat","T",3,0,0,"plan","box","Strategies"],
   ["t_bt","T",3,1,0,"plan","box","Backtesting"],
   ["t_paper","T",3,0,1,"plan","box","Paper trading"],
@@ -157,7 +156,7 @@ const E = [
   ["m_cal","m_conn","session window"],
   ["m_tstat","s_tstat","writes"],["m_hb","s_hb"],["m_pub","s_tick","publish"],
   ["s_tstat","t_tapi","reads"],["s_hb","t_sapi","reads"],["t_hb","s_hb"],
-  ["s_tick","t_quote","market.v1.tick.>"],["t_quote","t_qapi"],
+  ["s_tick","t_quote"],["s_tick","t_candle"],["t_quote","t_qapi"],
   ["t_tapi","t_home"],["t_sapi","t_home"],["t_qapi","t_home"],
 ];
 

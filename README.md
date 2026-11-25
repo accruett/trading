@@ -5,14 +5,10 @@ options later; paper and live trading; backtesting on historical candles.
 
 This repository currently contains the **infrastructure only**. Features
 (ticker, candle building, strategies, OMS, backtesting) are built on top of it.
-To add a feature, copy the layout of [`internal/system/heartbeat`](internal/system/heartbeat),
-the reference feature package (background job + HTTP routes + sqlc queries).
 
 ## Architecture
 
 For the system overview, packages, flows and data, see [docs/README.md](docs/README.md) (start there after a break).
-To add a feature, follow [docs/FEATURE_GUIDE.md](docs/FEATURE_GUIDE.md): which building
-blocks to use, in what order, with diagrams.
 
 Two Go binaries from one repo, plus Postgres/TimescaleDB:
 
@@ -106,7 +102,7 @@ internal/                features under <domain>/<feature>, shared infrastructur
     auth/                login/logout, server-side sessions, RequireUser middleware, session cleanup job
 web/                     Angular source
 deploy/                  docker-compose (Postgres + optional pgAdmin), systemd units
-docs/                    README.md (start here), NOW.md (status), architecture/, flows/, FEATURE_GUIDE.md
+docs/                    README.md (start here), NOW.md (status), architecture/, flows/
 ```
 
 ## Getting started

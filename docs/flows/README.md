@@ -9,31 +9,32 @@ README.
 
 ## user/
 
-| Flow                                                | Trigger                   | Runs in | Status |
-| --------------------------------------------------- | ------------------------- | ------- | ------ |
-| [Login and an authenticated request](user/login.md) | `POST /api/v1/auth/login` | trader  | done   |
+| Flow                                                | Trigger                   | Runs in |
+| --------------------------------------------------- | ------------------------- | ------- |
+| [Login and an authenticated request](user/login.md) | `POST /api/v1/auth/login` | trader  |
 
 ## broker/
 
-| Flow                                               | Trigger                                     | Runs in | Status |
-| -------------------------------------------------- | ------------------------------------------- | ------- | ------ |
-| [Saving broker credentials](broker/credentials.md) | `PUT /api/v1/broker-accounts/:broker`       | trader  | done   |
-| [Connecting a broker account](broker/connect.md)   | `GET /api/v1/broker-sessions/:broker/login` | trader  | done   |
+| Flow                                               | Trigger                                     | Runs in |
+| -------------------------------------------------- | ------------------------------------------- | ------- |
+| [Saving broker credentials](broker/credentials.md) | `PUT /api/v1/broker-accounts/:broker`       | trader  |
+| [Connecting a broker account](broker/connect.md)   | `GET /api/v1/broker-sessions/:broker/login` | trader  |
 
 ## market/
 
-| Flow                                           | Trigger                         | Runs in          | Status |
-| ---------------------------------------------- | ------------------------------- | ---------------- | ------ |
-| [Instruments sync](market/instruments-sync.md) | marketd start + daily 08:30 IST | marketd          | done   |
-| [Live ticks](market/live-ticks.md)             | trading session window          | marketd          | done   |
-| [Ticker status](market/ticker-status.md)       | every 15 s                      | marketd → trader | done   |
-| [Live prices in trader](market/live-prices.md) | NATS `market.v1.tick.>`         | trader           | done   |
+| Flow                                             | Trigger                         | Runs in          |
+| ------------------------------------------------ | ------------------------------- | ---------------- |
+| [Instruments sync](market/instruments-sync.md)   | marketd start + daily 08:30 IST | marketd          |
+| [Live ticks](market/live-ticks.md)               | trading session window          | marketd          |
+| [Ticker status](market/ticker-status.md)         | every 15 s                      | marketd → trader |
+| [Live prices in trader](market/live-prices.md)   | NATS `market.v1.tick.>`         | trader           |
+| [Live candles in trader](market/live-candles.md) | NATS `market.v1.tick.>`         | trader           |
 
 ## system/
 
-| Flow                                               | Trigger    | Runs in | Status |
-| -------------------------------------------------- | ---------- | ------- | ------ |
-| [Heartbeat and system status](system/heartbeat.md) | every 15 s | both    | done   |
+| Flow                                               | Trigger    | Runs in |
+| -------------------------------------------------- | ---------- | ------- |
+| [Heartbeat and system status](system/heartbeat.md) | every 15 s | both    |
 
 ## Template for a new flow file
 
@@ -54,10 +55,10 @@ path relative to `docs/flows/<domain>/`, no line anchors.
 
 **trader**
 
-| #   | Function           | File                                                                    | What              |
-| --- | ------------------ | ----------------------------------------------------------------------- | ----------------- |
-| 1   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)                     | where it is wired |
-| 2   | `<func>`           | [`<feature>/<file>.go`](../../../internal/<domain>/<feature>/<file>.go) | what it does      |
+| # | Function | File | What |
+| --- | ------------------ | -----------------------------------------------------------------------
+| 1 | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go) | where it is wired |
+| 2 | `<func>` | [`<feature>/<file>.go`](../../../internal/<domain>/<feature>/<file>.go) | what it does |
 
 ## Data
 
