@@ -5,8 +5,7 @@ Coming back after a break? Read in this order:
 1. [`architecture/flow-map.svg`](architecture/flow-map.svg): every flow, built
    and planned, on one picture (source `flow-map.html`; from the repo root,
    `node docs/architecture/flow-map-export.mjs` regenerates the SVG).
-2. [`NOW.md`](NOW.md): what is in progress and open questions.
-3. [`flows/README.md`](flows/README.md): every flow, one file each, grouped by
+2. [`flows/README.md`](flows/README.md): every flow, one file each, grouped by
    domain (`flows/<domain>/`). Open the one you are about to change.
 
 Look things up as needed:
@@ -20,5 +19,5 @@ Look things up as needed:
 
 **Keeping it current:** when a change touches a flow, a table, a NATS subject,
 a route or what a package does, update the matching flow file,
-`architecture/reference.md`, `NOW.md` and the flow map in the same commit,
-then run `make arch`.
+`architecture/reference.md` and the flow map in the same commit, then run
+`make arch`.

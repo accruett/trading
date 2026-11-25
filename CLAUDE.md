@@ -19,13 +19,13 @@ Angular UI. Currently **infrastructure only**; features are built on top.
   sessions), `system/{heartbeat,buildinfo}` (process health and version).
   A new domain gets a directory with its first feature. The package name is
   the leaf directory name; leaf names are unique across `internal/`.
-- `docs/`: start at `docs/README.md`. `NOW.md` (in progress, open questions),
-  `architecture/` (`overview.md` system + wiring, `packages.md`,
-  `reference.md` routes/tables/NATS subjects), `flows/<domain>/` (one file per
-  flow, folders match `internal/<domain>`; index in `flows/README.md`).
+- `docs/`: start at `docs/README.md`. `architecture/` (`overview.md` system +
+  wiring, `packages.md`, `reference.md` routes/tables/NATS subjects),
+  `flows/<domain>/` (one file per flow, folders match `internal/<domain>`;
+  index in `flows/README.md`).
   Keep them current: any change to a flow, route, table, NATS subject or package
-  responsibility updates the matching flow file, `reference.md` and `NOW.md` in
-  the same commit; `make arch` refreshes the generated sections of
+  responsibility updates the matching flow file and `reference.md` in the
+  same commit; `make arch` refreshes the generated sections of
   `packages.md` and `make check` fails if they are stale. The same commit
   updates the flow map in `docs/architecture/flow-map.html` (a box's status
   `plan` → `wip` → `done`, new boxes and arrows), then

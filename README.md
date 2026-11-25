@@ -102,7 +102,7 @@ internal/                features under <domain>/<feature>, shared infrastructur
     auth/                login/logout, server-side sessions, RequireUser middleware, session cleanup job
 web/                     Angular source
 deploy/                  docker-compose (Postgres + optional pgAdmin), systemd units
-docs/                    README.md (start here), NOW.md (status), architecture/, flows/
+docs/                    README.md (start here), architecture/, flows/
 ```
 
 ## Getting started
