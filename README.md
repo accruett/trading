@@ -108,7 +108,7 @@ docs/                    README.md (start here), NOW.md (status), architecture/,
 ## Getting started
 
 Prerequisites: Go 1.27, Node 22.22+/24.15+/26 (see `web/package.json`), Docker, `sqlc`.
-golangci-lint and goose are run via `go run` at pinned versions, so they need no install.
+golangci-lint, goose and Delve (`make debug-trader`) are run via `go run` at pinned versions, so they need no install.
 
 ```bash
 cp .env.example .env          # adjust PG_PORT / DB_URL if 5432 is taken

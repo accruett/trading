@@ -11,13 +11,14 @@ LDFLAGS    := -s -w -X $(BI).Version=$(VERSION) -X $(BI).Commit=$(COMMIT) -X $(B
 # required (or overwritten). sqlc is the exception: it needs cgo, install it once.
 GOLANGCI := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 GOOSE    := go run github.com/pressly/goose/v3/cmd/goose@v3.29.0
+DLV      := go run github.com/go-delve/delve/cmd/dlv@v1.27.2
 
 COMPOSE   := docker compose --env-file .env -f deploy/docker-compose.yml
 WEB_OUT   := web/dist/web/browser
 EMBED_DIR := internal/ui/dist
 
 .PHONY: help up down pgadmin db-shell migrate-up migrate-down migrate-status migration \
-        sqlc sqlc-check arch arch-check web web-dev web-test build build-go run-marketd run-trader \
+        sqlc sqlc-check arch arch-check web web-dev web-test build build-go run-marketd run-trader debug-trader \
         fmt lint test test-integration check clean
 
 help: ## list targets
@@ -91,6 +92,9 @@ run-marketd: ## run marketd from source
 
 run-trader: ## run trader from source
 	go run ./cmd/trader
+
+debug-trader: ## run trader under the Delve debugger (set breakpoints at the (dlv) prompt)
+	$(DLV) debug ./cmd/trader
 
 # ---------- quality ----------
 fmt: ## format code (gofmt + goimports grouping)
