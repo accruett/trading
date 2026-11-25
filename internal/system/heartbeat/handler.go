@@ -10,8 +10,7 @@ import (
 	"github.com/accruett/trading/internal/system/buildinfo"
 )
 
-// handler is this feature's "controller": it holds what the actions need,
-// and each method is one endpoint.
+// handler serves the system status endpoint.
 type handler struct {
 	queries *db.Queries
 }

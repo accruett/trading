@@ -1,5 +1,5 @@
-// Package crypt locks small secrets (broker tokens) with a 32-byte key
-// before they are stored. Stored format: nonce (24 bytes) || locked data.
+// Package crypt encrypts small secrets at rest with a 32-byte key
+// (secretbox; stored as nonce || ciphertext).
 package crypt
 
 import (

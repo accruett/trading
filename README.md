@@ -3,8 +3,8 @@
 Algorithmic trading platform for Indian markets (Zerodha Kite). Equity first,
 options later; paper and live trading; backtesting on historical candles.
 
-This repository currently contains the **infrastructure only**. Features
-(ticker, candle building, strategies, OMS, backtesting) are built on top of it.
+Built so far: infrastructure, broker login, live ticks and in-memory candles.
+Strategies, OMS and backtesting come next.
 
 ## Architecture
 
@@ -73,7 +73,7 @@ cmd/trader/jobs.go       scheduleJobs(): every trader background job
 cmd/trader/routes.go     registerRoutes(): every /api/v1 route
 cmd/trader/migrate.go    `trader migrate up|down|status`
 cmd/trader/user.go       `trader user ...`: manage login users from the CLI
-internal/                features under <domain>/<feature>, shared infrastructure flat; system/heartbeat is the reference feature
+internal/                features under <domain>/<feature>, shared infrastructure flat
   broker/                everything about broker connections
     account/             per-user broker API credentials (secret encrypted) + /api/v1/broker-accounts
     session/             broker login/callback, encrypted access token, connection status + /api/v1/broker-sessions
@@ -89,6 +89,7 @@ internal/                features under <domain>/<feature>, shared infrastructur
   logger/                slog setup
   market/                everything about market data
     calendar/            NSE/BSE trading days and session times (IST)
+    candle/              OHLCV candles from live ticks, in trader's memory
     instrument/          today's instruments table (COPY replace) + daily sync job (marketd)
     quote/               latest price per instrument in trader's memory + /api/v1/market/quotes
     ticker/              live ticks: broker websocket → NATS (marketd), Subscribe for consumers
@@ -140,32 +141,12 @@ then click Connect. Kite access tokens expire daily at 06:00 IST.
 | `make test`                      | Go unit tests with `-race`                                             |
 | `make web-test`                  | Angular unit tests (Vitest, once); `cd web && npm test` for watch mode |
 | `make test-integration`          | DB integration tests (`//go:build integration`)                        |
-| `make check`                     | sqlc-check + lint + Go and Angular tests, what CI should run           |
+| `make check`                     | sqlc-check + arch-check + lint + Go and Angular tests (CI)             |
 | `make build`                     | Angular + both binaries into `bin/` with version info                  |
 
 ## Conventions
 
-- **Time**: store `timestamptz` only; DB sessions are UTC. Use `config.IST` for
-  market-hours logic and hour/day bucketing in SQL; cron expressions are
-  evaluated in IST. UI, CLI, logs and `make db-shell` show IST.
-- **Migrations**: never edit an applied migration; add a new one. `migrate down`
-  is refused when `APP_ENV=prod`, so fix forward instead. Servers never migrate on
-  start; both refuse to start if migrations are pending.
-- **SQL**: regular queries go in `internal/db/queries/*.sql` → `make sqlc`. Hot paths
-  (bulk upserts, `COPY`, Timescale functions) are hand-written pgx in the feature
-  package that owns them, on the same pool. Transactions: `pgx.BeginFunc` +
-  `db.New(tx)`.
-- **API**: handlers map DB models to response structs (DB columns are not the API).
-  Errors are JSON `{"error": "..."}`; attach the real error with `c.Error(err)`
-  so it is logged, never sent to the client.
-- **NATS**: subjects are `<domain>.v<N>.<type>[.<qualifier>...]`, most specific
-  last. Incompatible changes get a new version side by side. Only marketd
-  creates/updates JetStream streams: call `js.CreateOrUpdateStream` in its
-  `serve()` right after the NATS client connects (safe to run on every start).
-- **Jobs**: register through `scheduler.Cron/Every`; honour the job `ctx`.
-- **Lifecycle**: `defer` each component's cleanup right after it starts
-  (see `serve()` in `cmd/*/main.go`). Go runs defers in reverse order, so
-  things stop before what they depend on, also when startup fails halfway.
+Hard rules and code conventions are in [`CLAUDE.md`](CLAUDE.md).
 
 ## Configuration
 

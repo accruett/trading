@@ -1,7 +1,5 @@
-// Package session connects a user's broker account: the broker login
-// redirect and callback, the encrypted access token, connection status and
-// logout. Broker-specific code implements Authenticator; this package imports
-// no broker SDK.
+// Package session connects a user's broker account: login, encrypted access
+// token, status and logout. Brokers implement Authenticator.
 package session
 
 import (

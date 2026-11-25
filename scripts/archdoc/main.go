@@ -1,7 +1,7 @@
 //go:build ignore
 
-// Command archdoc regenerates the generated sections of docs/architecture/packages.md
-// (package dependency graph and package table) from the Go source.
+// Command archdoc regenerates the package graph and table in
+// docs/architecture/packages.md.
 //
 //	go run scripts/archdoc/main.go          # rewrite the file
 //	go run scripts/archdoc/main.go -check   # exit 1 if the file is stale

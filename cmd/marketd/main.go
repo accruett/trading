@@ -1,5 +1,4 @@
-// Command marketd hosts the embedded NATS server and owns market data:
-// ticks, candle building and historical sync. It never serves the UI.
+// Command marketd hosts the embedded NATS server and owns market data.
 //
 //	marketd           start the service
 //	marketd version   print build info

@@ -1,9 +1,5 @@
-// Package db is everything Postgres: the connection pool, migrations
-// (migrations/*.sql) and the typed queries that sqlc generates from
-// queries/*.sql.
-//
-// Files sqlc generates (never edit, run `make sqlc`): db.go, models.go, *.sql.go.
-// Hand-written: pool.go, migrate.go.
+// Package db is everything Postgres: pool, migrations and sqlc queries.
+// Only pool.go and migrate.go are hand-written; run `make sqlc` for the rest.
 package db
 
 import (

@@ -1,8 +1,5 @@
-// Package heartbeat records that a process is alive in service_heartbeats,
-// so each binary (and the UI) can see whether the other one is running.
-//
-// It is also the reference layout for a feature package: background job
-// (this file) + HTTP routes (handler.go), using queries from internal/db.
+// Package heartbeat records in service_heartbeats that each binary is alive.
+// It is the reference layout for a feature: job (this file) + routes (handler.go).
 package heartbeat
 
 import (

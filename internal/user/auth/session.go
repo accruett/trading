@@ -1,8 +1,5 @@
 // Package auth handles user login, server-side sessions and the RequireUser
-// middleware.
-//
-// A session is a random token in an HttpOnly cookie; user_sessions stores only
-// its SHA-256 hash, so a database leak exposes no live logins.
+// middleware. The DB stores only each session token's SHA-256 hash.
 package auth
 
 import (

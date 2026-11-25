@@ -1,6 +1,5 @@
-// Package scheduler wraps gocron v2 with the conventions every job in the
-// system follows: IST timezone, no overlapping runs, logging, panic recovery
-// and context cancellation on shutdown.
+// Package scheduler wraps gocron v2: IST, no overlapping runs, logging and
+// panic recovery.
 package scheduler
 
 import (

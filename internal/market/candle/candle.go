@@ -1,4 +1,4 @@
-// Package candle builds OHLCV candles from live ticks and keeps them in memory for strategies.
+// Package candle builds OHLCV candles from live ticks and keeps them in memory.
 package candle
 
 import (

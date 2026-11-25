@@ -51,32 +51,32 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | Package | What it does |
 |---|---|
 | **Commands** | |
-| `cmd/marketd` | Hosts the embedded NATS server and owns market data: ticks, candle building and historical sync. |
-| `cmd/trader` | Serves the API and the embedded UI, runs trading logic and owns database migrations. |
+| `cmd/marketd` | Hosts the embedded NATS server and owns market data. |
+| `cmd/trader` | Serves the API and UI, runs trading logic and owns migrations. |
 | **broker** | |
-| `broker/account` | Stores each user's broker API credentials. |
-| `broker/session` | Connects a user's broker account: the broker login redirect and callback, the encrypted access token, connection status and logout. |
-| `broker/zerodha` | The Zerodha Kite Connect integration. |
+| `broker/account` | Stores each user's broker API credentials, secret encrypted. |
+| `broker/session` | Connects a user's broker account: login, encrypted access token, status and logout. |
+| `broker/zerodha` | Implements login, instruments and the live ticker for Kite Connect; it is the only package that imports gokiteconnect. |
 | **market** | |
-| `market/calendar` | Knows NSE/BSE trading days and session times (IST): weekends, exchange holidays and special sessions such as Muhurat trading. |
-| `market/candle` | Builds OHLCV candles from live ticks and keeps them in memory for strategies. |
-| `market/instrument` | Keeps today's tradable instruments (stocks, indices, futures, options) in Postgres. |
-| `market/quote` | Keeps the latest live price of each instrument in trader's memory, fed by tick messages from NATS (see market/ticker.Subscribe). |
-| `market/ticker` | Streams live ticks from the broker's websocket and publishes them on core NATS. |
+| `market/calendar` | Knows NSE/BSE trading days and session times (IST), including holidays and special sessions such as Muhurat trading. |
+| `market/candle` | Builds OHLCV candles from live ticks and keeps them in memory. |
+| `market/instrument` | Keeps today's tradable instruments in Postgres, replaced daily from the broker's Fetcher. |
+| `market/quote` | Keeps each instrument's latest tick in trader's memory (not stored: empty after a restart). |
+| `market/ticker` | Streams live broker ticks onto NATS during trading sessions (marketd) and decodes them for consumers (Subscribe, trader). |
 | **system** | |
 | `system/buildinfo` | Holds version metadata injected at build time via -ldflags. |
-| `system/heartbeat` | Records that a process is alive in service_heartbeats, so each binary (and the UI) can see whether the other one is running. |
+| `system/heartbeat` | Records in service_heartbeats that each binary is alive. |
 | **user** | |
 | `user/auth` | Handles user login, server-side sessions and the RequireUser middleware. |
 | **Infrastructure** | |
-| `config` | Loads typed configuration from environment variables (and an optional .env file for local development). |
-| `crypt` | Locks small secrets (broker tokens) with a 32-byte key before they are stored. |
-| `db` | Everything Postgres: the connection pool, migrations (migrations/*.sql) and the typed queries that sqlc generates from queries/*.sql. |
+| `config` | Loads typed config from env vars (and .env in dev). |
+| `crypt` | Encrypts small secrets at rest with a 32-byte key (secretbox; stored as nonce \|\| ciphertext). |
+| `db` | Everything Postgres: pool, migrations and sqlc queries. |
 | `httpserver` | Builds the Gin router both binaries use (middleware, /healthz, /readyz, UI fallback) and runs it with graceful shutdown. |
 | `logger` | Builds the process-wide slog logger. |
 | `messaging` | Wraps NATS: the server embedded in marketd and the client connection used by both binaries. |
-| `scheduler` | Wraps gocron v2 with the conventions every job in the system follows: IST timezone, no overlapping runs, logging, panic recovery and context cancellation on shutdown. |
-| `ui` | Serves the Angular app embedded into the trader binary at build time. |
+| `scheduler` | Wraps gocron v2: IST, no overlapping runs, logging and panic recovery. |
+| `ui` | Serves the Angular build that `make web` copies into dist/. |
 <!-- END GENERATED:table -->
 
 Hand-written notes the generator cannot know:

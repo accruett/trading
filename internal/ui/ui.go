@@ -1,5 +1,4 @@
-// Package ui serves the Angular app embedded into the trader binary at build
-// time. The Angular build output is copied into dist/ by `make web`.
+// Package ui serves the Angular build that `make web` copies into dist/.
 package ui
 
 import (

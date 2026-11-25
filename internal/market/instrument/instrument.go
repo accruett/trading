@@ -1,7 +1,5 @@
-// Package instrument keeps today's tradable instruments (stocks, indices,
-// futures, options) in Postgres. marketd replaces the whole set once a day
-// from the broker. Broker-specific code implements Fetcher; this package
-// imports no broker SDK.
+// Package instrument keeps today's tradable instruments in Postgres, replaced
+// daily from the broker's Fetcher.
 package instrument
 
 import (

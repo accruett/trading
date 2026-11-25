@@ -36,7 +36,7 @@ sequenceDiagram
 | --- | -------- | --------------------------------------------------------- | -------------------------- |
 | 5   |          | [`home/home.ts`](../../../web/src/app/pages/home/home.ts) | Shows it on the home page. |
 
-This is the reference feature package: a job (`heartbeat.go`) plus routes
+The reference feature package: a job (`heartbeat.go`) plus routes
 (`handler.go`) on `db.Queries`.
 
 ## Data

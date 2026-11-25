@@ -7,7 +7,7 @@ setup and deployment; this file covers the rules and workflows for changing code
 
 Algorithmic trading platform for Indian markets (Zerodha Kite). Go module
 `github.com/accruett/trading`, two binaries plus Postgres 17/TimescaleDB and an
-Angular UI. Currently **infrastructure only**; features are built on top.
+Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles.
 
 - `cmd/marketd`: hosts embedded NATS + JetStream, owns market data. Health on `:8081`.
 - `cmd/trader`: Gin API (`/api/v1`) + embedded Angular UI on `:8080`, trading
@@ -86,6 +86,10 @@ Run `make fmt lint test` after Go changes; `make sqlc-check` if SQL changed.
   Errors are JSON `{"error": "..."}`; attach the real error with `c.Error(err)`
   (logged, never sent to the client).
 - **Transactions**: `pgx.BeginFunc` + `db.New(tx)`.
+- **SQL**: queries go in `internal/db/queries/*.sql` → `make sqlc`. Hot paths
+  (`COPY`, bulk upserts, Timescale functions) are hand-written pgx in the
+  owning feature package, on the same pool.
+- **Jobs**: register through `scheduler.Cron/Every`; honour the job `ctx`.
 - **NATS subjects**: `<domain>.v<N>.<type>[.<qualifier>...]`; incompatible
   changes get a new version side by side.
 - **Lifecycle**: `defer` each component's cleanup right after it starts so

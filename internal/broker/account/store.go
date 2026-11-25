@@ -1,6 +1,4 @@
-// Package account stores each user's broker API credentials. The API
-// secret is encrypted with internal/crypt; Store is the only code that sees
-// the ciphertext, and every lookup is scoped to a user ID.
+// Package account stores each user's broker API credentials, secret encrypted.
 package account
 
 import (
