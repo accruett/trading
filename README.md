@@ -126,7 +126,8 @@ The UI at `:8080` is whatever was last copied into `internal/ui/dist`; run
 `make web` once (or use `make web-dev`) to see it. In dev mode Gin prints every
 registered route at startup.
 
-To connect Zerodha, create a Kite Connect app at <https://developers.kite.trade>
+To connect Zerodha, create your own Kite Connect app (this repo ships no API
+keys) at <https://developers.kite.trade>
 with redirect URL `http://localhost:8080/api/v1/broker-sessions/zerodha/callback`
 (your host in production), save its API key and secret under Settings → Brokers,
 then click Connect. Kite access tokens expire daily at 06:00 IST.
@@ -175,3 +176,43 @@ sudo systemctl restart trader
 ```
 
 Postgres runs from `deploy/docker-compose.yml` (or a managed instance; point `DB_URL` at it).
+
+### Production checklist
+
+The defaults are for local development. Before exposing a server:
+
+- **Secrets**: set a strong `PG_PASSWORD` (and the same in `DB_URL`), and a fresh
+  `SECRETS_KEY` (`openssl rand -base64 32`). Keep `/etc/trading/trading.env` mode 600.
+- **HTTPS is required**: in prod the session cookies are `Secure`, so login does
+  not work over plain HTTP. Put a reverse proxy (Caddy, nginx) with a TLS
+  certificate in front of the trader.
+- **Bind to localhost**: set `HTTP_ADDR=127.0.0.1:8080` and
+  `MARKETD_HEALTH_ADDR=127.0.0.1:8081` so only the proxy reaches the apps.
+  Postgres and NATS already listen on `127.0.0.1` only.
+- **Firewall**: open only SSH (ideally limited to your IP), 80 and 443.
+- **Kite redirect URL**: `https://<your-host>/api/v1/broker-sessions/zerodha/callback`.
+- **Backups**: snapshot the Postgres volume or run `pg_dump` on a schedule.
+
+Minimal Caddy example (gets and renews the certificate automatically):
+
+```
+trade.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+## Disclaimer
+
+This software is provided for educational and personal use. It is **not
+investment advice**. Trading involves risk of financial loss; you are solely
+responsible for any orders it places and for complying with your broker's terms
+and applicable regulations. It comes with no warranty (see [LICENSE](LICENSE)).
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE): you may use, study and modify it for
+any noncommercial purpose, including running it to trade your own personal
+account. Selling it, offering it as a paid service, or using it in a business
+requires a separate license from the author.
+
+Security issues: see [SECURITY.md](SECURITY.md).

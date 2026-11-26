@@ -1,0 +1,2 @@
+# false positive: fake test secret in an integration test
+5529599ac600baf0f294ad5a57d05be251195b25:internal/brokeraccount/store_integration_test.go:generic-api-key:60
