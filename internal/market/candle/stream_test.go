@@ -85,6 +85,15 @@ func TestPublishDedupAndConsume(t *testing.T) {
 	if want := "market.v1.candle.5m.408065"; raw.Subject != want {
 		t.Errorf("subject = %q, want %q", raw.Subject, want)
 	}
+	// The wire format: tf as its label, snake_case fields like the tick JSON.
+	var wire map[string]any
+	if err := json.Unmarshal(raw.Data, &wire); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if wire["tf"] != "5m" || wire["token"] != float64(408065) || wire["close_paise"] != float64(187600) {
+		t.Errorf("wire = %s, want tf \"5m\", token and close_paise in snake_case", raw.Data)
+	}
+
 	var got candle.Message
 	if err := json.Unmarshal(raw.Data, &got); err != nil {
 		t.Fatalf("decode: %v", err)

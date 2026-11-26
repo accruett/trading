@@ -2,27 +2,46 @@
 package candle
 
 import (
+	"fmt"
 	"sync"
 	"time"
 )
 
 // Candle is one OHLCV bar of one instrument; prices are in paise.
 type Candle struct {
-	Token      uint32
-	StartAt    time.Time
-	OpenPaise  int64
-	HighPaise  int64
-	LowPaise   int64
-	ClosePaise int64
-	Volume     int64
+	Token      uint32    `json:"token"`
+	StartAt    time.Time `json:"start_at"`
+	OpenPaise  int64     `json:"open_paise"`
+	HighPaise  int64     `json:"high_paise"`
+	LowPaise   int64     `json:"low_paise"`
+	ClosePaise int64     `json:"close_paise"`
+	Volume     int64     `json:"volume"`
 }
 
-// TimeFrame is a candle length.
+// TimeFrame is a candle length; in JSON it is its label, e.g. "1m".
 type TimeFrame int
+
+var labels = [...]string{"1m", "5m", "15m", "1h", "1d"}
 
 // String is the subject/DB label of tf, e.g. "1m".
 func (tf TimeFrame) String() string {
-	return [...]string{"1m", "5m", "15m", "1h", "1d"}[tf]
+	return labels[tf]
+}
+
+// MarshalText encodes tf as its label.
+func (tf TimeFrame) MarshalText() ([]byte, error) {
+	return []byte(tf.String()), nil
+}
+
+// UnmarshalText decodes a label such as "1m".
+func (tf *TimeFrame) UnmarshalText(b []byte) error {
+	for i, l := range labels {
+		if l == string(b) {
+			*tf = TimeFrame(i)
+			return nil
+		}
+	}
+	return fmt.Errorf("unknown timeframe %q", b)
 }
 
 // Timeframes the Builder makes.

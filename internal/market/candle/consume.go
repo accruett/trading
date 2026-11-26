@@ -7,11 +7,14 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/accruett/trading/internal/db"
 	"github.com/nats-io/nats.go/jetstream"
+
+	"github.com/accruett/trading/internal/db"
 )
 
-func Consume(ctx context.Context, js jetstream.JetStream, queries *db.Queries, log *slog.Logger) (jetstream.ConsumeContext, error) {
+// Consume decodes and acks every candle on the stream (storing comes later)
+// until the returned ConsumeContext is stopped.
+func Consume(ctx context.Context, js jetstream.JetStream, _ *db.Queries, log *slog.Logger) (jetstream.ConsumeContext, error) {
 	cons, err := js.CreateOrUpdateConsumer(ctx, StreamName, jetstream.ConsumerConfig{
 		Durable:       "marketd-candle-store",
 		FilterSubject: SubjectAll,

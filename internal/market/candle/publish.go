@@ -8,11 +8,13 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 )
 
+// Message is the payload of a completed-candle message.
 type Message struct {
 	TimeFrame TimeFrame `json:"tf"`
 	Candle
 }
 
+// Publish stores one completed candle in JetStream and waits for the server's ack.
 func Publish(ctx context.Context, js jetstream.JetStream, c Candle, tf TimeFrame) error {
 	data, err := json.Marshal(Message{tf, c})
 	if err != nil {

@@ -64,5 +64,3 @@ JSON is logged and terminated (not redelivered).
 - The builder is not linked to `Publish`: the stream stays empty.
 - The consumer does not store candles: it only decodes and acks.
 - The session is set only at start, as in trader.
-- `tf` in the payload is the `TimeFrame` number, and candle fields use Go
-  names (`Token`, `StartAt`, …), unlike the snake_case tick JSON.
