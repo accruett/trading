@@ -69,7 +69,9 @@ func (b *Builder) BuildFromTick(t ticker.Tick) {
 		}
 		c.Volume += vol
 
-		b.cache.Set(*c, tf)
+		if b.cache != nil {
+			b.cache.Set(*c, tf)
+		}
 	}
 }
 

@@ -27,6 +27,9 @@ day-total volume; the first tick of a token in a session adds 0. A late tick
 still updates the longer ones it falls in. The last candle returned by `Last`
 may still be forming.
 
+marketd runs the same Builder without a cache: see
+[candle stream](candle-stream.md).
+
 The session comes from `calendar.SessionOn` once, at trader start. With no
 session (weekend, holiday) every tick is dropped.
 

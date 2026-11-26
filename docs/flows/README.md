@@ -22,13 +22,14 @@ README.
 
 ## market/
 
-| Flow                                             | Trigger                         | Runs in          |
-| ------------------------------------------------ | ------------------------------- | ---------------- |
-| [Instruments sync](market/instruments-sync.md)   | marketd start + daily 08:30 IST | marketd          |
-| [Live ticks](market/live-ticks.md)               | trading session window          | marketd          |
-| [Ticker status](market/ticker-status.md)         | every 15 s                      | marketd → trader |
-| [Live prices in trader](market/live-prices.md)   | NATS `market.v1.tick.>`         | trader           |
-| [Live candles in trader](market/live-candles.md) | NATS `market.v1.tick.>`         | trader           |
+| Flow                                                | Trigger                                 | Runs in          |
+| --------------------------------------------------- | --------------------------------------- | ---------------- |
+| [Instruments sync](market/instruments-sync.md)      | marketd start + daily 08:30 IST         | marketd          |
+| [Live ticks](market/live-ticks.md)                  | trading session window                  | marketd          |
+| [Ticker status](market/ticker-status.md)            | every 15 s                              | marketd → trader |
+| [Live prices in trader](market/live-prices.md)      | NATS `market.v1.tick.>`                 | trader           |
+| [Live candles in trader](market/live-candles.md)    | NATS `market.v1.tick.>`                 | trader           |
+| [Candle stream in marketd](market/candle-stream.md) | marketd start + NATS `market.v1.tick.>` | marketd          |
 
 ## system/
 

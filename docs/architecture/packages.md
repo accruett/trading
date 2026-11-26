@@ -59,7 +59,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `broker/zerodha` | Implements login, instruments and the live ticker for Kite Connect; it is the only package that imports gokiteconnect. |
 | **market** | |
 | `market/calendar` | Knows NSE/BSE trading days and session times (IST), including holidays and special sessions such as Muhurat trading. |
-| `market/candle` | Builds OHLCV candles from live ticks and keeps them in memory. |
+| `market/candle` | Builds OHLCV candles from live ticks, keeps them in memory and publishes them on the CANDLES stream. |
 | `market/instrument` | Keeps today's tradable instruments in Postgres, replaced daily from the broker's Fetcher. |
 | `market/quote` | Keeps each instrument's latest tick in trader's memory (not stored: empty after a restart). |
 | `market/ticker` | Streams live broker ticks onto NATS during trading sessions (marketd) and decodes them for consumers (Subscribe, trader). |

@@ -1,0 +1,68 @@
+# Candle stream in marketd
+
+**Trigger:** marketd start (stream, consumer); every message on
+`market.v1.tick.>` (builder). **Runs in:** marketd.
+
+## How it works
+
+```mermaid
+sequenceDiagram
+  participant N as NATS (core)
+  participant S as ticker.Subscribe (marketd)
+  participant B as candle.Builder (no cache)
+  participant P as candle.Publish
+  participant J as JetStream CANDLES
+  participant C as candle.Consume
+  N-->>S: market.v1.tick.#lt;token#gt; (JSON Tick)
+  S->>B: BuildFromTick(tick)
+  B->>B: same as trader's builder, nothing kept
+  Note over B,P: not linked yet: nothing calls Publish
+  P->>J: market.v1.candle.#lt;tf#gt;.#lt;token#gt; (JSON Message, msg id tf-token-start)
+  J-->>C: durable consumer marketd-candle-store
+  C->>C: decode, then Ack (bad JSON: Term)
+```
+
+marketd runs the same `candle.Builder` as trader (see
+[live candles](live-candles.md)) with a nil cache, so the candles it builds
+are not kept anywhere yet.
+
+At start, marketd creates (or updates) the `CANDLES` stream: file storage,
+subjects `market.v1.candle.>`, messages kept 24 h. `Publish` sets the message
+id to `<tf>-<token>-<start unix>`; the stream drops a second message with the
+same id inside its 59 s duplicate window, so a retried publish of a candle is
+stored once. A forming candle published again within the window with the same
+id is dropped too.
+
+The durable consumer `marketd-candle-store` (explicit ack, 30 s ack wait, up to
+10 deliveries) decodes each message and acks it. A message that is not valid
+JSON is logged and terminated (not redelivered).
+
+## Code path
+
+**marketd**
+
+| #   | Function               | File                                                              | What                                                                                               |
+| --- | ---------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 1   | `serve()` step 2       | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Builder with no cache, today's session, tick subscription; stream; consumer (stopped on shutdown). |
+| 2   | `BuildFromTick`        | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Same as trader; skips the cache when it is nil.                                                    |
+| 3   | `CreateOrUpdateStream` | [`candle/stream.go`](../../../internal/market/candle/stream.go)   | The `CANDLES` stream config; `subject(tf, token)`.                                                 |
+| 4   | `Publish`              | [`candle/publish.go`](../../../internal/market/candle/publish.go) | Marshals `Message` (`tf` + candle), publishes with the dedup message id. No callers yet.           |
+| 5   | `Consume`              | [`candle/consume.go`](../../../internal/market/candle/consume.go) | Creates the durable consumer, decodes, acks.                                                       |
+
+## Data
+
+- Subscribes `market.v1.tick.>`.
+- JetStream stream `CANDLES` (`market.v1.candle.<tf>.<token>`), consumer
+  `marketd-candle-store`. No tables yet.
+
+## Config
+
+- `NATS_STORE_DIR` (where the embedded server keeps JetStream files).
+
+## Gaps
+
+- The builder is not linked to `Publish`: the stream stays empty.
+- The consumer does not store candles: it only decodes and acks.
+- The session is set only at start, as in trader.
+- `tf` in the payload is the `TimeFrame` number, and candle fields use Go
+  names (`Token`, `StartAt`, …), unlike the snake_case tick JSON.

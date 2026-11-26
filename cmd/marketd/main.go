@@ -11,14 +11,19 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
 	"github.com/accruett/trading/internal/logger"
+	"github.com/accruett/trading/internal/market/calendar"
+	"github.com/accruett/trading/internal/market/candle"
+	"github.com/accruett/trading/internal/market/ticker"
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
 	"github.com/accruett/trading/internal/system/buildinfo"
+	"github.com/nats-io/nats.go/jetstream"
 )
 
 func main() {
@@ -75,7 +80,27 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 		return err
 	}
 	defer messaging.Close(nc)
-	// JetStream streams are created here, e.g. js.CreateOrUpdateStream(...).
+
+	candleBuilder := candle.NewBuilder(nil)
+	if s, ok := calendar.SessionOn(time.Now()); ok {
+		candleBuilder.SetSession(s)
+	}
+	if _, err := ticker.Subscribe(nc, ticker.SubjectAll, candleBuilder.BuildFromTick, log.With("component", "candles")); err != nil {
+		return err
+	}
+
+	js, err := jetstream.New(nc)
+	if err != nil {
+		return fmt.Errorf("jetstream: %w", err)
+	}
+	if err := candle.CreateOrUpdateStream(ctx, js); err != nil {
+		return err
+	}
+	cc, err := candle.Consume(ctx, js, queries, log.With("component", "candle-store"))
+	if err != nil {
+		return err
+	}
+	defer cc.Stop()
 
 	// 3. Ticker source (ticker.go). Built here because the step 4 job saves
 	// its status; started in step 5, once setup can no longer fail.

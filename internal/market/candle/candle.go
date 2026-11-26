@@ -1,4 +1,4 @@
-// Package candle builds OHLCV candles from live ticks and keeps them in memory.
+// Package candle builds OHLCV candles from live ticks, keeps them in memory and publishes them on the CANDLES stream.
 package candle
 
 import (
@@ -19,6 +19,11 @@ type Candle struct {
 
 // TimeFrame is a candle length.
 type TimeFrame int
+
+// String is the subject/DB label of tf, e.g. "1m".
+func (tf TimeFrame) String() string {
+	return [...]string{"1m", "5m", "15m", "1h", "1d"}[tf]
+}
 
 // Timeframes the Builder makes.
 const (

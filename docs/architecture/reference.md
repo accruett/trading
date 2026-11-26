@@ -73,8 +73,11 @@ erDiagram
 Subjects follow `<domain>.v<N>.<type>[.<qualifier>]`; streams are created by
 `marketd` only.
 
-| Subject                  | Kind                   | Publisher      | Subscribers                                                                        | Payload                                                              |
-| ------------------------ | ---------------------- | -------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `market.v1.tick.<token>` | core NATS (not stored) | marketd ticker | trader (`market/quote`, `market/candle`, all tokens via `market.v1.tick.>`) | `ticker.Tick` JSON: `token`, `ltp_paise`, `volume`, `oi`, `at` (UTC) |
+| Subject                                                           | Kind                   | Publisher                                 | Subscribers                                                                                            | Payload                                                                                                                                                                      |
+| ----------------------------------------------------------------- | ---------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `market.v1.tick.<token>`                                          | core NATS (not stored) | marketd ticker                            | trader (`market/quote`, `market/candle`), marketd (`market/candle`); all tokens via `market.v1.tick.>` | `ticker.Tick` JSON: `token`, `ltp_paise`, `volume`, `oi`, `at` (UTC)                                                                                                         |
+| `market.v1.candle.<tf>.<token>` (`tf`: `1m` `5m` `15m` `1h` `1d`) | JetStream `CANDLES`    | marketd `candle.Publish` (no callers yet) | marketd consumer `marketd-candle-store` (acks, stores nothing yet)                                     | `candle.Message` JSON: `tf` (`TimeFrame` number), `Token`, `StartAt` (UTC), `OpenPaise`, `HighPaise`, `LowPaise`, `ClosePaise`, `Volume`; msg id `<tf>-<token>-<start unix>` |
 
-No JetStream streams yet.
+| Stream    | Subjects             | Storage | Max age | Duplicate window | Consumers                                                                        |
+| --------- | -------------------- | ------- | ------- | ---------------- | -------------------------------------------------------------------------------- |
+| `CANDLES` | `market.v1.candle.>` | file    | 24 h    | 59 s             | `marketd-candle-store` (durable, explicit ack, 30 s ack wait, max 10 deliveries) |

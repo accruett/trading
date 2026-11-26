@@ -1,0 +1,29 @@
+package candle
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/nats-io/nats.go/jetstream"
+)
+
+type Message struct {
+	TimeFrame TimeFrame `json:"tf"`
+	Candle
+}
+
+func Publish(ctx context.Context, js jetstream.JetStream, c Candle, tf TimeFrame) error {
+	data, err := json.Marshal(Message{tf, c})
+	if err != nil {
+		return fmt.Errorf("candle marshal: %w", err)
+	}
+
+	// Same candle published twice (retry) inside the Duplicates window is dropped.
+	msgID := fmt.Sprintf("%s-%d-%d", tf, c.Token, c.StartAt.Unix())
+
+	if _, err := js.Publish(ctx, subject(tf, c.Token), data, jetstream.WithMsgID(msgID)); err != nil {
+		return fmt.Errorf("candle publish: %w", err)
+	}
+	return nil
+}
