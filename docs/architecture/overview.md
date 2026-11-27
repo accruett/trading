@@ -1,7 +1,8 @@
 # Overview
 
-Two Go binaries that never call each other directly. They share only Postgres
-and NATS. Packages: [`packages.md`](packages.md). Tables, subjects and routes:
+Two Go binaries today, `marketd` and `trader`, with `engine` and `guardian`
+planned. They never call each other directly and share only Postgres and NATS.
+Packages: [`packages.md`](packages.md). Tables, subjects and routes:
 [`reference.md`](reference.md). Each flow: [`../flows/`](../flows/README.md).
 
 The picture of every flow is the [flow map](flow-map.svg).

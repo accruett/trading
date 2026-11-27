@@ -10,8 +10,12 @@ Algorithmic trading platform for Indian markets (Zerodha Kite). Go module
 Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles.
 
 - `cmd/marketd`: hosts embedded NATS + JetStream, owns market data. Health on `:8081`.
-- `cmd/trader`: Gin API (`/api/v1`) + embedded Angular UI on `:8080`, trading
-  logic, owns migrations (`trader migrate up|down|status`).
+- `cmd/trader`: Gin API (`/api/v1`) + embedded Angular UI on `:8080`, owns
+  migrations (`trader migrate up|down|status`); backtests will run here.
+- Planned, not built: `cmd/engine` (strategies, orders, risk,
+  reconciliation) and `cmd/guardian` (kill switch, emergency exits). Trading
+  logic goes there, never into trader, so trader deploys never interrupt live
+  trading.
 - `internal/<name>`: shared infrastructure, flat (`config`, `crypt`, `db`,
   `httpserver`, `logger`, `messaging`, `scheduler`, `ui`).
 - `internal/<domain>/<feature>`: features, grouped by business domain:
@@ -42,7 +46,7 @@ Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles.
 - **Never edit an applied migration**; add a new one (`make migration name=...`).
   Fix forward; `migrate down` is refused in prod.
 - Servers never migrate on start, and refuse to start with pending migrations.
-- The two binaries talk **only via NATS subjects and Postgres**, never directly.
+- The binaries talk **only via NATS subjects and Postgres**, never directly.
 - Only `marketd` creates/updates JetStream streams (`js.CreateOrUpdateStream`
   in its `serve()` right after the NATS client connects).
 

@@ -52,7 +52,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 |---|---|
 | **Commands** | |
 | `cmd/marketd` | Hosts the embedded NATS server and owns market data. |
-| `cmd/trader` | Serves the API and UI, runs trading logic and owns migrations. |
+| `cmd/trader` | Serves the API and UI and owns migrations. |
 | **broker** | |
 | `broker/account` | Stores each user's broker API credentials, secret encrypted. |
 | `broker/session` | Connects a user's broker account: login, encrypted access token, status and logout. |

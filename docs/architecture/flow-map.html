@@ -56,21 +56,23 @@ svg { display: block; margin: 0 auto; font-family: var(--sans); }
 .legend-text { fill: var(--fg); font-size: 12.5px; }
 </style>
 
-<div class="wrap"><svg id="map" role="img" aria-label="Flow map: marketd and trader side by side with shared NATS and Postgres in the middle"></svg></div>
+<div class="wrap"><svg id="map" role="img" aria-label="Flow map: marketd and trader side by side with shared NATS and Postgres in the middle, then the planned engine and guardian"></svg></div>
 
 <script>
 const W = 210, ROW = 84, BAND_HEAD = 34, BAND_PAD = 14, TOP = 180;
-const COLX = { M: [40, 300], S: [625], T: [930, 1190] };
+const COLX = { M: [40, 300], S: [625], T: [930, 1190], E: [1500], G: [1790] };
 const LANES = [
   { id: "M", x: 20, w: 510, title: "cmd/marketd", sub: "market data · hosts NATS · health :8081" },
   { id: "S", x: 590, w: 280, title: "SHARED", sub: "NATS + Postgres only" },
-  { id: "T", x: 910, w: 510, title: "cmd/trader", sub: "API + UI :8080 · trading · migrations" },
+  { id: "T", x: 910, w: 510, title: "cmd/trader", sub: "API + UI :8080 · backtests · migrations" },
+  { id: "E", x: 1480, w: 250, title: "cmd/engine", sub: "planned" },
+  { id: "G", x: 1770, w: 250, title: "cmd/guardian", sub: "planned" },
 ];
 const BANDS = [
   ["START-UP", "START-UP"],
   ["REFERENCE DATA", "LOGIN · BROKER SETUP"],
   ["LIVE TICKS", "HOME PAGE · LIVE STATUS"],
-  ["CANDLES", "TRADING"],
+  ["CANDLES", "BACKTESTING · OPERATIONS", "TRADING", "SAFETY"],
 ];
 
 // id, lane, band, col, row, status, shape, text ("|" = new line)
@@ -137,13 +139,14 @@ const N = [
   ["m_ccons","M",3,1,2,"done","box","candle consumer|durable · upserts candles"],
   ["s_candle","S",3,0,1,"done","stream","CANDLES|market.v1.candle.<tf>.<token>"],
   ["s_candles","S",3,0,2,"done","db","candles|hypertable · upsert per bar"],
-  ["t_strat","T",3,0,0,"plan","box","Strategies"],
-  ["t_bt","T",3,1,0,"plan","box","Backtesting"],
-  ["t_paper","T",3,0,1,"plan","box","Paper trading"],
-  ["t_risk","T",3,1,1,"plan","box","Risk controls"],
-  ["t_live","T",3,0,2,"plan","box","Go live"],
-  ["t_ops","T",3,1,2,"plan","box","Operations"],
-  ["t_jobs","T",3,0,3,"plan","box","Job monitor"],
+  ["t_bt","T",3,0,0,"plan","box","Backtesting"],
+  ["t_ops","T",3,1,0,"plan","box","Operations"],
+  ["t_jobs","T",3,0,1,"plan","box","Job monitor"],
+  ["e_strat","E",3,0,0,"plan","box","Strategies"],
+  ["e_paper","E",3,0,1,"plan","box","Paper trading"],
+  ["e_risk","E",3,0,2,"plan","box","Risk controls"],
+  ["e_live","E",3,0,3,"plan","box","Go live"],
+  ["g_guard","G",3,0,0,"plan","box","Guardian"],
 ];
 
 // from, to, label
@@ -183,7 +186,7 @@ function groupOf(id, shape) {
 const bandRows = BANDS.map((_, b) => Math.max(1, ...N.filter(n => n[2] === b).map(n => n[4] + 1)));
 const bandTop = []; let y = TOP;
 bandRows.forEach((r, b) => { bandTop[b] = y; y += BAND_HEAD + r * ROW + BAND_PAD; });
-const HEIGHT = y + 20, WIDTH = 1440;
+const HEIGHT = y + 20, WIDTH = 2040;
 
 const nodes = {};
 N.forEach(([id, lane, band, col, row, status, shape, text]) => {
@@ -239,9 +242,9 @@ LANES.forEach(l => {
   el("text", { x: l.x + 16, y: laneTop + 10, class: "lane-title" }).textContent = l.title;
   el("text", { x: l.x + 16 + (l.title.length * 9.6) + 10, y: laneTop + 10, class: "lane-sub" }).textContent = l.sub;
 });
-BANDS.forEach(([mt, tt], b) => {
+BANDS.forEach(([mt, tt, et, gt], b) => {
   const yy = bandTop[b];
-  [["M", mt], ["T", tt]].forEach(([lid, t]) => {
+  [["M", mt], ["T", tt], ["E", et], ["G", gt]].forEach(([lid, t]) => {
     if (!t) return;
     const l = LANES.find(x => x.id === lid);
     el("line", { x1: l.x + 12, x2: l.x + l.w - 12, y1: yy + 4, y2: yy + 4, class: "band-line" });

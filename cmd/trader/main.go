@@ -1,4 +1,4 @@
-// Command trader serves the API and UI, runs trading logic and owns migrations.
+// Command trader serves the API and UI and owns migrations.
 //
 //	trader [serve]                  start the server (default)
 //	trader migrate up|down|status   manage the database schema

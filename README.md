@@ -4,7 +4,8 @@ Algorithmic trading platform for Indian markets (Zerodha Kite). Equity first,
 options later; paper and live trading; backtesting on historical candles.
 
 Built so far: infrastructure, broker login, live ticks and in-memory candles.
-Strategies, OMS and backtesting come next.
+Next: strategies, orders and risk (in a planned `engine` binary) and
+backtesting (in trader).
 
 ## Architecture
 
@@ -27,7 +28,7 @@ Two Go binaries from one repo, plus Postgres/TimescaleDB:
                  ┌──────────────────────────────┐       ┌────────────────────────┴─────┐
                  │ Postgres 17 + TimescaleDB    │◀──────│ trader                       │
                  │ (docker container)           │       │  Gin API /api/v1 + Angular UI│
-                 └──────────────────────────────┘       │  strategies / OMS (features) │
+                 └──────────────────────────────┘       │  backtests (planned)         │
                                                         │  owns migrations             │
                                                         │  /healthz /readyz  :8080     │
                                                         └──────────────────────────────┘
@@ -35,14 +36,17 @@ Two Go binaries from one repo, plus Postgres/TimescaleDB:
 
 - **marketd** owns NATS and all market data. It changes rarely and is deployed
   only outside market hours, so redeploying the trader never interrupts the feed.
-- **trader** runs everything else. It starts and serves the UI even when marketd
+- **trader** runs everything users touch. It starts and serves the UI even when marketd
   is down, and reconnects to NATS when it comes back (`/readyz` shows 503 meanwhile).
 - The binaries communicate **only through NATS subjects and Postgres**, never directly.
+- **Planned:** `engine` (strategies, orders, risk, reconciliation) and `guardian`
+  (kill switch, emergency exits), as separate binaries so a trader deploy never
+  interrupts live trading.
 
 ### Flow map
 
-Every flow end to end, marketd on the left, trader on the right, NATS and
-Postgres between them. Solid boxes are built, amber is in progress, dashed is
+Every flow end to end: marketd on the left, NATS and Postgres, trader, then the
+planned engine and guardian on the right. Solid boxes are built, amber is in progress, dashed is
 planned (numbers are roadmap tasks).
 
 ![Flow map: marketd and trader side by side with shared NATS and Postgres](docs/architecture/flow-map.svg)
