@@ -143,6 +143,7 @@ then click Connect. Kite access tokens expire daily at 06:00 IST.
 | `make web-test`                  | Angular unit tests (Vitest, once); `cd web && npm test` for watch mode |
 | `make test-integration`          | DB integration tests (`//go:build integration`)                        |
 | `make check`                     | sqlc-check + arch-check + lint + Go and Angular tests (CI)             |
+| `make security-check`            | govulncheck + npm audit + gitleaks git-history scan (needs network)    |
 | `make build`                     | Angular + both binaries into `bin/` with version info                  |
 
 ## Conventions

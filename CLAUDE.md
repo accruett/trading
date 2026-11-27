@@ -59,6 +59,7 @@ make up                # start local Postgres (docker compose, needs .env)
 make migrate-up        # apply migrations
 make test-integration  # //go:build integration tests; needs `make up` + migrated DB
 make web-test          # Angular unit tests (Vitest)
+make security-check    # govulncheck + npm audit + gitleaks history scan (needs network)
 go test -race -run TestName ./internal/<pkg>   # single test
 ```
 

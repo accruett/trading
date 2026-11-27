@@ -12,6 +12,8 @@ LDFLAGS    := -s -w -X $(BI).Version=$(VERSION) -X $(BI).Commit=$(COMMIT) -X $(B
 GOLANGCI := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 GOOSE    := go run github.com/pressly/goose/v3/cmd/goose@v3.29.0
 DLV      := go run github.com/go-delve/delve/cmd/dlv@v1.27.2
+VULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
+GITLEAKS  := go run github.com/zricethezav/gitleaks/v8@v8.30.1
 
 COMPOSE   := docker compose --env-file .env -f deploy/docker-compose.yml
 WEB_OUT   := web/dist/web/browser
@@ -19,7 +21,7 @@ EMBED_DIR := internal/ui/dist
 
 .PHONY: help up down pgadmin db-shell migrate-up migrate-down migrate-status migration \
         sqlc sqlc-check arch arch-check web web-dev web-test build build-go run-marketd run-trader debug-trader \
-        fmt lint test test-integration check clean
+        fmt lint test test-integration check security-check clean
 
 help: ## list targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -110,6 +112,13 @@ test-integration: ## integration tests against the local DB (needs `make up`)
 	set -a; source .env; set +a; go test -tags integration -count=1 ./...
 
 check: sqlc-check arch-check lint test web-test ## everything CI should run
+
+# ---------- security ----------
+security-check: ## govulncheck + npm audit + gitleaks git-history scan (needs network)
+	$(VULNCHECK) ./...
+	@test -d web/node_modules || (cd web && npm ci)
+	cd web && npm audit --omit=dev
+	$(GITLEAKS) git --no-banner -v .
 
 clean: ## remove build output (keeps the DB volume and NATS data)
 	rm -rf bin web/dist
