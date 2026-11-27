@@ -14,17 +14,36 @@ sequenceDiagram
   J->>Z: on marketd start, then daily 08:30 IST
   Z->>K: GET /instruments (no API key or token)
   K-->>Z: CSV, all exchanges
-  Z->>Z: keep NSE, BSE, NFO, BFO; rupees → paise; expiry → date
-  Z-->>J: []Instrument (empty → error, table kept)
-  J->>S: Replace(list)
-  S->>D: one tx: DELETE instruments + COPY new rows
+  Z->>Z: Kite exchange/segment → platform segment (drop the rest); rupees → paise; expiry → date
+  Z-->>J: []Instrument (empty → error, tables kept)
+  J->>S: Sync(list, "zerodha")
+  S->>D: one tx: upsert instruments (batch, RETURNING id)
+  S->>D: DELETE broker_instruments WHERE broker
+  S->>D: COPY broker_instruments with those ids
 ```
 
-The table mirrors today's file: expired contracts disappear on the next sync,
-so nothing may hold a foreign key to `instruments`. A failed first sync is
-logged and marketd starts anyway with yesterday's rows. CDS is skipped because
-its ₹0.0025 tick doesn't fit paise. The download gets a 1-minute timeout
-(gokiteconnect's default is 7s).
+`instruments` has one row per contract with our own `id`, found or created by
+its natural key `(segment, exchange_token, expiry)`, so an id never changes
+and rows are never deleted: candles and later orders can reference them.
+`broker_instruments` maps each broker's token onto that id and is rebuilt from
+the broker's dump on every sync, so it always matches today's file (a token
+Kite reassigns follows on the next sync). An instrument is tradable today
+when it has a `broker_instruments` row.
+
+Kite's codes become platform segments in `zerodha.segment`: `NSE` → `NSE_EQ`,
+`NFO` → `NSE_FO`, `BSE` → `BSE_EQ`, `BFO` → `BSE_FO`, segment `INDICES` on
+NSE/BSE → `NSE_INDEX`/`BSE_INDEX`. Everything else is skipped (CDS because its
+₹0.0025 tick doesn't fit paise, MCX). Indices are keyed by Kite's exchange
+token for now.
+
+Two things are logged as warnings and do not stop the sync: a dump row whose
+natural key repeats an earlier row is skipped (it would map one instrument
+twice and break `UNIQUE (broker, instrument_id)`), and an existing row whose
+`tradingsymbol` changes is reported, since for the same contract that can mean
+the exchange reused the token and the id now points at a different listing.
+A failed first sync is logged and marketd starts anyway with
+yesterday's mappings. The download gets a 1-minute timeout (gokiteconnect's
+default is 7s).
 
 ## Code path
 
@@ -32,15 +51,16 @@ its ₹0.0025 tick doesn't fit paise. The download gets a 1-minute timeout
 
 | #   | Function                           | File                                                                            | What                                                                                                                         |
 | --- | ---------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `scheduleJobs()`                   | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go)                               | `instrument.Schedule(ctx, sched, instrument.NewStore(pool), zerodha.Instruments, log)`.                                      |
+| 1   | `scheduleJobs()`                   | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go)                               | `instrument.Schedule(ctx, sched, instrument.NewStore(pool), zerodha.Broker, zerodha.Instruments, log)`.                       |
 | 2   | `Schedule`                         | [`instrument/sync.go`](../../../internal/market/instrument/sync.go)             | Runs `refresh` once now (a failure is only logged), then on cron `30 8 * * *`. `refresh` refuses an empty list (`errEmpty`). |
-| 3   | `Instruments` → `fetchInstruments` | [`zerodha/instrument.go`](../../../internal/broker/zerodha/instrument.go)       | No API key, 1-minute timeout, keeps NSE/BSE/NFO/BFO; `toInstrument` (`toPaise`, `dateUTC`).                                  |
-| 4   | `Replace`                          | [`instrument/store.go`](../../../internal/market/instrument/store.go)           | `pgx.BeginFunc`, `DELETE` + `CopyFrom`. Hand-written pgx, not sqlc (bulk load).                                              |
+| 3   | `Instruments` → `fetchInstruments` | [`zerodha/instrument.go`](../../../internal/broker/zerodha/instrument.go)       | No API key, 1-minute timeout, keeps rows `segment` maps; `toInstrument` (`toPaise`, `dateUTC`).                             |
+| 4   | `Sync` → `upsert`                  | [`instrument/store.go`](../../../internal/market/instrument/store.go)           | `dedup`, then `pgx.BeginFunc` + `db.New(tx)`: sqlc `UpsertInstruments` (`:batchone`, returns id + old symbol), `DeleteBrokerInstruments`, `InsertBrokerInstruments` (`:copyfrom`). Returns `SyncResult` (duplicates, renames) for `refresh` to log. |
 | 5   | `Instrument`, `Fetcher`            | [`instrument/instrument.go`](../../../internal/market/instrument/instrument.go) | Types. `Fetcher` is the function type that keeps `gokiteconnect` out of this package.                                        |
 
 ## Data
 
-- Replaces all of `instruments` each run. No NATS.
+- Upserts `instruments` (never deletes); deletes and re-inserts the broker's
+  `broker_instruments` rows. No NATS.
 
 ## Config
 
@@ -48,4 +68,6 @@ its ₹0.0025 tick doesn't fit paise. The download gets a 1-minute timeout
 
 ## Gaps
 
-- Nothing reads `instruments` yet.
+- Nothing reads `instruments` yet; the ticker and candles still use Kite tokens.
+- Indices use Kite's exchange token as their natural key; a second broker needs
+  a hand-kept index list to link to them.

@@ -1,5 +1,6 @@
-// Package instrument keeps today's tradable instruments in Postgres, replaced
-// daily from the broker's Fetcher.
+// Package instrument keeps the platform's instruments in Postgres: one row
+// per contract with our own id, and each broker's token mapped onto it,
+// synced daily from the broker's Fetcher.
 package instrument
 
 import (
@@ -7,16 +8,28 @@ import (
 	"time"
 )
 
-// Instrument is one tradable contract. Prices are in paise.
+// Platform segments. Each broker package translates its own exchange and
+// segment codes into these; tables and matching only see these values.
+const (
+	SegmentNseEq    = "NSE_EQ"
+	SegmentNseFo    = "NSE_FO"
+	SegmentBseEq    = "BSE_EQ"
+	SegmentBseFo    = "BSE_FO"
+	SegmentNseIndex = "NSE_INDEX"
+	SegmentBseIndex = "BSE_INDEX"
+)
+
+// Instrument is one contract in a broker's dump. Segment, ExchangeToken and
+// Expiry identify the platform row; BrokerToken and BrokerSymbol are the
+// broker's own. Prices are in paise.
 type Instrument struct {
-	Token         int64 // broker's instrument_token; the ticker websocket uses it
+	BrokerToken   string // the broker's id, e.g. Kite "738561"
+	BrokerSymbol  string // the broker's tradingsymbol, e.g. "INFY", "NIFTY26NOVFUT"
+	Segment       string // platform segment: SegmentNseEq, ...
 	ExchangeToken int64
-	Exchange      string // NSE, BSE, NFO, BFO
-	Symbol        string // tradingsymbol, e.g. "INFY", "NIFTY26NOVFUT"
-	Name          string
-	Segment       string
-	Type          string    // EQ, FUT, CE, PE, INDEX
 	Expiry        time.Time // a date (midnight UTC); zero when there is none
+	Name          string
+	Type          string // EQ, FUT, CE, PE (Kite lists indices as EQ: use Segment)
 	StrikePaise   int64
 	TickSizePaise int64
 	LotSize       int64

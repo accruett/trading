@@ -30,6 +30,7 @@ erDiagram
   users ||--o{ user_sessions : "has"
   users ||--o{ broker_accounts : "has (unique per broker)"
   broker_accounts ||--o| broker_sessions : "logged in as"
+  instruments ||--o{ broker_instruments : "mapped by (one per broker)"
   service_heartbeats {
     text service PK
     text instance PK
@@ -38,13 +39,19 @@ erDiagram
     timestamptz last_seen_at
   }
   instruments {
-    bigint instrument_token PK
-    text exchange "unique with tradingsymbol"
-    text tradingsymbol
+    bigint id PK "ours, never changes"
+    text segment "unique with exchange_token, expiry"
+    bigint exchange_token
     date expiry "NULL for cash/index"
+    text tradingsymbol "display only"
     bigint tick_size_paise
     bigint lot_size
-    timestamptz synced_at
+  }
+  broker_instruments {
+    text broker PK
+    text broker_token PK
+    bigint instrument_id FK "unique per broker"
+    text broker_symbol
   }
   ticker_status {
     text instance PK
@@ -75,9 +82,10 @@ erDiagram
 | `00003_users`              | `users`, `user_sessions`                                         |
 | `00004_broker_accounts`    | `broker_accounts` (secret stored encrypted)                      |
 | `00005_broker_sessions`    | `broker_sessions` (access token stored encrypted)                |
-| `00006_instruments`        | `instruments` (replaced daily by marketd; prices in paise)       |
+| `00006_instruments`        | `instruments` keyed by Kite token (replaced by `00010`)          |
 | `00007_ticker_status`      | `ticker_status` (marketd's ticker state, overwritten every 15 s) |
 | `00009_candles`            | `candles` (hypertable, 7-day chunks; upserted by marketd)        |
+| `00010_platform_instruments` | `instruments` with our own id (upserted daily, never deleted; prices in paise), `broker_instruments` (rebuilt per broker daily) |
 
 ## NATS subjects and streams
 

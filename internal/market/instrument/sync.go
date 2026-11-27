@@ -15,16 +15,16 @@ const (
 	syncCron = "30 8 * * *"
 )
 
-// errEmpty means the broker returned no instruments. Replacing the table
-// with nothing would wipe it, so refresh refuses.
+// errEmpty means the broker returned no instruments. Syncing nothing would
+// delete all of the broker's token mappings, so refresh refuses.
 var errEmpty = errors.New("instruments: broker returned none")
 
 // Schedule syncs instruments once now and then daily at syncCron. A failed
 // first sync is logged, not returned: marketd still starts when the broker
-// is down, and keeps yesterday's table until the next run.
-func Schedule(ctx context.Context, sched *scheduler.Scheduler, store *Store, fetch Fetcher, log *slog.Logger) error {
-	log = log.With("job", jobName)
-	job := func(ctx context.Context) error { return refresh(ctx, fetch, store, log) }
+// is down, and keeps yesterday's mappings until the next run.
+func Schedule(ctx context.Context, sched *scheduler.Scheduler, store *Store, broker string, fetch Fetcher, log *slog.Logger) error {
+	log = log.With("job", jobName, "broker", broker)
+	job := func(ctx context.Context) error { return refresh(ctx, broker, fetch, store, log) }
 
 	if err := job(ctx); err != nil {
 		log.Error("initial instruments sync failed", "err", err)
@@ -32,8 +32,8 @@ func Schedule(ctx context.Context, sched *scheduler.Scheduler, store *Store, fet
 	return sched.Cron(jobName, syncCron, job)
 }
 
-// refresh downloads today's instruments and replaces the table with them.
-func refresh(ctx context.Context, fetch Fetcher, store *Store, log *slog.Logger) error {
+// refresh downloads broker's instruments for today and syncs them.
+func refresh(ctx context.Context, broker string, fetch Fetcher, store *Store, log *slog.Logger) error {
 	list, err := fetch(ctx)
 	if err != nil {
 		return fmt.Errorf("fetch instruments: %w", err)
@@ -41,9 +41,20 @@ func refresh(ctx context.Context, fetch Fetcher, store *Store, log *slog.Logger)
 	if len(list) == 0 {
 		return errEmpty
 	}
-	if err := store.Replace(ctx, list); err != nil {
-		return err // already says "replace instruments: ..."
+	res, err := store.Sync(ctx, list, broker)
+	if err != nil {
+		return err // already says "sync <broker> instruments: ..."
 	}
-	log.Info("instruments synced", "count", len(list))
+	for _, in := range res.Duplicates {
+		log.Warn("instrument skipped: natural key repeats an earlier row",
+			"symbol", in.BrokerSymbol, "token", in.BrokerToken,
+			"segment", in.Segment, "exchange_token", in.ExchangeToken, "expiry", in.Expiry)
+	}
+	for _, r := range res.Renamed {
+		log.Warn("instrument tradingsymbol changed: exchange token reused?",
+			"id", r.ID, "old", r.Old, "new", r.New)
+	}
+	log.Info("instruments synced", "count", len(list)-len(res.Duplicates),
+		"duplicates", len(res.Duplicates), "renamed", len(res.Renamed))
 	return nil
 }

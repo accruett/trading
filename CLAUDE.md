@@ -93,9 +93,10 @@ Run `make fmt lint test` after Go changes; `make sqlc-check` if SQL changed.
   Errors are JSON `{"error": "..."}`; attach the real error with `c.Error(err)`
   (logged, never sent to the client).
 - **Transactions**: `pgx.BeginFunc` + `db.New(tx)`.
-- **SQL**: queries go in `internal/db/queries/*.sql` → `make sqlc`. Hot paths
-  (`COPY`, bulk upserts, Timescale functions) are hand-written pgx in the
-  owning feature package, on the same pool.
+- **SQL**: queries go in `internal/db/queries/*.sql` → `make sqlc`, bulk loads
+  included (`:copyfrom`, `:batchone`). Only what sqlc can't express (dynamic
+  tables, Timescale functions) is hand-written pgx in the owning feature
+  package, on the same pool.
 - **Jobs**: register through `scheduler.Cron/Every`; honour the job `ctx`.
 - **NATS subjects**: `<domain>.v<N>.<type>[.<qualifier>...]`; incompatible
   changes get a new version side by side.

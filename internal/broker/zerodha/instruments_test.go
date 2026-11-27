@@ -9,12 +9,15 @@ import (
 	"github.com/accruett/trading/internal/market/instrument"
 )
 
-// Same header and quoting as the real file. CDS and MCX rows must be dropped.
+// Same header and quoting as the real file. CDS and MCX rows (MCX's index
+// included) must be dropped.
 const testInstrumentsCSV = `instrument_token,exchange_token,tradingsymbol,name,last_price,expiry,strike,tick_size,lot_size,instrument_type,segment,exchange
   408065,1594,INFY,"INFOSYS",0,,0,0.1,1,EQ,NSE,NSE
+  256265,1001,NIFTY 50,"NIFTY 50",0,,0,0,0,EQ,INDICES,NSE
   12345678,48225,NIFTY26NOV24500CE,"NIFTY",0,2026-11-26,24500,0.05,75,CE,NFO-OPT,NFO
   1234567,4823,USDINR26NOVFUT,"USDINR",0,2026-11-26,0,0.0025,1,FUT,CDS-FUT,CDS
-  7654321,29880,CRUDEOIL26NOVFUT,"CRUDEOIL",0,2026-11-19,0,1,100,FUT,MCX-FUT,MCX`
+  7654321,29880,CRUDEOIL26NOVFUT,"CRUDEOIL",0,2026-11-19,0,1,100,FUT,MCX-FUT,MCX
+  294913,1152,MCXCOMPDEX,"MCXCOMPDEX",0,,0,0,0,EQ,INDICES,MCX`
 
 // fakeKiteFile serves body with code for every request.
 func fakeKiteFile(t *testing.T, code int, contentType, body string) string {
@@ -35,17 +38,21 @@ func TestFetchInstruments(t *testing.T) {
 	}
 	want := []instrument.Instrument{
 		{
-			Token: 408065, ExchangeToken: 1594, Exchange: "NSE", Symbol: "INFY", Name: "INFOSYS",
-			Segment: "NSE", Type: "EQ", TickSizePaise: 10, LotSize: 1,
+			BrokerToken: "408065", ExchangeToken: 1594, BrokerSymbol: "INFY", Name: "INFOSYS",
+			Segment: instrument.SegmentNseEq, Type: "EQ", TickSizePaise: 10, LotSize: 1,
 		},
 		{
-			Token: 12345678, ExchangeToken: 48225, Exchange: "NFO", Symbol: "NIFTY26NOV24500CE", Name: "NIFTY",
-			Segment: "NFO-OPT", Type: "CE", Expiry: time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC),
+			BrokerToken: "256265", ExchangeToken: 1001, BrokerSymbol: "NIFTY 50", Name: "NIFTY 50",
+			Segment: instrument.SegmentNseIndex, Type: "EQ",
+		},
+		{
+			BrokerToken: "12345678", ExchangeToken: 48225, BrokerSymbol: "NIFTY26NOV24500CE", Name: "NIFTY",
+			Segment: instrument.SegmentNseFo, Type: "CE", Expiry: time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC),
 			StrikePaise: 2450000, TickSizePaise: 5, LotSize: 75,
 		},
 	}
 	if len(got) != len(want) {
-		t.Fatalf("got %d instruments, want %d (only NSE and NFO): %+v", len(got), len(want), got)
+		t.Fatalf("got %d instruments, want %d (only NSE, the NSE index and NFO): %+v", len(got), len(want), got)
 	}
 	for i := range want {
 		if got[i] != want[i] {

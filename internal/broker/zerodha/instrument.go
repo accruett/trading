@@ -4,16 +4,13 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strconv"
 	"time"
 
 	kiteconnect "github.com/zerodha/gokiteconnect/v4"
 
 	"github.com/accruett/trading/internal/market/instrument"
 )
-
-// instrumentExchanges are the exchanges we sync: NSE/BSE cash and their F&O.
-// CDS is left out: its ₹0.0025 tick doesn't fit in paise.
-var instrumentExchanges = map[string]bool{"NSE": true, "BSE": true, "NFO": true, "BFO": true}
 
 var _ instrument.Fetcher = Instruments
 
@@ -25,7 +22,7 @@ func Instruments(_ context.Context) ([]instrument.Instrument, error) {
 }
 
 // fetchInstruments downloads the file from baseURI ("" is the Kite default;
-// tests point it at a fake server) and keeps instrumentExchanges only.
+// tests point it at a fake server) and keeps only the rows segment maps.
 func fetchInstruments(baseURI string) ([]instrument.Instrument, error) {
 	kc := kiteconnect.New("")  // no API key, so no Authorization header is sent
 	kc.SetTimeout(time.Minute) // the default 7s is for small JSON calls; this is a ~9 MB file
@@ -38,29 +35,55 @@ func fetchInstruments(baseURI string) ([]instrument.Instrument, error) {
 	}
 	out := make([]instrument.Instrument, 0, len(all))
 	for _, in := range all {
-		if instrumentExchanges[in.Exchange] {
-			out = append(out, toInstrument(in))
+		if seg, ok := segment(in); ok {
+			out = append(out, toInstrument(in, seg))
 		}
 	}
 	return out, nil
 }
 
-// toInstrument maps one Kite row to our type: rupees become paise here, at
-// the broker boundary, and nowhere else.
-func toInstrument(in kiteconnect.Instrument) instrument.Instrument {
+// toInstrument maps one Kite row in platform segment seg to our type: rupees
+// become paise here, at the broker boundary, and nowhere else.
+func toInstrument(in kiteconnect.Instrument, seg string) instrument.Instrument {
 	return instrument.Instrument{
-		Token:         int64(in.InstrumentToken),
+		BrokerToken:   strconv.Itoa(in.InstrumentToken),
 		ExchangeToken: int64(in.ExchangeToken),
-		Exchange:      in.Exchange,
-		Symbol:        in.Tradingsymbol,
+		BrokerSymbol:  in.Tradingsymbol,
 		Name:          in.Name,
-		Segment:       in.Segment,
+		Segment:       seg,
 		Type:          in.InstrumentType,
 		Expiry:        dateUTC(in.Expiry.Time),
 		StrikePaise:   toPaise(in.StrikePrice),
 		TickSizePaise: toPaise(in.TickSize),
 		LotSize:       int64(in.LotSize),
 	}
+}
+
+// segment maps Kite's exchange and segment to the platform segment; false
+// means we don't sync the row. NSE/BSE cash, their F&O and indices only:
+// CDS is left out (its ₹0.0025 tick doesn't fit in paise), and so is MCX.
+func segment(in kiteconnect.Instrument) (string, bool) {
+	if in.Segment == "INDICES" {
+		switch in.Exchange {
+		case "NSE":
+			return instrument.SegmentNseIndex, true
+		case "BSE":
+			return instrument.SegmentBseIndex, true
+		}
+		return "", false
+	}
+
+	switch in.Exchange {
+	case "NSE":
+		return instrument.SegmentNseEq, true
+	case "BSE":
+		return instrument.SegmentBseEq, true
+	case "NFO":
+		return instrument.SegmentNseFo, true
+	case "BFO":
+		return instrument.SegmentBseFo, true
+	}
+	return "", false
 }
 
 // toPaise converts Kite's float rupees to integer paise (₹0.05 → 5).

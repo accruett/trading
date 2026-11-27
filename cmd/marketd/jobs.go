@@ -20,7 +20,7 @@ func scheduleJobs(ctx context.Context, sched *scheduler.Scheduler, pool *pgxpool
 	if err := heartbeat.Schedule(ctx, sched, queries, "marketd"); err != nil {
 		return err
 	}
-	if err := instrument.Schedule(ctx, sched, instrument.NewStore(pool), zerodha.Instruments, log); err != nil {
+	if err := instrument.Schedule(ctx, sched, instrument.NewStore(pool), zerodha.Broker, zerodha.Instruments, log); err != nil {
 		return err
 	}
 	if err := ticker.ScheduleStatus(ctx, sched, queries, tickerStatus); err != nil {
