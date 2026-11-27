@@ -10,6 +10,9 @@ Strategies, OMS and backtesting come next.
 
 For the system overview, packages, flows and data, see [docs/README.md](docs/README.md) (start there after a break).
 
+Target architecture: [fail-safe architecture](https://claude.ai/artifact/8TXHft4QtSBdwCubVW18Ch)
+(owner only: the link is private and opens only for the repo owner).
+
 Two Go binaries from one repo, plus Postgres/TimescaleDB:
 
 ```
