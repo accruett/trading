@@ -19,7 +19,7 @@ import (
 // CANDLES stream on it.
 func newJetStream(ctx context.Context, t *testing.T, log *slog.Logger) jetstream.JetStream {
 	t.Helper()
-	srv, err := messaging.StartServer(config.NATSServer{Host: "127.0.0.1", Port: -1, StoreDir: t.TempDir()}, log)
+	srv, err := messaging.StartServer(config.Natsd{Host: "127.0.0.1", Port: -1, StoreDir: t.TempDir()}, log)
 	if err != nil {
 		t.Fatalf("StartServer: %v", err)
 	}

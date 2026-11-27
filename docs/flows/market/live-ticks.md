@@ -66,7 +66,7 @@ messages).
 
 ## Config
 
-- `MARKETD_TICKER_USER_ID` (0 = ticker off), `SECRETS_KEY`, `NATS_HOST`, `NATS_PORT`.
+- `MARKETD_TICKER_USER_ID` (0 = ticker off), `SECRETS_KEY`, `NATS_URL`.
 
 ## Gaps
 

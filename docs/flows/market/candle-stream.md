@@ -65,7 +65,7 @@ logged and nak'd, so JetStream redelivers it, up to 10 deliveries in all.
 
 ## Config
 
-- `NATS_STORE_DIR` (where the embedded server keeps JetStream files).
+- `NATS_URL`. JetStream files live with natsd (`NATS_STORE_DIR`).
 
 ## Gaps
 

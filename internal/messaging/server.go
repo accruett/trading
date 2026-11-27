@@ -1,5 +1,5 @@
-// Package messaging wraps NATS: the server embedded in marketd and the client
-// connection used by both binaries.
+// Package messaging wraps NATS: the server and the client connection used by
+// all binaries.
 package messaging
 
 import (
@@ -15,12 +15,14 @@ import (
 
 // StartServer starts an in-process NATS server with JetStream enabled.
 // A negative cfg.Port disables the TCP listener (in-process clients only; tests).
-func StartServer(cfg config.NATSServer, log *slog.Logger) (*server.Server, error) {
+func StartServer(cfg config.Natsd, log *slog.Logger) (*server.Server, error) {
 	opts := &server.Options{
-		ServerName: "marketd",
+		ServerName: "natsd",
 		Host:       cfg.Host,
 		Port:       cfg.Port,
 		DontListen: cfg.Port < 0,
+		HTTPHost:   cfg.Host,
+		HTTPPort:   cfg.HTTPPort,
 		JetStream:  true,
 		StoreDir:   cfg.StoreDir,
 		NoSigs:     true, // the app owns signal handling and shutdown order

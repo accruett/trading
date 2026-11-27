@@ -50,7 +50,7 @@ session (weekend, holiday) every tick is dropped.
 
 ## Config
 
-- `NATS_URL` (NATS hosted by marketd).
+- `NATS_URL` (NATS hosted by natsd).
 
 ## Gaps
 

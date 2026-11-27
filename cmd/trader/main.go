@@ -88,7 +88,7 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger) error {
 	}
 	queries := db.New(pool)
 
-	// 2. NATS is hosted by marketd. If marketd is down, trader still starts and
+	// 2. NATS is hosted by natsd. If natsd is down, trader still starts and
 	// reconnects in the background (/readyz reports 503 meanwhile).
 	nc, err := messaging.Connect("trader", cfg.NATSURL, log)
 	if err != nil {

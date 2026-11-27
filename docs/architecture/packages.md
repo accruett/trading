@@ -51,7 +51,8 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | Package | What it does |
 |---|---|
 | **Commands** | |
-| `cmd/marketd` | Hosts the embedded NATS server and owns market data. |
+| `cmd/marketd` | Owns market data. |
+| `cmd/natsd` | Runs the NATS server (with JetStream) that every other binary connects to. |
 | `cmd/trader` | Serves the API and UI and owns migrations. |
 | **broker** | |
 | `broker/account` | Stores each user's broker API credentials, secret encrypted. |
@@ -74,7 +75,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `db` | Everything Postgres: pool, migrations and sqlc queries. |
 | `httpserver` | Builds the Gin router both binaries use (middleware, /healthz, /readyz, UI fallback) and runs it with graceful shutdown. |
 | `logger` | Builds the process-wide slog logger. |
-| `messaging` | Wraps NATS: the server embedded in marketd and the client connection used by both binaries. |
+| `messaging` | Wraps NATS: the server and the client connection used by all binaries. |
 | `scheduler` | Wraps gocron v2: IST, no overlapping runs, logging and panic recovery. |
 | `ui` | Serves the Angular build that `make web` copies into dist/. |
 <!-- END GENERATED:table -->

@@ -1,4 +1,4 @@
-// Command marketd hosts the embedded NATS server and owns market data.
+// Command marketd owns market data.
 //
 //	marketd           start the service
 //	marketd version   print build info
@@ -70,13 +70,8 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 	}
 	queries := db.New(pool)
 
-	// 2. NATS: marketd hosts the server; its own client connects in-process.
-	natsServer, err := messaging.StartServer(cfg.NATS, log)
-	if err != nil {
-		return err
-	}
-	defer messaging.StopServer(natsServer)
-	nc, err := messaging.ConnectInProcess("marketd", natsServer, log)
+	// 2. NATS: hosted by natsd; marketd is a client.
+	nc, err := messaging.Connect("marketd", cfg.NATSURL, log)
 	if err != nil {
 		return err
 	}

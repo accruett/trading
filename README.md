@@ -14,13 +14,18 @@ For the system overview, packages, flows and data, see [docs/README.md](docs/REA
 Target architecture: [fail-safe architecture](https://claude.ai/artifact/8TXHft4QtSBdwCubVW18Ch)
 (owner only: the link is private and opens only for the repo owner).
 
-Two Go binaries from one repo, plus Postgres/TimescaleDB:
+Three Go binaries from one repo, plus Postgres/TimescaleDB:
 
 ```
                  ┌──────────────────────────────┐
-  Zerodha  ───▶  │ marketd                      │
-  (ws/REST)      │  embedded NATS + JetStream   │◀──── nats://127.0.0.1:4222 ────┐
-                 │  ticks → candles (features)  │                                │
+                 │ natsd                        │
+                 │  NATS + JetStream  :4222     │◀──── nats://127.0.0.1:4222 ────┐
+                 │  /healthz          :8222     │                                │
+                 └──────────────▲───────────────┘                                │
+                                │ ticks, candles (NATS)                          │
+                 ┌──────────────┴───────────────┐                                │
+  Zerodha  ───▶  │ marketd                      │                                │
+  (ws/REST)      │  ticks → candles (features)  │                                │
                  │  /healthz /readyz  :8081     │                                │
                  └──────────────┬───────────────┘                                │
                                 │ writes market data                             │
@@ -34,9 +39,13 @@ Two Go binaries from one repo, plus Postgres/TimescaleDB:
                                                         └──────────────────────────────┘
 ```
 
-- **marketd** owns NATS and all market data. It changes rarely and is deployed
-  only outside market hours, so redeploying the trader never interrupts the feed.
-- **trader** runs everything users touch. It starts and serves the UI even when marketd
+- **natsd** is the NATS server with JetStream, and nothing else. It almost never
+  changes; restarting it briefly drops every client (they reconnect on their own),
+  so restart it only outside market hours.
+- **marketd** owns all market data and creates the JetStream streams. It changes
+  rarely and is deployed only outside market hours, so redeploying the trader
+  never interrupts the feed. It needs natsd up to boot (stream creation).
+- **trader** runs everything users touch. It starts and serves the UI even when natsd
   is down, and reconnects to NATS when it comes back (`/readyz` shows 503 meanwhile).
 - The binaries communicate **only through NATS subjects and Postgres**, never directly.
 - **Planned:** `engine` (strategies, orders, risk, reconciliation) and `guardian`
@@ -59,11 +68,11 @@ the SVG with `node docs/architecture/flow-map-export.mjs`.
 
 | Concern    | Choice                                                                       |
 | ---------- | ---------------------------------------------------------------------------- |
-| HTTP       | Gin (both binaries)                                                          |
+| HTTP       | Gin (marketd, trader)                                                        |
 | Database   | Postgres 17 + TimescaleDB 2.17, `pgx/v5` pool                                |
 | Queries    | **No ORM**: sqlc generates typed Go from SQL; hand-written pgx for hot paths |
 | Migrations | goose, SQL files embedded in the binaries                                    |
-| Messaging  | NATS + JetStream, embedded in marketd                                        |
+| Messaging  | NATS + JetStream, its own binary (natsd, embedded nats-server)               |
 | Scheduling | gocron v2 wrapper (IST, no overlapping runs, panic recovery)                 |
 | Logging    | `log/slog` (text in dev, JSON in prod)                                       |
 | Config     | env vars (`caarlos0/env`), `.env` file in dev                                |
@@ -72,6 +81,7 @@ the SVG with `node docs/architecture/flow-map-export.mjs`.
 ## Layout
 
 ```
+cmd/natsd/main.go        NATS server binary (JetStream, monitoring /healthz)
 cmd/marketd/main.go      market-data binary; serve() is the boot sequence
 cmd/marketd/jobs.go      scheduleJobs(): every marketd background job
 cmd/marketd/ticker.go    builds and runs the Kite ticker
@@ -100,7 +110,7 @@ internal/                features under <domain>/<feature>, shared infrastructur
     instrument/          today's instruments table (COPY replace) + daily sync job (marketd)
     quote/               latest price per instrument in trader's memory + /api/v1/market/quotes
     ticker/              live ticks: broker websocket → NATS (marketd), Subscribe for consumers
-  messaging/             NATS: embedded server, client (reconnect/drain)
+  messaging/             NATS: server (run by natsd), client (reconnect/drain)
   scheduler/             gocron wrapper
   system/                process health and version
     buildinfo/           version info injected via -ldflags
@@ -124,8 +134,9 @@ make up                       # postgres + timescale, waits until healthy
 make migrate-up
 make pgadmin                  # optional: pgAdmin on http://localhost:5050, DB pre-registered
 
-make run-marketd              # terminal 1 (hosts NATS)
-make run-trader               # terminal 2 → http://localhost:8080
+make run-natsd                # terminal 1 (NATS on :4222)
+make run-marketd              # terminal 2
+make run-trader               # terminal 3 → http://localhost:8080
 make web-dev                  # optional: Angular hot reload on :4200, /api proxied to :8080
 ```
 
@@ -151,7 +162,7 @@ then click Connect. Kite access tokens expire daily at 06:00 IST.
 | `make test-integration`          | DB integration tests (`//go:build integration`)                        |
 | `make check`                     | sqlc-check + arch-check + lint + Go and Angular tests (CI)             |
 | `make security-check`            | govulncheck + npm audit + gitleaks git-history scan (needs network)    |
-| `make build`                     | Angular + both binaries into `bin/` with version info                  |
+| `make build`                     | Angular + all binaries into `bin/` with version info                   |
 
 ## Conventions
 
@@ -171,15 +182,16 @@ sudo mkdir -p /opt/trading/bin /etc/trading
 sudo install -m 600 -o root -g root .env.example /etc/trading/trading.env   # then edit it
 sudo cp deploy/systemd/*.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable marketd trader
+sudo systemctl enable natsd marketd trader
 
-# every release (outside market hours if marketd changes)
+# every release (outside market hours if natsd or marketd changes)
 make build
-sudo install -m 755 bin/marketd bin/trader /opt/trading/bin/
+sudo install -m 755 bin/natsd bin/marketd bin/trader /opt/trading/bin/
 # same user and env file as the services
 sudo systemd-run --uid=trading --gid=trading -p EnvironmentFile=/etc/trading/trading.env \
   --pipe --wait /opt/trading/bin/trader migrate up
-sudo systemctl restart marketd    # only when needed; restarts NATS
+sudo systemctl restart natsd      # rarely; every client drops and reconnects
+sudo systemctl restart marketd    # only when needed
 sudo systemctl restart trader
 ```
 
@@ -196,7 +208,8 @@ The defaults are for local development. Before exposing a server:
   certificate in front of the trader.
 - **Bind to localhost**: set `HTTP_ADDR=127.0.0.1:8080` and
   `MARKETD_HEALTH_ADDR=127.0.0.1:8081` so only the proxy reaches the apps.
-  Postgres and NATS already listen on `127.0.0.1` only.
+  Postgres and NATS (client port and the `:8222` monitoring port) already
+  listen on `127.0.0.1` only.
 - **Firewall**: open only SSH (ideally limited to your IP), 80 and 443.
 - **Kite redirect URL**: `https://<your-host>/api/v1/broker-sessions/zerodha/callback`.
 - **Backups**: snapshot the Postgres volume or run `pg_dump` on a schedule.

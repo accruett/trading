@@ -44,7 +44,7 @@ check `at` and refuse stale quotes.
 
 ## Config
 
-- `NATS_URL` (NATS hosted by marketd).
+- `NATS_URL` (NATS hosted by natsd).
 
 ## Gaps
 

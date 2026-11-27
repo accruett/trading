@@ -164,7 +164,7 @@ func TestWindow(t *testing.T) {
 // to it; both are closed when the test ends.
 func testConn(t *testing.T) *nats.Conn {
 	t.Helper()
-	srv, err := messaging.StartServer(config.NATSServer{Host: "127.0.0.1", Port: -1, StoreDir: t.TempDir()}, discard)
+	srv, err := messaging.StartServer(config.Natsd{Host: "127.0.0.1", Port: -1, StoreDir: t.TempDir()}, discard)
 	if err != nil {
 		t.Fatalf("StartServer: %v", err)
 	}

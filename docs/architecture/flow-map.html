@@ -56,14 +56,14 @@ svg { display: block; margin: 0 auto; font-family: var(--sans); }
 .legend-text { fill: var(--fg); font-size: 12.5px; }
 </style>
 
-<div class="wrap"><svg id="map" role="img" aria-label="Flow map: marketd and trader side by side with shared NATS and Postgres in the middle, then the planned engine and guardian"></svg></div>
+<div class="wrap"><svg id="map" role="img" aria-label="Flow map: marketd and trader side by side with shared NATS (natsd) and Postgres in the middle, then the planned engine and guardian"></svg></div>
 
 <script>
 const W = 210, ROW = 84, BAND_HEAD = 34, BAND_PAD = 14, TOP = 180;
 const COLX = { M: [40, 300], S: [625], T: [930, 1190], E: [1500], G: [1790] };
 const LANES = [
-  { id: "M", x: 20, w: 510, title: "cmd/marketd", sub: "market data · hosts NATS · health :8081" },
-  { id: "S", x: 590, w: 280, title: "SHARED", sub: "NATS + Postgres only" },
+  { id: "M", x: 20, w: 510, title: "cmd/marketd", sub: "market data · health :8081" },
+  { id: "S", x: 590, w: 280, title: "SHARED", sub: "cmd/natsd + Postgres only" },
   { id: "T", x: 910, w: 510, title: "cmd/trader", sub: "API + UI :8080 · backtests · migrations" },
   { id: "E", x: 1480, w: 250, title: "cmd/engine", sub: "planned" },
   { id: "G", x: 1770, w: 250, title: "cmd/guardian", sub: "planned" },
@@ -80,12 +80,12 @@ const N = [
   // ---- band 0 start-up
   ["m_pool","M",0,0,0,"done","box","Postgres pool"],
   ["m_schema","M",0,1,0,"done","box","schema check|refuse if pending"],
-  ["m_nats","M",0,0,1,"done","box","embedded NATS|+ JetStream"],
+  ["m_nats","M",0,0,1,"done","box","NATS client|creates streams"],
   ["m_sched","M",0,1,1,"done","job","scheduler"],
   ["m_tick0","M",0,0,2,"done","box","start ticker"],
   ["m_http","M",0,1,2,"done","box","health HTTP|/healthz · /readyz"],
   ["s_pg","S",0,0,0,"done","db","Postgres 17|+ TimescaleDB"],
-  ["s_nats","S",0,0,1,"done","stream","NATS server|lives in marketd"],
+  ["s_nats","S",0,0,1,"done","stream","natsd: NATS server|JetStream · :4222"],
   ["t_pool","T",0,0,0,"done","box","Postgres pool"],
   ["t_schema","T",0,1,0,"done","box","schema check|refuse if pending"],
   ["t_natsc","T",0,0,1,"done","box","NATS client|reconnects"],
@@ -152,7 +152,7 @@ const N = [
 // from, to, label
 const E = [
   ["m_pool","m_schema"],["m_schema","m_nats"],["m_nats","m_sched"],["m_sched","m_tick0"],["m_tick0","m_http"],
-  ["m_pool","s_pg"],["m_nats","s_nats","hosts"],
+  ["m_pool","s_pg"],["m_nats","s_nats","connects"],
   ["t_pool","t_schema"],["t_schema","t_natsc"],["t_natsc","t_sub"],["t_sub","t_sched"],["t_sched","t_http"],
   ["t_pool","s_pg"],["t_natsc","s_nats","connects"],["t_mig","s_pg","migrations"],
 

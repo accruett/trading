@@ -81,6 +81,10 @@ erDiagram
 
 ## NATS subjects and streams
 
+Server: `natsd` on `127.0.0.1:4222` (`NATS_PORT`), monitoring `/healthz`,
+`/varz`, `/jsz`, `/connz` on `127.0.0.1:8222` (`NATS_HTTP_PORT`); JetStream
+files in `NATS_STORE_DIR`. Clients dial `NATS_URL`.
+
 Subjects follow `<domain>.v<N>.<type>[.<qualifier>]`; streams are created by
 `marketd` only.
 

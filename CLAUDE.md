@@ -6,10 +6,12 @@ setup and deployment; this file covers the rules and workflows for changing code
 ## What this is
 
 Algorithmic trading platform for Indian markets (Zerodha Kite). Go module
-`github.com/accruett/trading`, two binaries plus Postgres 17/TimescaleDB and an
+`github.com/accruett/trading`, three binaries plus Postgres 17/TimescaleDB and an
 Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles.
 
-- `cmd/marketd`: hosts embedded NATS + JetStream, owns market data. Health on `:8081`.
+- `cmd/natsd`: the NATS + JetStream server (`:4222`) every binary connects to;
+  health is the server's own `/healthz` on `:8222`. No app logic.
+- `cmd/marketd`: owns market data. Health on `:8081`.
 - `cmd/trader`: Gin API (`/api/v1`) + embedded Angular UI on `:8080`, owns
   migrations (`trader migrate up|down|status`); backtests will run here.
 - Planned, not built: `cmd/engine` (strategies, orders, risk,
@@ -48,7 +50,7 @@ Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles.
 - Servers never migrate on start, and refuse to start with pending migrations.
 - The binaries talk **only via NATS subjects and Postgres**, never directly.
 - Only `marketd` creates/updates JetStream streams (`js.CreateOrUpdateStream`
-  in its `serve()` right after the NATS client connects).
+  in its `serve()` right after the NATS client connects); natsd only hosts them.
 
 ## Commands
 

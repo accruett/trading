@@ -20,7 +20,7 @@ WEB_OUT   := web/dist/web/browser
 EMBED_DIR := internal/ui/dist
 
 .PHONY: help up down pgadmin db-shell migrate-up migrate-down migrate-status migration \
-        sqlc sqlc-check arch arch-check web web-dev web-test build build-go run-marketd run-trader debug-trader \
+        sqlc sqlc-check arch arch-check web web-dev web-test build build-go run-natsd run-marketd run-trader debug-trader \
         fmt lint test test-integration check security-check clean
 
 help: ## list targets
@@ -83,11 +83,15 @@ web-test: ## angular unit tests (vitest, run once)
 	cd web && npx ng test --watch=false
 
 # ---------- build / run ----------
-build: web build-go ## full build: UI + both binaries into bin/
+build: web build-go ## full build: UI + all binaries into bin/
 
-build-go: ## build both binaries (embeds whatever UI is in internal/ui/dist)
+build-go: ## build all binaries (trader embeds whatever UI is in internal/ui/dist)
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/natsd ./cmd/natsd
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/marketd ./cmd/marketd
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/trader ./cmd/trader
+
+run-natsd: ## run natsd from source
+	go run ./cmd/natsd
 
 run-marketd: ## run marketd from source
 	go run ./cmd/marketd

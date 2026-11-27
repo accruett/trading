@@ -1,8 +1,8 @@
 # Install: see README "Deployment (systemd)".
 [Unit]
-Description=Accruett marketd (market data + embedded NATS)
-Wants=network-online.target
-After=network-online.target docker.service
+Description=Accruett marketd (market data)
+Wants=network-online.target natsd.service
+After=network-online.target docker.service natsd.service
 # give up after 10 failed starts in 5 min (e.g. schema outdated) instead of looping forever
 StartLimitIntervalSec=300
 StartLimitBurst=10
@@ -12,7 +12,7 @@ Type=simple
 User=trading
 Group=trading
 # defaults; anything in the EnvironmentFile overrides them
-Environment=APP_ENV=prod LOG_FORMAT=json NATS_STORE_DIR=/var/lib/trading/nats
+Environment=APP_ENV=prod LOG_FORMAT=json
 EnvironmentFile=/etc/trading/trading.env
 ExecStart=/opt/trading/bin/marketd
 WorkingDirectory=/var/lib/trading

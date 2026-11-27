@@ -1,8 +1,8 @@
 # Install: see README "Deployment (systemd)".
-# trader does not depend on marketd: it starts and serves the UI/API while
-# marketd is down and reconnects to NATS when it comes back.
+# trader does not depend on natsd: it starts and serves the UI/API while
+# natsd is down and reconnects to NATS when it comes back.
 [Unit]
-Description=Accruett trader (API + UI + trading engine)
+Description=Accruett trader (API + UI)
 Wants=network-online.target
 After=network-online.target docker.service
 StartLimitIntervalSec=300

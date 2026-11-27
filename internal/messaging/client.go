@@ -12,10 +12,10 @@ import (
 // drainTimeout bounds how long Close waits for in-flight messages.
 const drainTimeout = 5 * time.Second
 
-// Connect dials the NATS server at url (trader → marketd).
+// Connect dials the NATS server at url.
 //
 // It never gives up reconnecting and succeeds even if NATS is not up yet:
-// trader must keep serving the UI/API while marketd restarts.
+// trader must keep serving the UI/API while natsd restarts.
 func Connect(name, url string, log *slog.Logger) (*nats.Conn, error) {
 	nc, err := nats.Connect(url, clientOptions(name, log)...)
 	if err != nil {
@@ -24,8 +24,8 @@ func Connect(name, url string, log *slog.Logger) (*nats.Conn, error) {
 	return nc, nil
 }
 
-// ConnectInProcess connects to a server running in this process (marketd →
-// its own embedded server) without going through the network.
+// ConnectInProcess connects to a server running in this process without
+// going through the network (tests).
 func ConnectInProcess(name string, srv *server.Server, log *slog.Logger) (*nats.Conn, error) {
 	opts := append(clientOptions(name, log), nats.InProcessServer(srv))
 	nc, err := nats.Connect(srv.ClientURL(), opts...)

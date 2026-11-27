@@ -53,11 +53,28 @@ func TestLoadMarketdDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadMarketd: %v", err)
 	}
-	if cfg.NATS.Port != 4222 {
-		t.Errorf("NATS.Port = %d, want 4222", cfg.NATS.Port)
-	}
 	if cfg.TickerUserID != 0 {
 		t.Errorf("TickerUserID = %d, want 0 (ticker off)", cfg.TickerUserID)
+	}
+}
+
+func TestLoadNatsdDefaults(t *testing.T) {
+	// make test-integration exports .env; unset it to see the defaults.
+	// t.Setenv first so the old value is restored afterwards.
+	for _, k := range []string{"APP_ENV", "NATS_PORT", "NATS_HTTP_PORT"} {
+		t.Setenv(k, "")
+		_ = os.Unsetenv(k)
+	}
+
+	cfg, err := LoadNatsd()
+	if err != nil {
+		t.Fatalf("LoadNatsd: %v", err)
+	}
+	if cfg.Port != 4222 {
+		t.Errorf("Port = %d, want 4222", cfg.Port)
+	}
+	if cfg.HTTPPort != 8222 {
+		t.Errorf("HTTPPort = %d, want 8222", cfg.HTTPPort)
 	}
 }
 

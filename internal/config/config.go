@@ -45,10 +45,13 @@ type DB struct {
 	MaxConns int32  `env:"DB_MAX_CONNS" envDefault:"20"`
 }
 
-// NATSServer configures the NATS server embedded in marketd.
-type NATSServer struct {
+// Natsd is the config for the NATS server binary.
+type Natsd struct {
+	Env      string `env:"APP_ENV" envDefault:"dev"` // dev | prod
+	Log      Log
 	Host     string `env:"NATS_HOST" envDefault:"127.0.0.1"`
 	Port     int    `env:"NATS_PORT" envDefault:"4222"`
+	HTTPPort int    `env:"NATS_HTTP_PORT" envDefault:"8222"`
 	StoreDir string `env:"NATS_STORE_DIR" envDefault:"./data/nats"`
 }
 
@@ -56,17 +59,30 @@ type NATSServer struct {
 type Marketd struct {
 	Common
 	HealthAddr string `env:"MARKETD_HEALTH_ADDR" envDefault:":8081"`
-	NATS       NATSServer
 	// TickerUserID is the app user (users.id) whose Kite session streams
 	// live ticks; 0 disables the ticker.
-	TickerUserID int64 `env:"MARKETD_TICKER_USER_ID" envDefault:"0"`
+	TickerUserID int64  `env:"MARKETD_TICKER_USER_ID" envDefault:"0"`
+	NATSURL      string `env:"NATS_URL" envDefault:"nats://127.0.0.1:4222"` // NATS hosted by natsd
 }
 
 // Trader is the config for the trader binary.
 type Trader struct {
 	Common
 	HTTPAddr string `env:"HTTP_ADDR" envDefault:":8080"`
-	NATSURL  string `env:"NATS_URL" envDefault:"nats://127.0.0.1:4222"` // NATS hosted by marketd
+	NATSURL  string `env:"NATS_URL" envDefault:"nats://127.0.0.1:4222"` // NATS hosted by natsd
+}
+
+// LoadNatsd reads the natsd config from the environment.
+func LoadNatsd() (Natsd, error) {
+	var cfg Natsd
+	if err := load(&cfg); err != nil {
+		return cfg, err
+	}
+	if cfg.Env != "dev" && cfg.Env != "prod" {
+		return cfg, fmt.Errorf("APP_ENV must be dev or prod, got %q", cfg.Env)
+	}
+
+	return cfg, nil
 }
 
 // LoadMarketd reads the marketd config from the environment.
