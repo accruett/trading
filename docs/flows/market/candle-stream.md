@@ -13,13 +13,16 @@ sequenceDiagram
   participant P as candle.Publish
   participant J as JetStream CANDLES
   participant C as candle.Consume
+  participant D as Postgres candles
   N-->>S: market.v1.tick.#lt;token#gt; (JSON Tick)
   S->>B: BuildFromTick(tick)
   B->>B: same as trader's builder, nothing kept
   Note over B,P: not linked yet: nothing calls Publish
   P->>J: market.v1.candle.#lt;tf#gt;.#lt;token#gt; (JSON Message, msg id tf-token-start)
   J-->>C: durable consumer marketd-candle-store
-  C->>C: decode, then Ack (bad JSON: Term)
+  C->>C: decode (bad JSON: Term)
+  C->>D: UpsertCandle (tf, token, start_at)
+  C->>C: Ack (save failed: Nak, redelivered)
 ```
 
 marketd runs the same `candle.Builder` as trader (see
@@ -34,8 +37,11 @@ stored once. A forming candle published again within the window with the same
 id is dropped too.
 
 The durable consumer `marketd-candle-store` (explicit ack, 30 s ack wait, up to
-10 deliveries) decodes each message and acks it. A message that is not valid
-JSON is logged and terminated (not redelivered).
+10 deliveries) decodes each message, upserts it into `candles` and acks it. The
+row key is instrument token, timeframe and bar start, so a redelivered or
+re-published candle overwrites its row instead of adding one. A message that is
+not valid JSON is logged and terminated (not redelivered). A failed save is
+logged and nak'd, so JetStream redelivers it, up to 10 deliveries in all.
 
 ## Code path
 
@@ -47,13 +53,15 @@ JSON is logged and terminated (not redelivered).
 | 2   | `BuildFromTick`        | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Same as trader; skips the cache when it is nil.                                                    |
 | 3   | `CreateOrUpdateStream` | [`candle/stream.go`](../../../internal/market/candle/stream.go)   | The `CANDLES` stream config; `subject(tf, token)`.                                                 |
 | 4   | `Publish`              | [`candle/publish.go`](../../../internal/market/candle/publish.go) | Marshals `Message` (`tf` + candle), publishes with the dedup message id. No callers yet.           |
-| 5   | `Consume`              | [`candle/consume.go`](../../../internal/market/candle/consume.go) | Creates the durable consumer, decodes, acks.                                                       |
+| 5   | `Consume`              | [`candle/consume.go`](../../../internal/market/candle/consume.go) | Creates the durable consumer, decodes, saves, acks.                                                |
+| 6   | `save`                 | [`candle/store.go`](../../../internal/market/candle/store.go)     | `UpsertCandle` (`queries/candles.sql`): inserts the bar or overwrites it.                          |
 
 ## Data
 
 - Subscribes `market.v1.tick.>`.
 - JetStream stream `CANDLES` (`market.v1.candle.<tf>.<token>`), consumer
-  `marketd-candle-store`. No tables yet.
+  `marketd-candle-store`.
+- Table `candles` (hypertable on `start_at`), upserted per message.
 
 ## Config
 
@@ -62,5 +70,4 @@ JSON is logged and terminated (not redelivered).
 ## Gaps
 
 - The builder is not linked to `Publish`: the stream stays empty.
-- The consumer does not store candles: it only decodes and acks.
 - The session is set only at start, as in trader.

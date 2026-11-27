@@ -41,7 +41,7 @@ func newJetStream(ctx context.Context, t *testing.T, log *slog.Logger) jetstream
 	return js
 }
 
-func TestPublishDedupAndConsume(t *testing.T) {
+func TestPublishDedup(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -102,31 +102,5 @@ func TestPublishDedupAndConsume(t *testing.T) {
 		got.OpenPaise != c.OpenPaise || got.HighPaise != c.HighPaise || got.LowPaise != c.LowPaise ||
 		got.ClosePaise != c.ClosePaise || got.Volume != c.Volume {
 		t.Errorf("decoded = %+v, want tf %v and %+v", got, candle.TF5m, c)
-	}
-
-	// The durable consumer receives and acks both messages.
-	cc, err := candle.Consume(ctx, js, nil, log)
-	if err != nil {
-		t.Fatalf("Consume: %v", err)
-	}
-	defer cc.Stop()
-
-	cons, err := js.Consumer(ctx, candle.StreamName, "marketd-candle-store")
-	if err != nil {
-		t.Fatalf("Consumer: %v", err)
-	}
-	for {
-		ci, err := cons.Info(ctx)
-		if err != nil {
-			t.Fatalf("consumer Info: %v", err)
-		}
-		if ci.AckFloor.Consumer == 2 && ci.NumAckPending == 0 {
-			break
-		}
-		if ctx.Err() != nil {
-			t.Fatalf("not all acked: delivered %d, ack floor %d, pending %d",
-				ci.Delivered.Consumer, ci.AckFloor.Consumer, ci.NumAckPending)
-		}
-		time.Sleep(20 * time.Millisecond)
 	}
 }

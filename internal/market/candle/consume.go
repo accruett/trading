@@ -12,9 +12,9 @@ import (
 	"github.com/accruett/trading/internal/db"
 )
 
-// Consume decodes and acks every candle on the stream (storing comes later)
-// until the returned ConsumeContext is stopped.
-func Consume(ctx context.Context, js jetstream.JetStream, _ *db.Queries, log *slog.Logger) (jetstream.ConsumeContext, error) {
+// Consume upserts every candle on the stream into the candles table until the
+// returned ConsumeContext is stopped.
+func Consume(ctx context.Context, js jetstream.JetStream, q *db.Queries, log *slog.Logger) (jetstream.ConsumeContext, error) {
 	cons, err := js.CreateOrUpdateConsumer(ctx, StreamName, jetstream.ConsumerConfig{
 		Durable:       "marketd-candle-store",
 		FilterSubject: SubjectAll,
@@ -35,7 +35,13 @@ func Consume(ctx context.Context, js jetstream.JetStream, _ *db.Queries, log *sl
 			_ = msg.Term()
 			return
 		}
-		// store the message
+
+		if err := save(ctx, q, m); err != nil {
+			log.Error("candle save", "subject", msg.Subject(), "start_at", m.StartAt, "err", err)
+			_ = msg.Nak()
+			return
+		}
+
 		_ = msg.Ack()
 	})
 }

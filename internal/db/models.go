@@ -29,6 +29,17 @@ type BrokerSession struct {
 	CreatedAt       time.Time
 }
 
+type Candle struct {
+	InstrumentToken int64
+	Timeframe       string
+	StartAt         time.Time
+	OpenPaise       int64
+	HighPaise       int64
+	LowPaise        int64
+	ClosePaise      int64
+	Volume          int64
+}
+
 type Instrument struct {
 	InstrumentToken int64
 	ExchangeToken   int64
