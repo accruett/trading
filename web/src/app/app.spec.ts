@@ -93,13 +93,13 @@ describe('App routing', () => {
 
   it('opens the planned page for a nav item without a page', async () => {
     const harness = await RouterTestingHarness.create();
-    const nav = harness.navigateByUrl('/observability/logs');
+    const nav = harness.navigateByUrl('/observability/traces');
     (await nextRequest(http, '/api/v1/auth/me')).flush({ id: 1, email: 'a@b.c', name: 'A' });
     await nav;
     await harness.fixture.whenStable();
 
     const page = harness.fixture.nativeElement as HTMLElement;
-    expect(page.querySelector('h1')?.textContent).toBe('Logs');
-    expect(page.textContent).toContain('It needs a logs API.');
+    expect(page.querySelector('h1')?.textContent).toBe('Traces');
+    expect(page.textContent).toContain('It needs a traces API.');
   });
 });

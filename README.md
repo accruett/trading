@@ -120,7 +120,7 @@ internal/                features under <domain>/<feature>, shared infrastructur
   system/                process health and version
     buildinfo/           version info injected via -ldflags
     heartbeat/           service_heartbeats job + /api/v1/system/status (reference feature)
-    logs/                LOGS stream → logs table, kept 7 days (trader)
+    logs/                LOGS stream → logs table, kept 7 days (trader) + /api/v1/system/logs
   ui/                    serves the Angular build embedded from internal/ui/dist
   user/                  everything about app users
     auth/                login/logout, server-side sessions, RequireUser middleware, session cleanup job

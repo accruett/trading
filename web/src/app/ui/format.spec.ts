@@ -1,4 +1,11 @@
-import { formatAge, formatCount, formatDateTimeIST, formatPaise, formatTimeIST } from './format';
+import {
+  formatAge,
+  formatCount,
+  formatDateTimeIST,
+  formatLogTimeIST,
+  formatPaise,
+  formatTimeIST,
+} from './format';
 
 describe('format', () => {
   it('shows paise as rupees with Indian grouping', () => {
@@ -13,6 +20,7 @@ describe('format', () => {
   it('shows times in IST whatever the machine zone', () => {
     expect(formatTimeIST('2026-11-28T06:12:07Z')).toBe('11:42:07 IST');
     expect(formatDateTimeIST('2026-11-28T00:30:00Z')).toBe('28 Nov, 06:00 IST');
+    expect(formatLogTimeIST('2026-11-28T06:12:07.045Z')).toBe('28 Nov, 11:42:07.045');
   });
 
   it('shows ages in the largest whole unit', () => {

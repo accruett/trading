@@ -11,6 +11,7 @@ in the same commit as the change.
 | `POST /api/v1/auth/login`                                                               | public                           | `user/auth`             |
 | `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`                                       | session                          | `user/auth`             |
 | `GET /api/v1/system/status`                                                             | session                          | `system/heartbeat`      |
+| `GET /api/v1/system/logs?service=&level=&q=&before=&limit=` (newest first)              | session                          | `system/logs`           |
 | `GET /api/v1/market/quotes`                                                             | session                          | `market/quote`          |
 | `GET /api/v1/market/ticker`                                                             | session                          | `market/ticker`         |
 | `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`         | session                          | `broker/account`        |
@@ -27,11 +28,12 @@ sidebar entry in [`layout/nav.ts`](../../web/src/app/layout/nav.ts):
 | ------------------------- | ------------------------------------------ |
 | `/`                       | `pages/overview`: health, ticker, sessions |
 | `/market/quotes`          | `pages/quotes`                             |
+| `/observability/logs`     | `pages/logs`: filter and read stored logs  |
 | `/observability/services` | `pages/services`                           |
 | `/settings/brokers`       | `pages/broker-accounts`                    |
 
 Every other entry (candles, instruments, strategies, orders, positions,
-backtests, kill switch, logs, traces) has no page yet and opens `ui/planned`.
+backtests, kill switch, traces) has no page yet and opens `ui/planned`.
 
 ## Tables (`internal/db/migrations`)
 

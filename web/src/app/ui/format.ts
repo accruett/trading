@@ -21,6 +21,17 @@ const istDateTime = new Intl.DateTimeFormat('en-IN', {
   hourCycle: 'h23',
 });
 
+const istLogTime = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: '2-digit',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  fractionalSecondDigits: 3,
+  hourCycle: 'h23',
+});
+
 /** 245012345 → "24,50,123.45" (paise to rupees, Indian digit grouping). */
 export function formatPaise(paise: number): string {
   return rupees.format(paise / 100);
@@ -39,6 +50,11 @@ export function formatTimeIST(iso: string): string {
 /** "28 Nov, 11:42 IST". */
 export function formatDateTimeIST(iso: string): string {
   return `${istDateTime.format(new Date(iso))} IST`;
+}
+
+/** "28 Nov, 11:42:07.123" in IST, for log records (the column says IST). */
+export function formatLogTimeIST(iso: string): string {
+  return istLogTime.format(new Date(iso));
 }
 
 /** How long ago iso was, as of now: "0.4 s", "12 s", "5 m", "3 h", "2 d". */

@@ -1,5 +1,5 @@
 // Package logs stores every binary's log records from the LOGS stream in the
-// logs table (trader), where they are kept 7 days.
+// logs table (trader), where they are kept 7 days, and serves them to the UI.
 package logs
 
 import (

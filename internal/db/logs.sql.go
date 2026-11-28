@@ -6,6 +6,7 @@
 package db
 
 import (
+	"context"
 	"time"
 )
 
@@ -15,4 +16,58 @@ type InsertLogsParams struct {
 	Level    string
 	Msg      string
 	Attrs    []byte
+}
+
+const listLogs = `-- name: ListLogs :many
+SELECT logged_at, service, level, msg, attrs
+FROM logs
+WHERE ($1::text IS NULL OR service = $1)
+  AND ($2::text[] IS NULL OR level = ANY($2::text[]))
+  AND ($3::text IS NULL
+       OR strpos(lower(msg || ' ' || attrs::text), lower($3)) > 0)
+  AND ($4::timestamptz IS NULL OR logged_at < $4)
+ORDER BY logged_at DESC
+LIMIT $5
+`
+
+type ListLogsParams struct {
+	Service  *string
+	Levels   []string
+	Search   *string
+	Before   *time.Time
+	RowLimit int32
+}
+
+// Newest first. Each filter is optional: NULL means no filter. search
+// matches msg or attrs, ignoring case.
+func (q *Queries) ListLogs(ctx context.Context, arg ListLogsParams) ([]Log, error) {
+	rows, err := q.db.Query(ctx, listLogs,
+		arg.Service,
+		arg.Levels,
+		arg.Search,
+		arg.Before,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Log{}
+	for rows.Next() {
+		var i Log
+		if err := rows.Scan(
+			&i.LoggedAt,
+			&i.Service,
+			&i.Level,
+			&i.Msg,
+			&i.Attrs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

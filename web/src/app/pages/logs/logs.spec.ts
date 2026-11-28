@@ -1,0 +1,116 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+
+import { Logs, formatAttrs, istToRFC3339 } from './logs';
+import { LogRecord } from './logs.service';
+
+describe('Logs', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'observability/logs', component: Logs }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  const tick = () => new Promise((r) => setTimeout(r)); // timer(0) fires the poll
+
+  /** The pending logs request: its query parameters, answered with logs. */
+  function answer(logs: LogRecord[]): Record<string, string> {
+    const req = http.expectOne((r) => r.url === '/api/v1/system/logs');
+    const params = Object.fromEntries(
+      req.request.params.keys().map((k) => [k, req.request.params.get(k) ?? '']),
+    );
+    req.flush({ logs });
+    return params;
+  }
+
+  async function open(): Promise<RouterTestingHarness> {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/observability/logs', Logs);
+    harness.detectChanges();
+    await tick();
+    return harness;
+  }
+
+  const record: LogRecord = {
+    time: '2026-11-28T06:12:07.045Z',
+    service: 'marketd',
+    level: 'WARN',
+    msg: 'nats disconnected',
+    attrs: { version: 'v1.2.3', component: 'nats-client', err: 'EOF' },
+  };
+
+  it('asks for the newest info-or-above records and shows them in IST', async () => {
+    const harness = await open();
+    expect(answer([record])).toEqual({ level: 'info', limit: '500' });
+    harness.detectChanges();
+
+    const el = harness.routeNativeElement as HTMLElement;
+    const cells = [...el.querySelectorAll('tbody td')].map((td) => td.textContent?.trim());
+    expect(cells).toEqual([
+      '28 Nov, 11:42:07.045',
+      'marketd',
+      'WARN',
+      'nats disconnected',
+      'component=nats-client err=EOF',
+    ]);
+    expect(el.querySelector('tbody .pill')?.classList).toContain('warn');
+  });
+
+  it('searches when the search box changes', async () => {
+    const harness = await open();
+    answer([]);
+    harness.detectChanges();
+
+    const input = (harness.routeNativeElement as HTMLElement).querySelector(
+      'input[name=q]',
+    ) as HTMLInputElement;
+    input.value = '  kite ';
+    input.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    await tick();
+    expect(answer([])).toEqual({ level: 'info', limit: '500', q: 'kite' });
+  });
+
+  it('shows the API error', async () => {
+    const harness = await open();
+    http
+      .expectOne((r) => r.url === '/api/v1/system/logs')
+      .flush({ error: 'failed to load logs' }, { status: 500, statusText: 'Server Error' });
+    harness.detectChanges();
+    expect((harness.routeNativeElement as HTMLElement).textContent).toContain(
+      'failed to load logs',
+    );
+  });
+
+  it('says when nothing matches', async () => {
+    const harness = await open();
+    answer([]);
+    harness.detectChanges();
+    expect((harness.routeNativeElement as HTMLElement).textContent).toContain(
+      'No records match these filters.',
+    );
+  });
+
+  it('reads Before as IST', () => {
+    expect(istToRFC3339('')).toBe('');
+    expect(istToRFC3339('2026-11-28T10:15')).toBe('2026-11-28T10:15:00+05:30');
+    expect(istToRFC3339('2026-11-28T10:15:30')).toBe('2026-11-28T10:15:30+05:30');
+  });
+
+  it('shows attrs as key=value without version', () => {
+    expect(formatAttrs({ version: 'dev', n: 3, ok: true, s: 'x y' })).toBe('n=3 ok=true s=x y');
+    expect(formatAttrs({})).toBe('');
+  });
+});

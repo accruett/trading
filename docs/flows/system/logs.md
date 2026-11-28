@@ -1,7 +1,8 @@
-# Log records to NATS and Postgres
+# Logs: publish, store and read
 
-**Trigger:** every slog record at or above `LOG_LEVEL`. **Runs in:** natsd,
-marketd and trader (publish); trader (store).
+**Trigger:** every slog record at or above `LOG_LEVEL`; `GET
+/api/v1/system/logs` from the logs page. **Runs in:** natsd, marketd and
+trader (publish); trader (store, API).
 
 ## How it works
 
@@ -71,6 +72,16 @@ stream keeps 24 h of records, and the consumer resumes where it stopped.
 `logs` is a hypertable on `logged_at` with 1-day chunks; TimescaleDB's
 retention job drops chunks older than 7 days.
 
+The logs page (`/observability/logs`) asks `GET /api/v1/system/logs` for the
+500 newest records matching its filters and asks again every 5 s, or at once
+when a filter changes. Filters, all optional: `service` (exact), `level` (the
+minimum: `info` shows INFO, WARN and ERROR; the page starts at `info`, the
+API at `debug`, which is every record), `q` (text in `msg` or `attrs`,
+ignoring case), `before` (RFC 3339; the page's Before field is IST) and
+`limit` (1 to 1000, default 200). A bad filter is a 400 with `{"error": ...}`.
+Records come newest first; the page shows times in IST and attrs as
+`key=value`, leaving out `version`.
+
 ## Code path
 
 **natsd, marketd and trader**
@@ -99,12 +110,21 @@ retention job drops chunks older than 7 days.
 | 10  | `run`        | [`logs/store.go`](../../../internal/system/logs/store.go)        | Creates the consumer, then fetches batches until a fetch fails.                      |
 | 11  | `storeBatch` | [`logs/store.go`](../../../internal/system/logs/store.go)        | `decode` each record, `InsertLogs` (`queries/logs.sql`, `:copyfrom`), ack.           |
 
+**trader (read) and UI**
+
+| #   | Function           | File                                                                       | What                                                                                       |
+| --- | ------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 12  | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)                        | `logs.RegisterRoutes(authed, queries)`.                                                    |
+| 13  | `list`             | [`logs/handler.go`](../../../internal/system/logs/handler.go)              | `parseFilters`, then `ListLogs` (`queries/logs.sql`); maps rows to `logResponse`.          |
+| 14  | `Logs`             | [`pages/logs/logs.ts`](../../../web/src/app/pages/logs/logs.ts)            | Filter signals → `pollWith` (`ui/poll.ts`) every 5 s; rows formatted for display.         |
+| 15  | `LogsService.list` | [`pages/logs/logs.service.ts`](../../../web/src/app/pages/logs/logs.service.ts) | Builds the query string, leaving out empty filters.                                  |
+
 ## Data
 
 - Publishes `system.v1.log.<service>` (core NATS), stored in JetStream stream
   `LOGS`, consumer `trader-log-store`.
 - Table `logs` (hypertable on `logged_at`, 1-day chunks, 7-day retention),
-  inserted in batches.
+  inserted in batches; read newest first by `ListLogs`.
 
 ## Config
 
@@ -112,7 +132,11 @@ retention job drops chunks older than 7 days.
 
 ## Gaps
 
-- Nothing reads the table yet: no API or UI page.
+- The page shows at most 500 records; there is no paging. Set Before to look
+  further back.
+- A search or level filter scans backwards from the newest record until it
+  has enough rows; a rare match over 7 days of records can be slow (no index
+  beyond time).
 - Dropped records are not counted anywhere.
 - One record Postgres refuses (a NUL character in `msg` or `attrs`) fails its
   whole batch, which is dropped after 20 deliveries.

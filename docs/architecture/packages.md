@@ -69,7 +69,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | **system** | |
 | `system/buildinfo` | Holds version metadata injected at build time via -ldflags. |
 | `system/heartbeat` | Records in service_heartbeats that each binary is alive. |
-| `system/logs` | Stores every binary's log records from the LOGS stream in the logs table (trader), where they are kept 7 days. |
+| `system/logs` | Stores every binary's log records from the LOGS stream in the logs table (trader), where they are kept 7 days, and serves them to the UI. |
 | **user** | |
 | `user/auth` | Handles user login, server-side sessions and the RequireUser middleware. |
 | **Infrastructure** | |
