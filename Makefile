@@ -14,13 +14,14 @@ GOOSE    := go run github.com/pressly/goose/v3/cmd/goose@v3.29.0
 DLV      := go run github.com/go-delve/delve/cmd/dlv@v1.27.2
 VULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 GITLEAKS  := go run github.com/zricethezav/gitleaks/v8@v8.30.1
+GOREMAN   := go run github.com/mattn/goreman@v0.3.19
 
 COMPOSE   := docker compose --env-file .env -f deploy/docker-compose.yml
 WEB_OUT   := web/dist/web/browser
 EMBED_DIR := internal/ui/dist
 
 .PHONY: help up down pgadmin db-shell migrate-up migrate-down migrate-status migration \
-        sqlc sqlc-check arch arch-check web web-dev web-test build build-go run-natsd run-marketd run-trader debug-trader \
+        sqlc sqlc-check arch arch-check web web-dev web-test build build-go dev run-natsd run-marketd run-trader debug-trader \
         fmt lint test test-integration check security-check clean
 
 help: ## list targets
@@ -89,6 +90,9 @@ build-go: ## build all binaries (trader embeds whatever UI is in internal/ui/dis
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/natsd ./cmd/natsd
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/marketd ./cmd/marketd
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/trader ./cmd/trader
+
+dev: up ## postgres + natsd, marketd, trader from source; subset: make dev procs="natsd marketd"
+	$(GOREMAN) -set-ports=false start $(procs)
 
 run-natsd: ## run natsd from source
 	go run ./cmd/natsd

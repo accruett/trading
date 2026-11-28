@@ -139,11 +139,16 @@ make up                       # postgres + timescale, waits until healthy
 make migrate-up
 make pgadmin                  # optional: pgAdmin on http://localhost:5050, DB pre-registered
 
-make run-natsd                # terminal 1 (NATS on :4222)
-make run-marketd              # terminal 2
-make run-trader               # terminal 3 → http://localhost:8080
+make dev                      # natsd, marketd, trader in one terminal → http://localhost:8080
 make web-dev                  # optional: Angular hot reload on :4200, /api proxied to :8080
 ```
+
+`make dev` runs the `Procfile` with [goreman](https://github.com/mattn/goreman)
+(pinned, via `go run`). Logs are prefixed per binary and Ctrl-C stops all three.
+To run one binary on its own (e.g. under `make debug-trader`), start the rest
+with `make dev procs="natsd marketd"`; `make run-natsd`, `run-marketd` and
+`run-trader` still run each in its own terminal. Code changes need a restart
+(Ctrl-C, `make dev`).
 
 The UI at `:8080` is whatever was last copied into `internal/ui/dist`; run
 `make web` once (or use `make web-dev`) to see it. In dev mode Gin prints every

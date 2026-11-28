@@ -1,0 +1,5 @@
+# `make dev` runs these with goreman; Ctrl-C stops all three.
+# marketd waits for natsd's /healthz: it creates JetStream streams right after connecting.
+natsd:   exec go run ./cmd/natsd
+marketd: until curl -sf "http://127.0.0.1:${NATS_HTTP_PORT:-8222}/healthz" >/dev/null; do sleep 0.5; done; exec go run ./cmd/marketd
+trader:  exec go run ./cmd/trader serve
