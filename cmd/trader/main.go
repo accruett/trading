@@ -13,14 +13,11 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
 	"github.com/accruett/trading/internal/logger"
-	"github.com/accruett/trading/internal/market/calendar"
-	"github.com/accruett/trading/internal/market/candle"
 	"github.com/accruett/trading/internal/market/quote"
 	"github.com/accruett/trading/internal/market/ticker"
 	"github.com/accruett/trading/internal/messaging"
@@ -100,15 +97,6 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger) error {
 	// a restart until the next tick). messaging.Close drains the subscription.
 	quotes := quote.NewCache()
 	if _, err := ticker.Subscribe(nc, ticker.SubjectAll, quotes.Set, log.With("component", "quotes")); err != nil {
-		return err
-	}
-
-	candleCache := candle.NewCache()
-	candleBuilder := candle.NewBuilder(candleCache)
-	if s, ok := calendar.SessionOn(time.Now()); ok {
-		candleBuilder.SetSession(s)
-	}
-	if _, err := ticker.Subscribe(nc, ticker.SubjectAll, candleBuilder.BuildFromTick, log.With("component", "candles")); err != nil {
 		return err
 	}
 

@@ -30,7 +30,7 @@ where something comes from, start at `serve()` and follow the argument.
 | `cmd/trader/jobs.go`               | `scheduleJobs()`: every trader job                                                                               |
 | `cmd/trader/routes.go`             | `registerRoutes()`: every API route group; `brokerLogins()`: broker login factories                              |
 | `cmd/trader/migrate.go`, `user.go` | CLI: `trader migrate ...`, `trader user ...`                                                                     |
-| `cmd/marketd/main.go`              | `serve()`: pool, schema check, NATS, candle builder + stream + consumer, scheduler, ticker, health HTTP          |
+| `cmd/marketd/main.go`              | `serve()`: pool, schema check, NATS, candle builder + cache, stream + consumer, scheduler, ticker, health HTTP    |
 | `cmd/natsd/main.go`                | `run()`: NATS server with JetStream and monitoring (`/healthz`), stop on signal                                  |
 | `cmd/marketd/jobs.go`              | `scheduleJobs()`: every marketd job                                                                              |
 | `cmd/marketd/ticker.go`            | `newTicker()`, `startTicker()`: Kite ticker (off without a user id)                                              |

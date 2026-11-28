@@ -111,7 +111,7 @@ internal/                features under <domain>/<feature>, shared infrastructur
   logger/                slog setup
   market/                everything about market data
     calendar/            NSE/BSE trading days and session times (IST)
-    candle/              OHLCV candles from live ticks (trader's memory), CANDLES JetStream stream (marketd)
+    candle/              OHLCV candles from live ticks (marketd's memory), CANDLES JetStream stream (marketd)
     instrument/          platform instruments + broker token mappings, daily sync job (marketd)
     quote/               latest price per instrument in trader's memory + /api/v1/market/quotes
     ticker/              live ticks: broker websocket → NATS (marketd), Subscribe for consumers

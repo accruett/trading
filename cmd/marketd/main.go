@@ -79,7 +79,8 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 	}
 	defer messaging.Close(nc)
 
-	candleBuilder := candle.NewBuilder(nil)
+	candleCache := candle.NewCache()
+	candleBuilder := candle.NewBuilder(candleCache)
 	if s, ok := calendar.SessionOn(time.Now()); ok {
 		candleBuilder.SetSession(s)
 	}
