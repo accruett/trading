@@ -83,6 +83,13 @@ erDiagram
     bigint close_paise
     bigint volume
   }
+  logs {
+    timestamptz logged_at "hypertable on it, kept 7 days"
+    text service
+    text level
+    text msg
+    jsonb attrs "every other key"
+  }
 ```
 
 | Migration                  | Adds                                                             |
@@ -97,6 +104,7 @@ erDiagram
 | `00009_candles`            | `candles` keyed by Kite token (replaced by `00011`)              |
 | `00010_platform_instruments` | `instruments` with our own id (upserted daily, never deleted; prices in paise), `broker_instruments` (rebuilt per broker daily) |
 | `00011_candles_instrument_id` | `candles` keyed by `instruments.id` (hypertable, 7-day chunks; upserted by marketd) |
+| `00012_logs`               | `logs` (hypertable, 1-day chunks, retention policy drops chunks older than 7 days; inserted by trader) |
 
 ## NATS subjects and streams
 
@@ -111,9 +119,9 @@ Subjects follow `<domain>.v<N>.<type>[.<qualifier>]`; streams are created by
 | ----------------------------------------------------------------- | ---------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `market.v1.tick.<id>` (`id`: `instruments.id`)                    | core NATS (not stored) | marketd ticker                            | trader (`market/quote`), marketd (`market/candle`); all instruments via `market.v1.tick.>`              | `ticker.Tick` JSON: `instrument_id`, `ltp_paise`, `volume`, `oi`, `at` (UTC)                                                                                                           |
 | `market.v1.candle.<tf>.<id>` (`tf`: `1m` `5m` `15m` `1h` `1d`)    | JetStream `CANDLES`    | marketd `candle.Publish` (no callers yet) | marketd consumer `marketd-candle-store` (upserts into `candles`)                                       | `candle.Message` JSON: `tf` (`"1m"` … `"1d"`), `instrument_id`, `start_at` (UTC), `open_paise`, `high_paise`, `low_paise`, `close_paise`, `volume`; msg id `<tf>-<id>-<start unix>` |
-| `system.v1.log.<service>` (`service`: `natsd` `marketd` `trader`) | JetStream `LOGS`       | every binary, `logger.NATSSink` (core publish, no ack; dropped when its queue or the reconnect buffer is full) | none yet (trader will store them)                                                                      | one slog JSON record, no trailing newline: `time` (IST, `+05:30`), `level`, `msg`, `service`, `version`, then the record's own keys (`component`, `err`, ...) |
+| `system.v1.log.<service>` (`service`: `natsd` `marketd` `trader`) | JetStream `LOGS`       | every binary, `logger.NATSSink` (core publish, no ack; dropped when its queue or the reconnect buffer is full) | trader consumer `trader-log-store` (inserts into `logs`)                                                | one slog JSON record, no trailing newline: `time` (IST, `+05:30`), `level`, `msg`, `service`, `version`, then the record's own keys (`component`, `err`, ...) |
 
 | Stream    | Subjects             | Storage | Max age | Duplicate window | Consumers                                                                        |
 | --------- | -------------------- | ------- | ------- | ---------------- | -------------------------------------------------------------------------------- |
 | `CANDLES` | `market.v1.candle.>` | file    | 24 h    | 59 s             | `marketd-candle-store` (durable, explicit ack, 30 s ack wait, max 10 deliveries) |
-| `LOGS`    | `system.v1.log.>`    | file    | 24 h    | unused (no msg id) | none yet; capped at 1 GiB, oldest records dropped first                          |
+| `LOGS`    | `system.v1.log.>`    | file    | 24 h    | unused (no msg id) | `trader-log-store` (durable, explicit ack, 30 s ack wait, max 20 deliveries); capped at 1 GiB, oldest records dropped first |

@@ -14,7 +14,7 @@ its own log records) and waits for shutdown; nothing else.
 Start-up order (marketd and trader, cleanup runs in reverse): Postgres → schema
 check (refuses to start with pending migrations) → NATS (the log sink is
 attached, then the tick subscriptions; marketd also the `CANDLES` and `LOGS`
-streams and the candle consumer) →
+streams and the candle consumer; trader the log store) →
 scheduler → ticker (marketd) → HTTP.
 Only `marketd` creates JetStream streams (so it needs natsd up to boot; trader
 does not). Only `trader` migrates.
@@ -28,7 +28,7 @@ where something comes from, start at `serve()` and follow the argument.
 
 | File                               | Holds                                                                                                            |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `cmd/trader/main.go`               | `serve()`: pool, schema check, NATS + log sink, tick subscription, scheduler, HTTP                               |
+| `cmd/trader/main.go`               | `serve()`: pool, schema check, NATS + log sink, tick subscription, log store, scheduler, HTTP                    |
 | `cmd/trader/jobs.go`               | `scheduleJobs()`: every trader job                                                                               |
 | `cmd/trader/routes.go`             | `registerRoutes()`: every API route group; `brokerLogins()`: broker login factories                              |
 | `cmd/trader/migrate.go`, `user.go` | CLI: `trader migrate ...`, `trader user ...`                                                                     |

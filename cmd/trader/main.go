@@ -14,6 +14,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/nats-io/nats.go/jetstream"
+
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
@@ -23,6 +25,7 @@ import (
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
 	"github.com/accruett/trading/internal/system/buildinfo"
+	"github.com/accruett/trading/internal/system/logs"
 	"github.com/accruett/trading/internal/ui"
 )
 
@@ -103,6 +106,16 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger, logSink *lo
 	if _, err := ticker.Subscribe(nc, ticker.SubjectAll, quotes.Set, log.With("component", "quotes")); err != nil {
 		return err
 	}
+
+	// Log records from every binary (LOGS stream) into the logs table. It
+	// retries in the background, so a missing natsd or stream never blocks
+	// start-up; stopped before NATS drains.
+	js, err := jetstream.New(nc)
+	if err != nil {
+		return fmt.Errorf("jetstream: %w", err)
+	}
+	stopLogStore := logs.Start(ctx, js, queries, log.With("component", "log-store"))
+	defer stopLogStore()
 
 	// 3. Background jobs (jobs.go).
 	sched, err := scheduler.New(log)

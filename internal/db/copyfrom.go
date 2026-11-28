@@ -43,3 +43,39 @@ func (r iteratorForInsertBrokerInstruments) Err() error {
 func (q *Queries) InsertBrokerInstruments(ctx context.Context, arg []InsertBrokerInstrumentsParams) (int64, error) {
 	return q.db.CopyFrom(ctx, []string{"broker_instruments"}, []string{"broker", "broker_token", "instrument_id", "broker_symbol"}, &iteratorForInsertBrokerInstruments{rows: arg})
 }
+
+// iteratorForInsertLogs implements pgx.CopyFromSource.
+type iteratorForInsertLogs struct {
+	rows                 []InsertLogsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForInsertLogs) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForInsertLogs) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].LoggedAt,
+		r.rows[0].Service,
+		r.rows[0].Level,
+		r.rows[0].Msg,
+		r.rows[0].Attrs,
+	}, nil
+}
+
+func (r iteratorForInsertLogs) Err() error {
+	return nil
+}
+
+func (q *Queries) InsertLogs(ctx context.Context, arg []InsertLogsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"logs"}, []string{"logged_at", "service", "level", "msg", "attrs"}, &iteratorForInsertLogs{rows: arg})
+}

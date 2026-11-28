@@ -1,7 +1,7 @@
-# Log records to NATS
+# Log records to NATS and Postgres
 
 **Trigger:** every slog record at or above `LOG_LEVEL`. **Runs in:** natsd,
-marketd and trader.
+marketd and trader (publish); trader (store).
 
 ## How it works
 
@@ -18,6 +18,12 @@ sequenceDiagram
   H->>Q: JSON line (dropped if the queue is full)
   Note over Q,G: from Attach(nc) on
   G->>J: core publish system.v1.log.#lt;service#gt;
+  participant S as logs.Start (trader)
+  participant D as Postgres logs
+  J-->>S: durable consumer trader-log-store, fetch up to 500
+  S->>S: decode (bad record: Term)
+  S->>D: InsertLogs (one COPY per batch)
+  S->>S: Ack each (insert failed: no ack, redelivered after 30 s)
 ```
 
 `logger.New` builds two handlers behind one `slog.MultiHandler`: stdout in
@@ -49,6 +55,22 @@ marketd creates the `LOGS` stream at start, with the other streams: subjects
 Until marketd has created it, published records have no stream and are lost;
 natsd's start-up records are the usual case.
 
+trader's `logs.Start` runs in the background, so a missing natsd or `LOGS`
+stream never stops trader from starting: it logs a warning and retries every
+10 s. It creates (or updates) the durable consumer `trader-log-store`
+(explicit ack, 30 s ack wait, up to 20 deliveries) and fetches up to 500
+records at a time; a fetch returns when it has 500 or after 2 s, so a record
+reaches the table within about 2 s. Each record's `time`, `service`, `level`
+and `msg` get their own columns; every other key (`version`, `component`,
+`err`, ...) goes to `attrs` (jsonb). A record that is not one is logged and
+terminated. The batch is inserted with one COPY and then every record is
+acked. A failed insert is logged and not acked, so its records come back
+after 30 s; after 20 deliveries they are dropped. While trader is down the
+stream keeps 24 h of records, and the consumer resumes where it stopped.
+
+`logs` is a hypertable on `logged_at` with 1-day chunks; TimescaleDB's
+retention job drops chunks older than 7 days.
+
 ## Code path
 
 **natsd, marketd and trader**
@@ -68,10 +90,21 @@ natsd's start-up records are the usual case.
 | 6   | `serve()` step 2       | [`marketd/main.go`](../../../cmd/marketd/main.go)        | `logger.CreateOrUpdateStream` after `CANDLES`. |
 | 7   | `CreateOrUpdateStream` | [`logger/nats.go`](../../../internal/logger/nats.go)     | The `LOGS` stream config.                  |
 
+**trader (store)**
+
+| #   | Function     | File                                                             | What                                                                                 |
+| --- | ------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 8   | `serve()`    | [`trader/main.go`](../../../cmd/trader/main.go)                  | `logs.Start(ctx, js, queries, log)` after NATS; `defer stopLogStore()`.              |
+| 9   | `Start`      | [`logs/store.go`](../../../internal/system/logs/store.go)        | Background loop: `run`, and on error a warning and a 10 s wait.                      |
+| 10  | `run`        | [`logs/store.go`](../../../internal/system/logs/store.go)        | Creates the consumer, then fetches batches until a fetch fails.                      |
+| 11  | `storeBatch` | [`logs/store.go`](../../../internal/system/logs/store.go)        | `decode` each record, `InsertLogs` (`queries/logs.sql`, `:copyfrom`), ack.           |
+
 ## Data
 
 - Publishes `system.v1.log.<service>` (core NATS), stored in JetStream stream
-  `LOGS`.
+  `LOGS`, consumer `trader-log-store`.
+- Table `logs` (hypertable on `logged_at`, 1-day chunks, 7-day retention),
+  inserted in batches.
 
 ## Config
 
@@ -79,5 +112,9 @@ natsd's start-up records are the usual case.
 
 ## Gaps
 
-- Nothing reads the stream yet: records are kept 24 h and then dropped.
+- Nothing reads the table yet: no API or UI page.
 - Dropped records are not counted anywhere.
+- One record Postgres refuses (a NUL character in `msg` or `attrs`) fails its
+  whole batch, which is dropped after 20 deliveries.
+- A record key that repeats `version` (goose's migration logs do) keeps only
+  the last value in `attrs`.

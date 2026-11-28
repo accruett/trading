@@ -25,6 +25,7 @@ flowchart LR
   subgraph system
     internal_system_buildinfo["system/buildinfo"]
     internal_system_heartbeat["system/heartbeat"]
+    internal_system_logs["system/logs"]
   end
   subgraph user
     internal_user_auth["user/auth"]
@@ -68,6 +69,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | **system** | |
 | `system/buildinfo` | Holds version metadata injected at build time via -ldflags. |
 | `system/heartbeat` | Records in service_heartbeats that each binary is alive. |
+| `system/logs` | Stores every binary's log records from the LOGS stream in the logs table (trader), where they are kept 7 days. |
 | **user** | |
 | `user/auth` | Handles user login, server-side sessions and the RequireUser middleware. |
 | **Infrastructure** | |

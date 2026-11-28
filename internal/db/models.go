@@ -58,6 +58,14 @@ type Instrument struct {
 	LotSize        int64
 }
 
+type Log struct {
+	LoggedAt time.Time
+	Service  string
+	Level    string
+	Msg      string
+	Attrs    []byte
+}
+
 type ServiceHeartbeat struct {
 	Service    string
 	Instance   string

@@ -145,6 +145,8 @@ const N = [
   ["t_ops","T",3,1,0,"plan","box","Operations"],
   ["t_jobs","T",3,0,1,"plan","box","Job monitor"],
   ["t_logs","T",3,1,1,"plan","box","Logging"],
+  ["t_lstore","T",3,1,2,"done","box","log store|durable · batch COPY"],
+  ["s_logtbl","S",3,0,3,"done","db","logs|7 days · 1-day chunks"],
   ["e_strat","E",3,0,0,"plan","box","Strategies"],
   ["e_paper","E",3,0,1,"plan","box","Paper trading"],
   ["e_risk","E",3,0,2,"plan","box","Risk controls"],
@@ -158,7 +160,7 @@ const E = [
   ["m_pool","s_pg"],["m_nats","s_nats","connects"],
   ["t_pool","t_schema"],["t_schema","t_natsc"],["t_natsc","t_sub"],["t_sub","t_sched"],["t_sched","t_http"],
   ["t_pool","s_pg"],["t_natsc","s_nats","connects"],["t_mig","s_pg","migrations"],
-  ["m_logs","s_logs","publish"],["t_logsink","s_logs","publish"],["s_nats","s_logs","own logs"],["s_logs","t_logs"],
+  ["m_logs","s_logs","publish"],["t_logsink","s_logs","publish"],["s_nats","s_logs","own logs"],["s_logs","t_lstore"],["t_lstore","s_logtbl","inserts"],["s_logtbl","t_logs"],
 
   ["m_isync","m_kinst"],["m_kinst","m_instr"],
   ["t_login","t_auth"],["t_auth","t_users"],["t_users","t_cookie"],
