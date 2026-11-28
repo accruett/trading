@@ -42,7 +42,7 @@ func (b *Builder) SetSession(s calendar.Session) {
 	clear(b.lastVolume)
 }
 
-// BuildFromTick adds t to the forming candle of every timeframe; it is ticker.Subscribe's onTick.
+// BuildFromTick adds t to the forming candle of every timeframe; it is ticker.Run's onTick.
 func (b *Builder) BuildFromTick(t ticker.Tick) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

@@ -51,10 +51,11 @@ func TestStreamSessionRetriesUntilCancelled(t *testing.T) {
 	}
 
 	st := NewStatus(1)
+	var got []Tick // what onTick received; read after done, so no race
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		streamSession(ctx, stream, []int64{42, 43}, tm, nc, st, time.Millisecond, discard)
+		streamSession(ctx, stream, []int64{42, 43}, tm, nc, st, time.Millisecond, func(t Tick) { got = append(got, t) }, discard)
 	}()
 	select {
 	case <-done:
@@ -63,6 +64,16 @@ func TestStreamSessionRetriesUntilCancelled(t *testing.T) {
 	}
 	if calls != 3 {
 		t.Errorf("stream called %d times, want 3", calls)
+	}
+
+	// onTick got every mapped tick, one per attempt, with its platform id.
+	if len(got) != 3 {
+		t.Fatalf("onTick got %d ticks, want 3", len(got))
+	}
+	for i, tk := range got {
+		if tk.InstrumentID != 42 {
+			t.Errorf("onTick tick %d instrument_id = %d, want 42", i+1, tk.InstrumentID)
+		}
 	}
 
 	// Cancelled during the 3rd attempt: still streaming, one tick since it
@@ -103,7 +114,7 @@ func TestStreamSessionStopsDuringRetryDelay(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		streamSession(ctx, stream, nil, testTokenMap(), nc, NewStatus(0), time.Hour, discard)
+		streamSession(ctx, stream, nil, testTokenMap(), nc, NewStatus(0), time.Hour, func(Tick) {}, discard)
 	}()
 	select {
 	case <-done:
@@ -124,7 +135,7 @@ func TestStreamSessionStopsAtDeadline(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		streamSession(ctx, stream, nil, testTokenMap(), nc, NewStatus(0), time.Hour, discard)
+		streamSession(ctx, stream, nil, testTokenMap(), nc, NewStatus(0), time.Hour, func(Tick) {}, discard)
 	}()
 	select {
 	case <-done:

@@ -46,8 +46,10 @@ type Stream func(ctx context.Context, tokens []string, onTick func(token string,
 // Run streams ticks for the instruments ids onto nc during each session
 // window (connectLead before pre-open to disconnectLag after the close) until
 // ctx is cancelled. tm translates between ids and the broker's tokens.
-// Started mid-session, it connects at once.
-func Run(ctx context.Context, stream Stream, ids []int64, tm *instrument.TokenMap, nc *nats.Conn, st *Status, retryDelay time.Duration, log *slog.Logger) {
+// onTick gets every mapped tick before it is published (marketd's candle
+// builder), in process, so it never depends on NATS. It runs on the stream's
+// read goroutine: keep it fast. Started mid-session, Run connects at once.
+func Run(ctx context.Context, stream Stream, ids []int64, tm *instrument.TokenMap, nc *nats.Conn, st *Status, retryDelay time.Duration, onTick func(Tick), log *slog.Logger) {
 	for {
 		start, end, ok := window(time.Now())
 		if !ok {
@@ -69,7 +71,7 @@ func Run(ctx context.Context, stream Stream, ids []int64, tm *instrument.TokenMa
 
 		log.Info("ticker session started", "disconnect_at", end)
 		sessionCtx, cancel := context.WithDeadline(ctx, end)
-		streamSession(sessionCtx, stream, ids, tm, nc, st, retryDelay, log)
+		streamSession(sessionCtx, stream, ids, tm, nc, st, retryDelay, onTick, log)
 		cancel()
 		if ctx.Err() != nil {
 			return
@@ -92,20 +94,21 @@ func window(now time.Time) (start, end time.Time, ok bool) {
 // retryDelay after each failure. Each attempt reconnects from scratch, so a
 // new broker login is picked up, and looks up the broker tokens again, so
 // the mappings of the latest instrument sync are used.
-func streamSession(ctx context.Context, stream Stream, ids []int64, tm *instrument.TokenMap, nc *nats.Conn, st *Status, retryDelay time.Duration, log *slog.Logger) {
+func streamSession(ctx context.Context, stream Stream, ids []int64, tm *instrument.TokenMap, nc *nats.Conn, st *Status, retryDelay time.Duration, onTick func(Tick), log *slog.Logger) {
 	publish := publisher(nc, log)
-	onTick := func(token string, t Tick) {
+	handle := func(token string, t Tick) {
 		id, ok := tm.ID(token)
 		if !ok { // not subscribed, or remapped by an instruments sync since connecting
 			return
 		}
 		t.InstrumentID = id
 		st.tick(time.Now())
+		onTick(t)
 		publish(t)
 	}
 	for {
 		st.streaming()
-		err := stream(ctx, brokerTokens(ids, tm, log), onTick)
+		err := stream(ctx, brokerTokens(ids, tm, log), handle)
 		if ctx.Err() != nil {
 			return
 		}

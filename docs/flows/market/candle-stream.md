@@ -1,22 +1,20 @@
 # Candle stream in marketd
 
-**Trigger:** marketd start (stream, consumer); every message on
-`market.v1.tick.>` (builder). **Runs in:** marketd.
+**Trigger:** marketd start (stream, consumer); every tick the marketd ticker
+receives, in process (builder). **Runs in:** marketd.
 
 ## How it works
 
 ```mermaid
 sequenceDiagram
-  participant N as NATS (core)
-  participant S as ticker.Subscribe (marketd)
+  participant R as ticker.streamSession (marketd)
   participant B as candle.Builder
   participant P as candle.Publish
   participant J as JetStream CANDLES
   participant C as candle.Consume
   participant D as Postgres candles
-  N-->>S: market.v1.tick.#lt;id#gt; (JSON Tick)
-  S->>B: BuildFromTick(tick)
-  B->>B: builds candles into candle.Cache
+  R->>B: onTick = BuildFromTick(tick)
+  B->>B: updates the forming candles in memory
   Note over B,P: not linked yet: nothing calls Publish
   P->>J: market.v1.candle.#lt;tf#gt;.#lt;id#gt; (JSON Message, msg id tf-id-start)
   J-->>C: durable consumer marketd-candle-store
@@ -25,8 +23,9 @@ sequenceDiagram
   C->>C: Ack (save failed: Nak, redelivered)
 ```
 
-marketd's `candle.Builder` (see [live candles](live-candles.md)) keeps its
-candles in an in-memory `candle.Cache`; none of them reach the stream yet.
+marketd's `candle.Builder` (see [live candles](live-candles.md)) is fed by
+the ticker in process and keeps its forming candles in memory; none of them
+reach the stream yet.
 
 At start, marketd creates (or updates) the `CANDLES` stream: file storage,
 subjects `market.v1.candle.>`, messages kept 24 h. `Publish` sets the message
@@ -48,7 +47,7 @@ logged and nak'd, so JetStream redelivers it, up to 10 deliveries in all.
 
 | #   | Function               | File                                                              | What                                                                                               |
 | --- | ---------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| 1   | `serve()` step 2       | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Cache and Builder, today's session, tick subscription; stream; consumer (stopped on shutdown).     |
+| 1   | `serve()` step 2       | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Builder, today's session (fed by the ticker, step 3); stream; consumer (stopped on shutdown).      |
 | 2   | `BuildFromTick`        | [`candle/builder.go`](../../../internal/market/candle/builder.go) | See [live candles](live-candles.md).                                                               |
 | 3   | `CreateOrUpdateStream` | [`candle/stream.go`](../../../internal/market/candle/stream.go)   | The `CANDLES` stream config; `subject(tf, id)`.                                                 |
 | 4   | `Publish`              | [`candle/publish.go`](../../../internal/market/candle/publish.go) | Marshals `Message` (`tf` + candle), publishes with the dedup message id. No callers yet.           |
@@ -57,7 +56,6 @@ logged and nak'd, so JetStream redelivers it, up to 10 deliveries in all.
 
 ## Data
 
-- Subscribes `market.v1.tick.>`.
 - JetStream stream `CANDLES` (`market.v1.candle.<tf>.<id>`), consumer
   `marketd-candle-store`.
 - Table `candles` (hypertable on `start_at`), upserted per message.

@@ -28,8 +28,8 @@ README.
 | [Live ticks](market/live-ticks.md)                  | trading session window                  | marketd          |
 | [Ticker status](market/ticker-status.md)            | every 15 s                              | marketd → trader |
 | [Live prices in trader](market/live-prices.md)      | NATS `market.v1.tick.>`                 | trader           |
-| [Live candles in marketd](market/live-candles.md)   | NATS `market.v1.tick.>`                 | marketd          |
-| [Candle stream in marketd](market/candle-stream.md) | marketd start + NATS `market.v1.tick.>` | marketd          |
+| [Live candles in marketd](market/live-candles.md)   | ticker, in process                      | marketd          |
+| [Candle stream in marketd](market/candle-stream.md) | marketd start + ticker, in process      | marketd          |
 
 ## system/
 

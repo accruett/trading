@@ -23,6 +23,7 @@ sequenceDiagram
   K-->>Z: binary ticks
   Z-->>R: onTick(Kite token, Tick): rupees → paise, exchange time in UTC
   R->>M: ID(Kite token) → Tick.InstrumentID (unmapped: dropped)
+  R->>R: onTick(tick): marketd's candle builder, in process
   R->>N: publish market.v1.tick.#lt;id#gt; (JSON Tick, fire-and-forget)
   Z-->>R: error (no/expired session, or 10 reconnects failed)
   R->>R: wait 1 min, call stream again with fresh credentials (until window close)
@@ -46,10 +47,13 @@ pre-open to 15 min after the close. Between sessions it sleeps; with no
 upcoming session (next year's holiday list missing) it logs an error and checks
 again hourly.
 
-Every tick is published by `ticker.streamSession` as JSON `ticker.Tick` on core
-NATS, subject `market.v1.tick.<id>` (see `../architecture/reference.md`). Broker
-streams only connect and convert to `Tick` (leaving the id to the ticker); publishing is the ticker's job, so
-a new broker implements `ticker.Stream` and nothing else. Ticks are not stored.
+Every tick is first handed to `Run`'s `onTick` (marketd's candle builder, in
+process, see [live candles](live-candles.md)) and then published by
+`ticker.streamSession` as JSON `ticker.Tick` on core NATS, subject
+`market.v1.tick.<id>` (see `../architecture/reference.md`). Broker streams
+only connect and convert to `Tick` (leaving the id to the ticker); publishing
+is the ticker's job, so a new broker implements `ticker.Stream` and nothing
+else. Ticks are not stored.
 Consumers receive them with `ticker.Subscribe` (decodes JSON, drops invalid
 messages).
 
@@ -62,10 +66,10 @@ messages).
 | 1   | `serve()` step 3 → `newTicker()`   | [`marketd/main.go`](../../../cmd/marketd/main.go), [`marketd/ticker.go`](../../../cmd/marketd/ticker.go) | Kite when `MARKETD_TICKER_USER_ID` is set, else off; builds the `ticker.Status` and a `run` func that resolves `tickerInstruments` to ids (sqlc `InstrumentIDsByKey`) and calls `ticker.Run`.                                                                                                               |
 | 2   | `serve()` step 5 → `startTicker()` | [`marketd/ticker.go`](../../../cmd/marketd/ticker.go)                                                    | Runs `run` in a goroutine with its own cancel. The stop is deferred so it runs before NATS drains.                                                                                                                                  |
 | 3   | `Run`                              | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)                                          | `window()` → `calendar.NextSession` ([`calendar/calendar.go`](../../../internal/market/calendar/calendar.go)), sleeps until the window opens, then `streamSession` with a deadline at the window's end.                                 |
-| 4   | `streamSession`                    | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)                                          | `brokerTokens` (ids → Kite tokens via `TokenMap.Token`), wraps `TokenMap.ID` + `publisher` + `Status.tick` into `onTick`, calls the `Stream`, waits 1 minute and calls it again on error.                                                                                                                    |
+| 4   | `streamSession`                    | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)                                          | `brokerTokens` (ids → Kite tokens via `TokenMap.Token`), wraps `TokenMap.ID` + `Status.tick` + `onTick` + `publisher` into the `Stream`'s callback, calls the `Stream`, waits 1 minute and calls it again on error.                                                                                                                    |
 | 5   | `Ticker`                           | [`zerodha/ticker.go`](../../../internal/broker/zerodha/ticker.go)                                        | The `ticker.Stream`: `tickerCredentials` (`account.Store.Get` + `session.Store.Get`, refuses an expired session), `kiteticker` with `OnConnect` (subscribe, full mode) and `OnTick` → `toTick`, passing the Kite token as a string. Returns after 10 failed reconnects. |
 | 6   | `publisher`                        | [`ticker/publish.go`](../../../internal/market/ticker/publish.go)                                        | JSON → `nc.Publish(subject(id))`.                                                                                                                                                                                                |
-| 7   | `Subscribe`                        | [`ticker/subscribe.go`](../../../internal/market/ticker/subscribe.go)                                    | Used by consumers (see [live prices](live-prices.md)).                                                                                                                                                                              |
+| 7   | `Subscribe`                        | [`ticker/subscribe.go`](../../../internal/market/ticker/subscribe.go)                                    | Used by other binaries (see [live prices](live-prices.md)).                                                                                                                                                                           |
 
 ## Data
 

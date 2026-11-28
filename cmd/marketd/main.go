@@ -23,7 +23,6 @@ import (
 	"github.com/accruett/trading/internal/market/calendar"
 	"github.com/accruett/trading/internal/market/candle"
 	"github.com/accruett/trading/internal/market/instrument"
-	"github.com/accruett/trading/internal/market/ticker"
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
 	"github.com/accruett/trading/internal/system/buildinfo"
@@ -82,13 +81,10 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logSink *l
 	stopLogs := logSink.Attach(nc)
 	defer stopLogs()
 
-	candleCache := candle.NewCache()
-	candleBuilder := candle.NewBuilder(candleCache)
+	// Fed in process by the ticker (step 3), not from NATS.
+	candleBuilder := candle.NewBuilder(nil)
 	if s, ok := calendar.SessionOn(time.Now()); ok {
 		candleBuilder.SetSession(s)
-	}
-	if _, err := ticker.Subscribe(nc, ticker.SubjectAll, candleBuilder.BuildFromTick, log.With("component", "candles")); err != nil {
-		return err
 	}
 
 	js, err := jetstream.New(nc)
@@ -111,7 +107,7 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logSink *l
 
 	// 3. Ticker source (ticker.go). Built here because the step 4 job saves
 	// its status; started in step 5, once setup can no longer fail.
-	tickerStatus, runTicker := newTicker(cfg, queries, nc, tm, log)
+	tickerStatus, runTicker := newTicker(cfg, queries, nc, tm, candleBuilder.BuildFromTick, log)
 
 	// 4. Background jobs (jobs.go).
 	sched, err := scheduler.New(log)

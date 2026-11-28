@@ -30,9 +30,10 @@ var tickerInstruments = []string{
 	"NSE_INDEX:NIFTY IT", // index: no volume
 }
 
-// newTicker builds the Kite ticker for cfg.TickerUserID. run is nil when the
+// newTicker builds the Kite ticker for cfg.TickerUserID; onTick gets every
+// tick in process (the candle builder) before it is published. run is nil when the
 // ticker is disabled; status is always valid, so its job is scheduled either way.
-func newTicker(cfg config.Marketd, queries *db.Queries, nc *nats.Conn, tm *instrument.TokenMap, log *slog.Logger) (status *ticker.Status, run func(ctx context.Context)) {
+func newTicker(cfg config.Marketd, queries *db.Queries, nc *nats.Conn, tm *instrument.TokenMap, onTick func(ticker.Tick), log *slog.Logger) (status *ticker.Status, run func(ctx context.Context)) {
 	if cfg.TickerUserID == 0 {
 		log.Info("ticker disabled: MARKETD_TICKER_USER_ID not set")
 		return ticker.NewStatus(len(tickerInstruments)), nil
@@ -61,7 +62,7 @@ func newTicker(cfg config.Marketd, queries *db.Queries, nc *nats.Conn, tm *instr
 			tickerLog.Warn("ticker: some instruments not found",
 				"found", len(ids), "want", len(tickerInstruments))
 		}
-		ticker.Run(ctx, stream, ids, tm, nc, status, time.Minute, tickerLog)
+		ticker.Run(ctx, stream, ids, tm, nc, status, time.Minute, onTick, tickerLog)
 	}
 }
 
