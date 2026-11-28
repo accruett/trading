@@ -1,0 +1,60 @@
+// Display formatting shared by pages. Times are always shown in IST.
+
+const rupees = new Intl.NumberFormat('en-IN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const counts = new Intl.NumberFormat('en-IN');
+const istTime = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+const istDateTime = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: '2-digit',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** 245012345 → "24,50,123.45" (paise to rupees, Indian digit grouping). */
+export function formatPaise(paise: number): string {
+  return rupees.format(paise / 100);
+}
+
+/** 1284330 → "12,84,330". */
+export function formatCount(n: number): string {
+  return counts.format(n);
+}
+
+/** "11:42:07 IST". */
+export function formatTimeIST(iso: string): string {
+  return `${istTime.format(new Date(iso))} IST`;
+}
+
+/** "28 Nov, 11:42 IST". */
+export function formatDateTimeIST(iso: string): string {
+  return `${istDateTime.format(new Date(iso))} IST`;
+}
+
+/** How long ago iso was, as of now: "0.4 s", "12 s", "5 m", "3 h", "2 d". */
+export function formatAge(iso: string, now: number = Date.now()): string {
+  const s = Math.max(0, (now - new Date(iso).getTime()) / 1000);
+  if (s < 10) {
+    return `${s.toFixed(1)} s`;
+  }
+  if (s < 60) {
+    return `${Math.floor(s)} s`;
+  }
+  if (s < 3600) {
+    return `${Math.floor(s / 60)} m`;
+  }
+  if (s < 86400) {
+    return `${Math.floor(s / 3600)} h`;
+  }
+  return `${Math.floor(s / 86400)} d`;
+}

@@ -1,0 +1,65 @@
+<form class="card" [formGroup]="form" (ngSubmit)="save()">
+  <h2>{{ broker() }}</h2>
+  <label>
+    API key
+    <input type="text" formControlName="apiKey" autocomplete="off" />
+  </label>
+  <label>
+    API secret
+    <input
+      type="password"
+      formControlName="apiSecret"
+      autocomplete="new-password"
+      [placeholder]="account() ? 'Enter a new secret to replace it' : ''"
+    />
+  </label>
+  <div class="redirect">
+    <span class="muted">Redirect URL for your {{ broker() }} developer app:</span>
+    <div class="actions">
+      <code>{{ callbackUrl() }}</code>
+      <button type="button" class="secondary" (click)="copyCallbackUrl()">
+        {{ copied() ? 'Copied' : 'Copy' }}
+      </button>
+    </div>
+  </div>
+  @if (account(); as a) {
+    <p class="muted">
+      Secret saved · updated {{ a.updated_at | date: 'dd MMM yyyy, HH:mm' : '+0530' }} IST
+    </p>
+  }
+  @if (account() && session(); as s) {
+    <div class="connection">
+      <p>
+        <span class="badge" [class]="s.state">{{ stateLabel[s.state] }}</span>
+        @if (s.state !== 'disconnected') {
+          <span class="muted">
+            as {{ s.account_id }}{{ s.account_name ? ' (' + s.account_name + ')' : '' }} ·
+            {{ s.state === 'expired' ? 'expired' : 'expires' }}
+            {{ s.expires_at | date: 'dd MMM yyyy, HH:mm' : '+0530' }} IST
+          </span>
+        }
+      </p>
+      <div class="actions">
+        @if (s.state !== 'connected') {
+          <a class="button" [href]="loginUrl()">
+            {{ s.state === 'disconnected' ? 'Connect' : 'Reconnect' }}
+          </a>
+        }
+        @if (s.state !== 'disconnected') {
+          <button type="button" class="danger" [disabled]="busy()" (click)="disconnect()">
+            Disconnect
+          </button>
+        }
+      </div>
+    </div>
+  }
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  }
+  <div class="actions">
+    <button type="submit" [disabled]="form.invalid || busy()">Save</button>
+    @if (account()) {
+      <button type="button" class="danger" [disabled]="busy()" (click)="remove()">Delete</button>
+    }
+  </div>
+</form>

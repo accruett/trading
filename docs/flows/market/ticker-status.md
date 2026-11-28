@@ -1,6 +1,6 @@
 # Ticker status
 
-**Trigger:** marketd job every 15 s (`ticker-status`); `GET /api/v1/market/ticker` from the home page. **Runs in:** marketd (write), trader (read).
+**Trigger:** marketd job every 15 s (`ticker-status`); `GET /api/v1/market/ticker` from the overview page. **Runs in:** marketd (write), trader (read).
 
 ## How it works
 
@@ -36,7 +36,7 @@ Each tick only updates `last_tick_at` (receive time) and `session_ticks` under a
 mutex; nothing on the tick path touches Postgres. The marketd job
 `ticker.ScheduleStatus` saves a snapshot on start and every 15 s; trader serves
 the latest row at `GET /api/v1/market/ticker` (404 before marketd has run), with
-`alive` false once the row is older than 45 s. The home page shows it, so a
+`alive` false once the row is older than 45 s. The overview shows it, so a
 missing Kite login is visible before the session opens. `streaming` with an old
 `last_tick_at` means Kite is reconnecting inside the stream.
 
@@ -46,9 +46,9 @@ missing Kite login is visible before the session opens. `streaming` with an old
 
 | #   | Function         | File                                                                  | What                                                                                                                                      |
 | --- | ---------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `newTicker()`    | [`marketd/ticker.go`](../../../cmd/marketd/ticker.go)                 | Always returns a `ticker.NewStatus(tokens)`, even when the ticker is off.                                                         |
+| 1   | `newTicker()`    | [`marketd/ticker.go`](../../../cmd/marketd/ticker.go)                 | Always returns a `ticker.NewStatus(tokens)`, even when the ticker is off.                                                                 |
 | 2   | `scheduleJobs()` | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go)                     | Calls `ticker.ScheduleStatus(ctx, sched, queries, tickerStatus)`.                                                                         |
-| 3   | `Status`         | [`ticker/status.go`](../../../internal/market/ticker/status.go)       | `idle`, `streaming`, `retrying`, `tick` (called from `Run`), `Snapshot`.                                                    |
+| 3   | `Status`         | [`ticker/status.go`](../../../internal/market/ticker/status.go)       | `idle`, `streaming`, `retrying`, `tick` (called from `Run`), `Snapshot`.                                                                  |
 | 4   | `ScheduleStatus` | [`ticker/statusjob.go`](../../../internal/market/ticker/statusjob.go) | Saves once (start-up fails if the DB is unusable), then every `StatusInterval`; `statusParams` → `UpsertTickerStatus`, keyed by hostname. |
 
 **trader (reads)**
@@ -60,9 +60,9 @@ missing Kite login is visible before the session opens. `streaming` with an old
 
 **UI**
 
-| #   | Function | File                                                      | What                               |
-| --- | -------- | --------------------------------------------------------- | ---------------------------------- |
-| 7   |          | [`home/home.ts`](../../../web/src/app/pages/home/home.ts) | Shows the status on the home page. |
+| #   | Function | File                                                                      | What                                               |
+| --- | -------- | ------------------------------------------------------------------------- | -------------------------------------------------- |
+| 7   |          | [`overview/overview.ts`](../../../web/src/app/pages/overview/overview.ts) | Ticker card on the overview, refreshed every 15 s. |
 
 ## Data
 
@@ -76,4 +76,4 @@ missing Kite login is visible before the session opens. `streaming` with an old
 
 ## Gaps
 
-- The home page fetches once and shows raw JSON; there is no auto-refresh.
+- None.

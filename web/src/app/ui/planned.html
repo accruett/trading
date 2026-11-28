@@ -1,0 +1,16 @@
+@if (route(); as r) {
+  <app-page-header [group]="r.group" [title]="r.item.label">
+    <span class="pill planned">planned</span>
+  </app-page-header>
+  <div class="page">
+    <section class="card planned">
+      <h2>{{ r.item.label }} isn't built yet</h2>
+      <p class="muted">
+        It has its place in the menu already and fills in once it's built.
+        @if (r.item.needs) {
+          It needs {{ r.item.needs }}.
+        }
+      </p>
+    </section>
+  </div>
+}

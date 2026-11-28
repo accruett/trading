@@ -26,7 +26,7 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, queries *db.Queries, 
 
 	authed := api.Group("", auth.RequireUser(queries)) // everything below needs a login
 	heartbeat.RegisterRoutes(authed, queries)
-	quote.RegisterRoutes(authed, quotes)
+	quote.RegisterRoutes(authed, quotes, queries)
 	ticker.RegisterRoutes(authed, queries)
 	logins := brokerLogins()
 	accounts := account.NewStore(queries, cfg.SecretsKey.Key())

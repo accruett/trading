@@ -81,7 +81,7 @@ the SVG with `node docs/architecture/flow-map-export.mjs`.
 | Scheduling | gocron v2 wrapper (IST, no overlapping runs, panic recovery)                 |
 | Logging    | `log/slog` (text in dev, JSON in prod)                                       |
 | Config     | env vars (`caarlos0/env`), `.env` file in dev                                |
-| UI         | Angular 22, built and embedded into the trader binary                        |
+| UI         | Angular 22 + Angular Material, built and embedded into the trader binary     |
 
 ## Layout
 

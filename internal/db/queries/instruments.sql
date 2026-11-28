@@ -39,3 +39,9 @@ SELECT i.id FROM instruments i
 JOIN broker_instruments b ON b.instrument_id = i.id AND b.broker = @broker
 WHERE i.expiry IS NULL AND i.segment || ':' || i.tradingsymbol = ANY(@keys::text[])
 ORDER BY i.id;
+
+-- name: InstrumentSymbols :many
+-- Display symbol and segment of each id, for the quotes API. Ids with no row
+-- are left out.
+SELECT id, segment, tradingsymbol FROM instruments
+WHERE id = ANY(@ids::bigint[]);

@@ -1,0 +1,121 @@
+:host {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 100vh;
+}
+.sidebar {
+  flex: 0 0 248px;
+  box-sizing: border-box;
+  background: var(--nav-bg);
+  color: var(--nav-text);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px 14px 24px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 16px;
+  text-decoration: none;
+}
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.group-name {
+  font: 11px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--nav-muted);
+  padding: 0 10px 6px;
+}
+.group a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--nav-text);
+  text-decoration: none;
+  font-size: 14px;
+}
+.group a:hover {
+  background: var(--nav-active);
+}
+.group a.active {
+  background: var(--nav-active);
+  color: #ffffff;
+  font-weight: 600;
+}
+.group a.planned {
+  color: var(--nav-muted);
+}
+.swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+  background: var(--c);
+  filter: brightness(1.5);
+}
+.planned .swatch {
+  background: none;
+  border: 1.5px solid var(--c);
+  box-sizing: border-box;
+}
+.label {
+  flex: 1;
+}
+.tag {
+  font: 10px var(--mono);
+  border: 1px dashed #4a5d78;
+  border-radius: 3px;
+  padding: 0 5px;
+}
+.user {
+  margin-top: auto;
+  border-top: 1px solid #23324a;
+  padding: 14px 10px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+button.link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nav-muted);
+  font-size: 13px;
+}
+main {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 860px) {
+  .sidebar {
+    flex-basis: 100%;
+  }
+  .groups {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+  }
+}

@@ -33,10 +33,11 @@ The secret is never returned to the browser.
 
 **UI**
 
-| #   | Function | File                                                                                                                  | What       |
-| --- | -------- | --------------------------------------------------------------------------------------------------------------------- | ---------- |
-| 5   |          | [`broker-accounts/broker-accounts.service.ts`](../../../web/src/app/pages/broker-accounts/broker-accounts.service.ts) | API calls. |
-| 6   |          | [`broker-accounts/broker-accounts.ts`](../../../web/src/app/pages/broker-accounts/broker-accounts.ts)                 | The page.  |
+| #   | Function | File                                                                                                                  | What                                                                      |
+| --- | -------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 5   |          | [`broker-accounts/broker-accounts.service.ts`](../../../web/src/app/pages/broker-accounts/broker-accounts.service.ts) | API calls.                                                                |
+| 6   |          | [`broker-accounts/broker-accounts.ts`](../../../web/src/app/pages/broker-accounts/broker-accounts.ts)                 | The page: one card per supported broker, login notice.                    |
+| 7   |          | [`broker-accounts/broker-card.ts`](../../../web/src/app/pages/broker-accounts/broker-card.ts)                         | One broker's card: credentials form, session state, connect / disconnect. |
 
 ## Data
 

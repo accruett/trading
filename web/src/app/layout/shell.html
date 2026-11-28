@@ -1,0 +1,54 @@
+<nav class="sidebar" aria-label="Main">
+  <a class="brand" routerLink="/">
+    <svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true">
+      <rect
+        x="1"
+        y="1"
+        width="24"
+        height="24"
+        rx="6"
+        fill="none"
+        stroke="#7E9CFF"
+        stroke-width="2"
+      />
+      <path
+        d="M6 17 L11 11 L15 14 L20 8"
+        fill="none"
+        stroke="#3CC2B9"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+    Accruett
+  </a>
+  <div class="groups">
+    @for (g of nav; track g.name) {
+      <div class="group">
+        <span class="group-name">{{ g.name }}</span>
+        @for (it of g.items; track it.path) {
+          <a
+            [routerLink]="'/' + it.path"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: true }"
+            [class.planned]="!it.page"
+            [style.--c]="'var(--d-' + it.domain + ')'"
+          >
+            <span class="swatch" aria-hidden="true"></span>
+            <span class="label">{{ it.label }}</span>
+            @if (!it.page) {
+              <span class="tag">planned</span>
+            }
+          </a>
+        }
+      </div>
+    }
+  </div>
+  <div class="user">
+    <span>{{ auth.user()?.email }}</span>
+    <button type="button" class="link" (click)="logout()">Log out</button>
+  </div>
+</nav>
+<main>
+  <router-outlet />
+</main>

@@ -1,0 +1,50 @@
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+.tile {
+  gap: 6px;
+  padding: 14px 16px;
+  color: var(--text);
+  text-decoration: none;
+}
+a.tile:hover {
+  border-color: var(--c);
+}
+.tile-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tile-head .pill {
+  margin-left: auto;
+}
+.bar {
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--c);
+}
+.small {
+  font-size: 12.5px;
+}
+.session {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+}
+.session-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  text-transform: capitalize;
+}
+.session-name .mono {
+  text-transform: none;
+}

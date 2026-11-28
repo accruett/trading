@@ -54,7 +54,7 @@ describe('App routing', () => {
     expect(page.querySelector('header')).toBeNull(); // login is outside the shell
   });
 
-  it('shows the shell, system and ticker status when logged in', async () => {
+  it('shows the sidebar and the overview when logged in', async () => {
     const harness = await RouterTestingHarness.create();
     const nav = harness.navigateByUrl('/');
     (await nextRequest(http, '/api/v1/auth/me')).flush({
@@ -63,16 +63,43 @@ describe('App routing', () => {
       name: 'You',
     });
     await nav;
-    (await nextRequest(http, '/api/v1/system/status')).flush({ version: 'v1.2.3', services: [] });
-    (await nextRequest(http, '/api/v1/market/ticker')).flush({
-      ticker: { state: 'idle' },
+    (await nextRequest(http, '/api/v1/system/status')).flush({
+      version: 'v1.2.3',
+      commit: 'abc',
+      services: [
+        {
+          service: 'marketd',
+          instance: 'host-a',
+          version: 'v1.2.3',
+          started_at: '2026-11-28T03:00:00Z',
+          last_seen_at: new Date().toISOString(),
+          alive: true,
+        },
+      ],
     });
+    (await nextRequest(http, '/api/v1/market/ticker')).flush({
+      ticker: { state: 'streaming', alive: true, tokens: 12, session_ticks: 1500 },
+    });
+    (await nextRequest(http, '/api/v1/broker-sessions')).flush({ sessions: [] });
     await harness.fixture.whenStable();
 
     const page = harness.fixture.nativeElement as HTMLElement;
-    expect(page.querySelector('header')?.textContent).toContain('you@example.com');
-    const cards = page.querySelectorAll('pre');
-    expect(cards[0]?.textContent).toContain('v1.2.3');
-    expect(cards[1]?.textContent).toContain('idle');
+    expect(page.querySelector('nav')?.textContent).toContain('you@example.com');
+    expect(page.querySelector('h1')?.textContent).toBe('Overview');
+    expect(page.textContent).toContain('marketd');
+    expect(page.textContent).toContain('streaming');
+    expect(page.textContent).toContain('1,500');
+  });
+
+  it('opens the planned page for a nav item without a page', async () => {
+    const harness = await RouterTestingHarness.create();
+    const nav = harness.navigateByUrl('/observability/logs');
+    (await nextRequest(http, '/api/v1/auth/me')).flush({ id: 1, email: 'a@b.c', name: 'A' });
+    await nav;
+    await harness.fixture.whenStable();
+
+    const page = harness.fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('h1')?.textContent).toBe('Logs');
+    expect(page.textContent).toContain('It needs a logs API.');
   });
 });

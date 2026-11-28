@@ -71,7 +71,7 @@ const LANES = [
 const BANDS = [
   ["START-UP", "START-UP"],
   ["REFERENCE DATA", "LOGIN · BROKER SETUP"],
-  ["LIVE TICKS", "HOME PAGE · LIVE STATUS"],
+  ["LIVE TICKS", "DASHBOARD · LIVE STATUS"],
   ["CANDLES", "BACKTESTING · OPERATIONS", "TRADING", "SAFETY"],
 ];
 
@@ -127,7 +127,7 @@ const N = [
   ["t_tapi","T",2,1,0,"done","box","GET /market/ticker"],
   ["t_sapi","T",2,0,1,"done","box","GET /system/status"],
   ["t_hb","T",2,0,2,"done","job","heartbeat|every 15 s"],
-  ["t_home","T",2,1,3,"done","ui","home page|prices · ticker · health"],
+  ["t_home","T",2,1,3,"done","ui","dashboard|overview · quotes · services"],
   ["t_quote","T",2,0,4,"done","box","quote cache|latest tick per instrument"],
   ["t_qapi","T",2,0,5,"done","box","GET /market/quotes"],
 

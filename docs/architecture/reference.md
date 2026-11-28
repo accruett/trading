@@ -20,8 +20,18 @@ in the same commit as the change.
 
 ## UI routes (`web/`)
 
-`/login` (public) and, behind `authGuard` inside the shell: `/` (home) and
-`/settings/brokers`.
+`/login` (public) and, behind `authGuard` inside the shell, one route per
+sidebar entry in [`layout/nav.ts`](../../web/src/app/layout/nav.ts):
+
+| Route                     | Page                                       |
+| ------------------------- | ------------------------------------------ |
+| `/`                       | `pages/overview`: health, ticker, sessions |
+| `/market/quotes`          | `pages/quotes`                             |
+| `/observability/services` | `pages/services`                           |
+| `/settings/brokers`       | `pages/broker-accounts`                    |
+
+Every other entry (candles, instruments, strategies, orders, positions,
+backtests, kill switch, logs, traces) has no page yet and opens `ui/planned`.
 
 ## Tables (`internal/db/migrations`)
 

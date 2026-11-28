@@ -9,45 +9,8 @@ import { AuthService } from '../../core/auth/auth.service';
 @Component({
   selector: 'app-login',
   imports: [ReactiveFormsModule],
-  template: `
-    <form class="card login" [formGroup]="form" (ngSubmit)="submit()">
-      <h1>Accruett Trading</h1>
-      <label>
-        Email
-        <input type="email" formControlName="email" autocomplete="username" />
-      </label>
-      <label>
-        Password
-        <input type="password" formControlName="password" autocomplete="current-password" />
-      </label>
-      @if (error()) {
-        <p class="error">{{ error() }}</p>
-      }
-      <button type="submit" [disabled]="form.invalid || busy()">
-        {{ busy() ? 'Logging in…' : 'Log in' }}
-      </button>
-    </form>
-  `,
-  styles: `
-    :host {
-      display: grid;
-      place-items: center;
-      min-height: 100vh;
-      padding: 1rem;
-      box-sizing: border-box;
-    }
-    .login {
-      display: flex;
-      flex-direction: column;
-      gap: 1rem;
-      width: 100%;
-      max-width: 360px;
-    }
-    h1 {
-      margin: 0;
-      font-size: 1.25rem;
-    }
-  `,
+  templateUrl: './login.html',
+  styleUrl: './login.scss',
 })
 export class Login {
   private readonly auth = inject(AuthService);

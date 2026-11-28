@@ -30,17 +30,25 @@ check `at` and refuse stale quotes.
 
 **trader**
 
-| #   | Function           | File                                                                  | What                                                                                      |
-| --- | ------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| 1   | `serve()` step 2   | [`trader/main.go`](../../../cmd/trader/main.go)                       | `quotes := quote.NewCache()`, `ticker.Subscribe(nc, ticker.SubjectAll, quotes.Set, ...)`. |
-| 2   | `Subscribe`        | [`ticker/subscribe.go`](../../../internal/market/ticker/subscribe.go) | Decodes JSON, logs and drops invalid messages, calls `onTick`.                            |
-| 3   | `Set`, `All`       | [`quote/cache.go`](../../../internal/market/quote/cache.go)           | `Set` keeps the latest per instrument id; `All` returns a sorted copy. Behind an `RWMutex`.       |
-| 4   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)                   | `quote.RegisterRoutes(authed, quotes)`.                                                   |
-| 5   | `list`             | [`quote/handler.go`](../../../internal/market/quote/handler.go)       | Maps `ticker.Tick` → `quoteResponse`.                                                     |
+| #   | Function           | File                                                                  | What                                                                                        |
+| --- | ------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 1   | `serve()` step 2   | [`trader/main.go`](../../../cmd/trader/main.go)                       | `quotes := quote.NewCache()`, `ticker.Subscribe(nc, ticker.SubjectAll, quotes.Set, ...)`.   |
+| 2   | `Subscribe`        | [`ticker/subscribe.go`](../../../internal/market/ticker/subscribe.go) | Decodes JSON, logs and drops invalid messages, calls `onTick`.                              |
+| 3   | `Set`, `All`       | [`quote/cache.go`](../../../internal/market/quote/cache.go)           | `Set` keeps the latest per instrument id; `All` returns a sorted copy. Behind an `RWMutex`. |
+| 4   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)                   | `quote.RegisterRoutes(authed, quotes, queries)`.                                            |
+| 5   | `list`             | [`quote/handler.go`](../../../internal/market/quote/handler.go)       | `InstrumentSymbols` for the cached ids, then `toResponses`: tick + symbol and segment.      |
+
+**UI**
+
+| #   | Function | File                                                              | What                                                                         |
+| --- | -------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 6   |          | [`quotes/quotes.ts`](../../../web/src/app/pages/quotes/quotes.ts) | `/market/quotes`: symbol, LTP, volume, OI and tick age, refreshed every 2 s. |
 
 ## Data
 
-- Subscribes `market.v1.tick.>`. No tables: memory only.
+- Subscribes `market.v1.tick.>`. Quotes are memory only.
+- Reads `instruments` (`InstrumentSymbols` in `internal/db/queries/instruments.sql`)
+  on each `GET /market/quotes` for the symbol and segment.
 
 ## Config
 
@@ -48,5 +56,4 @@ check `at` and refuse stale quotes.
 
 ## Gaps
 
-- No UI page shows quotes yet.
 - Empty after a trader restart until the next tick.

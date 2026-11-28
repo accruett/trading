@@ -1,6 +1,6 @@
 # Heartbeat and system status
 
-**Trigger:** each binary every 15 s (`heartbeat`); `GET /api/v1/system/status` from the home page. **Runs in:** both.
+**Trigger:** each binary every 15 s (`heartbeat`); `GET /api/v1/system/status` from the overview and services pages. **Runs in:** both.
 
 ## How it works
 
@@ -32,9 +32,9 @@ sequenceDiagram
 
 **UI**
 
-| #   | Function | File                                                      | What                       |
-| --- | -------- | --------------------------------------------------------- | -------------------------- |
-| 5   |          | [`home/home.ts`](../../../web/src/app/pages/home/home.ts) | Shows it on the home page. |
+| #   | Function | File                                                                                                                                                 | What                                                                                          |
+| --- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 5   |          | [`overview/overview.ts`](../../../web/src/app/pages/overview/overview.ts), [`services/services.ts`](../../../web/src/app/pages/services/services.ts) | Service tiles on the overview; a table on `/observability/services`. Both refresh every 15 s. |
 
 The reference feature package: a job (`heartbeat.go`) plus routes
 (`handler.go`) on `db.Queries`.

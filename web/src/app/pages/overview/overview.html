@@ -1,0 +1,116 @@
+<app-page-header group="Home" title="Overview" />
+<div class="page">
+  <section class="tiles" aria-label="Services">
+    @if (status()?.error; as e) {
+      <p class="error">{{ e }}</p>
+    }
+    @for (s of status()?.data?.services ?? []; track s.service + s.instance) {
+      <a class="card tile" routerLink="/observability/services" [style.--c]="color(s.service)">
+        <div class="tile-head">
+          <span class="bar"></span>
+          <strong>{{ s.service }}</strong>
+          <span class="pill" [class.ok]="s.alive" [class.bad]="!s.alive">
+            <span class="dot"></span>{{ s.alive ? 'alive' : 'down' }}
+          </span>
+        </div>
+        <span class="mono small">{{ s.version }} · seen {{ age(s.last_seen_at) }} ago</span>
+      </a>
+    }
+    @for (p of planned; track p.name) {
+      <div class="card tile planned" [style.--c]="color(p.name)">
+        <div class="tile-head">
+          <span class="bar"></span>
+          <strong>{{ p.name }}</strong>
+          <span class="pill planned">planned</span>
+        </div>
+        <span class="muted small">{{ p.role }}</span>
+      </div>
+    }
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <div class="card-head">
+        <h2>Kite ticker</h2>
+        @if (ticker()?.data) {
+          <span class="pill" [class]="pill().cls"><span class="dot"></span>{{ pill().label }}</span>
+        }
+      </div>
+      @if (ticker()?.error; as e) {
+        <p class="error">{{ e }}</p>
+      }
+      @if (ticker()?.data; as t) {
+        <div class="stats">
+          <div class="stat">
+            <span class="lbl">Last tick</span>
+            <span class="value">{{ t.last_tick_at ? age(t.last_tick_at) + ' ago' : '—' }}</span>
+          </div>
+          <div class="stat">
+            <span class="lbl">Session ticks</span>
+            <span class="value">{{ count(t.session_ticks) }}</span>
+          </div>
+          <div class="stat">
+            <span class="lbl">Tokens</span>
+            <span class="value">{{ t.tokens }}</span>
+          </div>
+        </div>
+        @if (t.last_error) {
+          <p class="error small">
+            {{ t.last_error }}
+            @if (t.last_error_at) {
+              · {{ time(t.last_error_at) }}
+            }
+          </p>
+        }
+        @if (t.next_connect_at) {
+          <p class="muted small">Next connect {{ dateTime(t.next_connect_at) }}</p>
+        }
+        <a class="small" routerLink="/market/quotes">Quotes</a>
+      }
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Broker sessions</h2>
+        <a class="small" routerLink="/settings/brokers">Manage</a>
+      </div>
+      @if (sessions()?.error; as e) {
+        <p class="error">{{ e }}</p>
+      }
+      @for (s of sessions()?.data?.sessions ?? []; track s.broker) {
+        <div class="session">
+          <div class="session-name">
+            <strong>{{ s.broker }}</strong>
+            @if (s.expires_at) {
+              <span class="mono small muted">
+                {{ s.account_id }} · {{ s.state === 'expired' ? 'expired' : 'expires' }}
+                {{ dateTime(s.expires_at) }}
+              </span>
+            }
+          </div>
+          <span
+            class="pill"
+            [class.ok]="s.state === 'connected'"
+            [class.bad]="s.state === 'expired'"
+          >
+            <span class="dot"></span>{{ s.state }}
+          </span>
+        </div>
+      } @empty {
+        @if (sessions()?.data) {
+          <p class="muted">No broker accounts saved.</p>
+        }
+      }
+    </section>
+
+    <section class="card planned">
+      <div class="card-head">
+        <h2>Positions &amp; P&amp;L</h2>
+        <span class="pill planned">planned</span>
+      </div>
+      <p class="muted">
+        Open positions, day P&amp;L and the kill switch, once the engine and guardian exist.
+      </p>
+    </section>
+  </div>
+</div>

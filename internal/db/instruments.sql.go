@@ -61,6 +61,39 @@ func (q *Queries) InstrumentIDsByKey(ctx context.Context, arg InstrumentIDsByKey
 	return items, nil
 }
 
+const instrumentSymbols = `-- name: InstrumentSymbols :many
+SELECT id, segment, tradingsymbol FROM instruments
+WHERE id = ANY($1::bigint[])
+`
+
+type InstrumentSymbolsRow struct {
+	ID            int64
+	Segment       string
+	Tradingsymbol string
+}
+
+// Display symbol and segment of each id, for the quotes API. Ids with no row
+// are left out.
+func (q *Queries) InstrumentSymbols(ctx context.Context, ids []int64) ([]InstrumentSymbolsRow, error) {
+	rows, err := q.db.Query(ctx, instrumentSymbols, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InstrumentSymbolsRow{}
+	for rows.Next() {
+		var i InstrumentSymbolsRow
+		if err := rows.Scan(&i.ID, &i.Segment, &i.Tradingsymbol); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBrokerInstruments = `-- name: ListBrokerInstruments :many
 SELECT broker_token, instrument_id
 FROM broker_instruments

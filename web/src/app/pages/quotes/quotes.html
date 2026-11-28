@@ -1,0 +1,60 @@
+<app-page-header group="Market" title="Quotes">
+  <span class="muted">Refreshes every 2 s</span>
+</app-page-header>
+<div class="page">
+  <section class="card flush">
+    <div class="card-head">
+      <h2>Subscribed instruments</h2>
+      <span class="mono muted">{{ rows().length }}</span>
+    </div>
+    @if (quotes()?.error; as e) {
+      <p class="error pad">{{ e }}</p>
+    }
+    <div class="table-scroll">
+      <table
+        mat-table
+        [dataSource]="rows()"
+        [trackBy]="trackById"
+        matSort
+        (matSortChange)="sort.set($event)"
+      >
+        <ng-container matColumnDef="symbol">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>Instrument</th>
+          <td mat-cell *matCellDef="let q">
+            <strong>{{ q.symbol }}</strong>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="segment">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>Segment</th>
+          <td mat-cell *matCellDef="let q" class="mono muted">{{ q.segment }}</td>
+        </ng-container>
+        <ng-container matColumnDef="ltp">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header class="num">LTP</th>
+          <td mat-cell *matCellDef="let q" class="num">{{ q.ltp }}</td>
+        </ng-container>
+        <ng-container matColumnDef="volume">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Volume</th>
+          <td mat-cell *matCellDef="let q" class="num">{{ q.volume }}</td>
+        </ng-container>
+        <ng-container matColumnDef="oi">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header class="num">OI</th>
+          <td mat-cell *matCellDef="let q" class="num">{{ q.oi }}</td>
+        </ng-container>
+        <ng-container matColumnDef="age">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Tick age</th>
+          <td mat-cell *matCellDef="let q" class="num muted">{{ q.age }}</td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+        <tr class="no-data" *matNoDataRow>
+          <td [attr.colspan]="columns.length">
+            @if (quotes()?.data) {
+              No ticks yet. Quotes appear once marketd streams during market hours.
+            }
+          </td>
+        </tr>
+      </table>
+    </div>
+  </section>
+</div>
