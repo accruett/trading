@@ -39,14 +39,32 @@ Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles.
   `flow-map.svg` shown in `README.md`.
 - `web/`: Angular source; `make web` builds it into `internal/ui/dist` for embedding.
 
+## Development phase (until order management)
+
+The app stays in development mode until order management is built. Until then
+there is no production data to protect:
+
+- **Migrations may be edited in place** when needed; no fix-forward migration
+  just to change something not yet shipped. After editing one, reset the
+  database (`migrate down` then `up`, or recreate it) instead of patching data.
+- **Everything stays under v1**: NATS subjects, API routes (`/api/v1`) and
+  streams change in place; no v2 side by side.
+- **Existing data can be dropped**: no backfills or compatibility code for old
+  rows or messages.
+- **Deployment**: local, plus a test server from 2026-11-30 for tick and
+  candle building tests only. Its data is disposable.
+
+The rules below marked *(after order management)* apply once order management
+lands; this section is removed then.
+
 ## Hard rules
 
 - **Public repo**: never commit secrets, API keys, `.env`, or account data.
   New settings get a placeholder in `.env.example` only.
 - **Never edit generated sqlc code**: `internal/db/db.go`, `internal/db/models.go`,
   `internal/db/*.sql.go`. Change `internal/db/queries/*.sql` or migrations, then `make sqlc`.
-- **Never edit an applied migration**; add a new one (`make migration name=...`).
-  Fix forward; `migrate down` is refused in prod.
+- **Never edit an applied migration** *(after order management)*; add a new
+  one (`make migration name=...`). Fix forward; `migrate down` is refused in prod.
 - Servers never migrate on start, and refuse to start with pending migrations.
 - The binaries talk **only via NATS subjects and Postgres**, never directly.
 - Only `marketd` creates/updates JetStream streams (`js.CreateOrUpdateStream`
@@ -99,7 +117,8 @@ Run `make fmt lint test` after Go changes; `make sqlc-check` if SQL changed.
   package, on the same pool.
 - **Jobs**: register through `scheduler.Cron/Every`; honour the job `ctx`.
 - **NATS subjects**: `<domain>.v<N>.<type>[.<qualifier>...]`; incompatible
-  changes get a new version side by side.
+  changes get a new version side by side *(after order management; until
+  then change v1 in place)*.
 - **Lifecycle**: `defer` each component's cleanup right after it starts so
   shutdown runs in reverse dependency order.
 - **Logging**: `log/slog`, pass `*slog.Logger` explicitly; structured key/value pairs.

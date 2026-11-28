@@ -7,6 +7,11 @@ Built so far: infrastructure, broker login, live ticks and in-memory candles.
 Next: strategies, orders and risk (in a planned `engine` binary) and
 backtesting (in trader).
 
+**Development phase:** until order management is built, the app runs only
+locally and on a test server (tick and candle building tests, from 30 Nov
+2026). Migrations, NATS subjects and APIs may change in place under v1, and
+existing data may be dropped.
+
 ## Architecture
 
 For the system overview, packages, flows and data, see [docs/README.md](docs/README.md) (start there after a break).
