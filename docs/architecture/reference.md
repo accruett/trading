@@ -101,12 +101,10 @@ erDiagram
 | `00003_users`              | `users`, `user_sessions`                                         |
 | `00004_broker_accounts`    | `broker_accounts` (secret stored encrypted)                      |
 | `00005_broker_sessions`    | `broker_sessions` (access token stored encrypted)                |
-| `00006_instruments`        | `instruments` keyed by Kite token (replaced by `00010`)          |
+| `00006_instruments`        | `instruments` with our own id (upserted daily, never deleted; prices in paise), `broker_instruments` (rebuilt per broker daily) |
 | `00007_ticker_status`      | `ticker_status` (marketd's ticker state, overwritten every 15 s) |
-| `00009_candles`            | `candles` keyed by Kite token (replaced by `00011`)              |
-| `00010_platform_instruments` | `instruments` with our own id (upserted daily, never deleted; prices in paise), `broker_instruments` (rebuilt per broker daily) |
-| `00011_candles_instrument_id` | `candles` keyed by `instruments.id` (hypertable, 7-day chunks; upserted by marketd) |
-| `00012_logs`               | `logs` (hypertable, 1-day chunks, retention policy drops chunks older than 7 days; inserted by trader) |
+| `00008_candles`            | `candles` keyed by `instruments.id` (hypertable, 7-day chunks; upserted by marketd) |
+| `00009_logs`               | `logs` (hypertable, 1-day chunks, retention policy drops chunks older than 7 days; inserted by trader) |
 
 ## NATS subjects and streams
 
