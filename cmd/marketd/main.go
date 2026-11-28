@@ -46,7 +46,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	log, err := logger.New(cfg.Log, "marketd", buildinfo.Version)
+	log, logSink, err := logger.New(cfg.Log, "marketd", buildinfo.Version)
 	if err != nil {
 		return err
 	}
@@ -55,12 +55,12 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	return serve(ctx, cfg, log)
+	return serve(ctx, cfg, log, logSink)
 }
 
 // serve starts every component in dependency order and blocks until shutdown.
 // Each cleanup is deferred right after its start; defers run in reverse order.
-func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
+func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logSink *logger.NATSSink) error {
 	// 1. Postgres. The schema is owned by trader; marketd only checks it is current.
 	pool, err := db.Connect(ctx, cfg.DB, "marketd")
 	if err != nil {
@@ -78,6 +78,9 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 		return err
 	}
 	defer messaging.Close(nc)
+	// Log records go to NATS too (LOGS stream); stop runs before Close drains.
+	stopLogs := logSink.Attach(nc)
+	defer stopLogs()
 
 	candleCache := candle.NewCache()
 	candleBuilder := candle.NewBuilder(candleCache)
@@ -93,6 +96,9 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 		return fmt.Errorf("jetstream: %w", err)
 	}
 	if err := candle.CreateOrUpdateStream(ctx, js); err != nil {
+		return err
+	}
+	if err := logger.CreateOrUpdateStream(ctx, js); err != nil {
 		return err
 	}
 	cc, err := candle.Consume(ctx, js, queries, log.With("component", "candle-store"))

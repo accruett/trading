@@ -36,6 +36,7 @@ README.
 | Flow                                               | Trigger    | Runs in |
 | -------------------------------------------------- | ---------- | ------- |
 | [Heartbeat and system status](system/heartbeat.md) | every 15 s | both    |
+| [Log records to NATS](system/logs.md)              | every slog record | all three |
 
 ## Template for a new flow file
 

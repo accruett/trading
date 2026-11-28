@@ -84,8 +84,10 @@ const N = [
   ["m_sched","M",0,1,1,"done","job","scheduler"],
   ["m_tick0","M",0,0,2,"done","box","start ticker"],
   ["m_http","M",0,1,2,"done","box","health HTTP|/healthz · /readyz"],
+  ["m_logs","M",0,0,3,"done","box","log sink|stdout + NATS JSON"],
   ["s_pg","S",0,0,0,"done","db","Postgres 17|+ TimescaleDB"],
   ["s_nats","S",0,0,1,"done","stream","natsd: NATS server|JetStream · :4222"],
+  ["s_logs","S",0,0,2,"done","stream","LOGS|system.v1.log.<service>"],
   ["t_pool","T",0,0,0,"done","box","Postgres pool"],
   ["t_schema","T",0,1,0,"done","box","schema check|refuse if pending"],
   ["t_natsc","T",0,0,1,"done","box","NATS client|reconnects"],
@@ -93,6 +95,7 @@ const N = [
   ["t_sched","T",0,0,2,"done","job","scheduler|heartbeat · session cleanup"],
   ["t_http","T",0,1,2,"done","box","HTTP :8080|API + embedded UI"],
   ["t_mig","T",0,0,3,"done","box","trader migrate|up · down · status"],
+  ["t_logsink","T",0,1,3,"done","box","log sink|stdout + NATS JSON"],
 
   // ---- band 1 reference data | login + broker
   ["m_isync","M",1,0,0,"done","job","instruments-sync|on start + 08:30 IST"],
@@ -141,6 +144,7 @@ const N = [
   ["t_bt","T",3,0,0,"plan","box","Backtesting"],
   ["t_ops","T",3,1,0,"plan","box","Operations"],
   ["t_jobs","T",3,0,1,"plan","box","Job monitor"],
+  ["t_logs","T",3,1,1,"plan","box","Logging"],
   ["e_strat","E",3,0,0,"plan","box","Strategies"],
   ["e_paper","E",3,0,1,"plan","box","Paper trading"],
   ["e_risk","E",3,0,2,"plan","box","Risk controls"],
@@ -154,6 +158,7 @@ const E = [
   ["m_pool","s_pg"],["m_nats","s_nats","connects"],
   ["t_pool","t_schema"],["t_schema","t_natsc"],["t_natsc","t_sub"],["t_sub","t_sched"],["t_sched","t_http"],
   ["t_pool","s_pg"],["t_natsc","s_nats","connects"],["t_mig","s_pg","migrations"],
+  ["m_logs","s_logs","publish"],["t_logsink","s_logs","publish"],["s_nats","s_logs","own logs"],["s_logs","t_logs"],
 
   ["m_isync","m_kinst"],["m_kinst","m_instr"],
   ["t_login","t_auth"],["t_auth","t_users"],["t_users","t_cookie"],
@@ -171,7 +176,7 @@ const E = [
 // Color group for boxes that are not tables, streams, UI pages or jobs by shape.
 const GROUP = {
   pg: ["m_pool", "m_schema", "t_pool", "t_schema", "t_mig"],
-  nats: ["m_nats", "t_natsc", "t_sub", "m_pub"],
+  nats: ["m_nats", "t_natsc", "t_sub", "m_pub", "m_logs", "t_logsink"],
   cron: [],
   ui: [],
 };

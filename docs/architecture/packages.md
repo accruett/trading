@@ -75,7 +75,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `crypt` | Encrypts small secrets at rest with a 32-byte key (secretbox; stored as nonce \|\| ciphertext). |
 | `db` | Everything Postgres: pool, migrations and sqlc queries. |
 | `httpserver` | Builds the Gin router both binaries use (middleware, /healthz, /readyz, UI fallback) and runs it with graceful shutdown. |
-| `logger` | Builds the process-wide slog logger. |
+| `logger` | Builds the process-wide slog logger: every record goes to stdout and, once a NATS connection is attached, to the LOGS stream. |
 | `messaging` | Wraps NATS: the server and the client connection used by all binaries. |
 | `scheduler` | Wraps gocron v2: IST, no overlapping runs, logging and panic recovery. |
 | `ui` | Serves the Angular build that `make web` copies into dist/. |

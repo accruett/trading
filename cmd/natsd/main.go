@@ -41,7 +41,7 @@ func run() error {
 		return err
 	}
 
-	log, err := logger.New(cfg.Log, "natsd", buildinfo.Version)
+	log, logSink, err := logger.New(cfg.Log, "natsd", buildinfo.Version)
 	if err != nil {
 		return err
 	}
@@ -54,6 +54,17 @@ func run() error {
 		return err
 	}
 	defer messaging.StopServer(srv)
+
+	// natsd's own log records go to NATS too, over an in-process connection
+	// to itself. The sink publishes from its own goroutine, so the server
+	// logging never waits on its own connection.
+	nc, err := messaging.ConnectInProcess("natsd", srv, log)
+	if err != nil {
+		return err
+	}
+	defer messaging.Close(nc)
+	stopLogs := logSink.Attach(nc)
+	defer stopLogs()
 
 	stopped := make(chan struct{})
 
