@@ -27,8 +27,9 @@ Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles.
   the leaf directory name; leaf names are unique across `internal/`.
 - `docs/`: start at `docs/README.md`. `architecture/` (`overview.md` system +
   wiring, `packages.md`, `reference.md` routes/tables/NATS subjects),
-  `flows/<domain>/` (one file per flow, folders match `internal/<domain>`;
-  index in `flows/README.md`).
+  `flows/<domain>/` (one file per feature package, folders match
+  `internal/<domain>`; index in `flows/README.md`). Write each fact once:
+  columns, payloads and stream settings only in `reference.md`.
   Keep them current: any change to a flow, route, table, NATS subject or package
   responsibility updates the matching flow file and `reference.md` in the
   same commit; `make arch` refreshes the generated sections of

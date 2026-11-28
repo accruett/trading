@@ -12,11 +12,9 @@ natsd starts the NATS server, connects to itself in-process (only to publish
 its own log records) and waits for shutdown; nothing else.
 
 Start-up order (marketd and trader, cleanup runs in reverse): Postgres → schema
-check (refuses to start with pending migrations) → NATS (the log sink is
-attached; trader then the tick subscription and the log store; marketd the
-`CANDLES` and `LOGS` streams and the candle consumer, while its candle builder
-is fed by the ticker in process) →
-scheduler → ticker (marketd) → HTTP.
+check (refuses to start with pending migrations) → NATS → the binary's own
+components → scheduler → ticker (marketd) → HTTP. What each binary creates,
+in order, is its `serve()`; each flow file says where its part is wired.
 Only `marketd` creates JetStream streams (so it needs natsd up to boot; trader
 does not). Only `trader` migrates.
 
@@ -29,11 +27,11 @@ where something comes from, start at `serve()` and follow the argument.
 
 | File                               | Holds                                                                                                            |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `cmd/trader/main.go`               | `serve()`: pool, schema check, NATS + log sink, tick subscription, log store, scheduler, HTTP                    |
+| `cmd/trader/main.go`               | `serve()`: start-up, in order                                                                                    |
 | `cmd/trader/jobs.go`               | `scheduleJobs()`: every trader job                                                                               |
 | `cmd/trader/routes.go`             | `registerRoutes()`: every API route group; `brokerLogins()`: broker login factories                              |
 | `cmd/trader/migrate.go`, `user.go` | CLI: `trader migrate ...`, `trader user ...`                                                                     |
-| `cmd/marketd/main.go`              | `serve()`: pool, schema check, NATS + log sink, candle builder (fed by the ticker), streams + consumer, scheduler, ticker, health HTTP |
-| `cmd/natsd/main.go`                | `run()`: NATS server with JetStream and monitoring (`/healthz`), in-process client for the log sink, stop on signal |
+| `cmd/marketd/main.go`              | `serve()`: start-up, in order                                                                                    |
+| `cmd/natsd/main.go`                | `run()`: NATS server, in-process client for the log sink, stop on signal                                         |
 | `cmd/marketd/jobs.go`              | `scheduleJobs()`: every marketd job                                                                              |
 | `cmd/marketd/ticker.go`            | `newTicker()`, `startTicker()`: Kite ticker (off without a user id)                                              |

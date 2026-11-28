@@ -1,42 +1,24 @@
 # Flows
 
-One file per flow: how a request, job or tick moves through the packages, from
-trigger to stored data. Grouped by domain: every flow lives in
-`flows/<domain>/<flow>.md`, where `<domain>` matches `internal/<domain>`
-(`broker`, `market`, `user`, `system`). A new domain gets a folder with its
-first flow. This page is the only index, one table per folder; folders have no
-README.
+One file per feature package: how its requests, jobs or ticks move through
+the code, from trigger to stored data. Files live in `flows/<domain>/`, where
+`<domain>` matches `internal/<domain>`; a package with several triggers (a job
+and a route, say) gets one section per trigger in the same file. A new domain
+gets a folder with its first flow. This page is the only index; folders have
+no README. Trigger and binary are in each file's header, not repeated here.
 
-## user/
-
-| Flow                                                | Trigger                   | Runs in |
-| --------------------------------------------------- | ------------------------- | ------- |
-| [Login and an authenticated request](user/login.md) | `POST /api/v1/auth/login` | trader  |
-
-## broker/
-
-| Flow                                               | Trigger                                     | Runs in |
-| -------------------------------------------------- | ------------------------------------------- | ------- |
-| [Saving broker credentials](broker/credentials.md) | `PUT /api/v1/broker-accounts/:broker`       | trader  |
-| [Connecting a broker account](broker/connect.md)   | `GET /api/v1/broker-sessions/:broker/login` | trader  |
-
-## market/
-
-| Flow                                                | Trigger                                 | Runs in          |
-| --------------------------------------------------- | --------------------------------------- | ---------------- |
-| [Instruments sync](market/instruments-sync.md)      | marketd start + daily 08:30 IST         | marketd          |
-| [Live ticks](market/live-ticks.md)                  | trading session window                  | marketd          |
-| [Ticker status](market/ticker-status.md)            | every 15 s                              | marketd → trader |
-| [Live prices in trader](market/live-prices.md)      | NATS `market.v1.tick.>`                 | trader           |
-| [Live candles in marketd](market/live-candles.md)   | ticker, in process                      | marketd          |
-| [Candle stream in marketd](market/candle-stream.md) | marketd start + ticker, in process      | marketd          |
-
-## system/
-
-| Flow                                               | Trigger    | Runs in |
-| -------------------------------------------------- | ---------- | ------- |
-| [Heartbeat and system status](system/heartbeat.md) | every 15 s | both    |
-| [Logs: publish, store and read](system/logs.md)    | every slog record; `GET /api/v1/system/logs` | all three (publish); trader (store, API) |
+- **user/**: [login and an authenticated request](user/login.md) (`user/auth`)
+- **broker/**: [saving broker credentials](broker/credentials.md)
+  (`broker/account`), [connecting a broker account](broker/connect.md)
+  (`broker/session`)
+- **market/**: [instruments sync](market/instruments-sync.md)
+  (`market/instrument`), [live ticks and ticker status](market/ticker.md)
+  (`market/ticker`), [live prices in trader](market/live-prices.md)
+  (`market/quote`), [live candles and the candle stream](market/candles.md)
+  (`market/candle`)
+- **system/**: [heartbeat and system status](system/heartbeat.md)
+  (`system/heartbeat`), [logs: publish, store and read](system/logs.md)
+  (`system/logs`)
 
 ## Template for a new flow file
 
@@ -64,7 +46,9 @@ path relative to `docs/flows/<domain>/`, no line anchors.
 
 ## Data
 
-Tables read / written, NATS subjects published / subscribed.
+Names of the tables read / written and NATS subjects published / subscribed.
+Columns, payloads and stream settings live in `architecture/reference.md`
+only.
 
 ## Config
 

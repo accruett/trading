@@ -68,7 +68,7 @@ broker, best-effort. The token is never returned by the API.
 - Reads `broker_accounts`; writes `broker_sessions` (one row per account,
   `access_token_enc` is ciphertext).
 - Queries: `internal/db/queries/broker_sessions.sql`.
-- The session is read by marketd's [live ticks](../market/live-ticks.md) stream.
+- The session is read by marketd's [live ticks](../market/ticker.md) stream.
 
 ## Config
 

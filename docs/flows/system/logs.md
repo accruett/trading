@@ -51,9 +51,8 @@ and returns; it is deferred after `messaging.Close(nc)`, so it runs first and
 the drain flushes those records. Records logged after that (the last cleanup
 lines) are on stdout only.
 
-marketd creates the `LOGS` stream at start, with the other streams: subjects
-`system.v1.log.>`, file storage, 24 h, capped at 1 GiB (oldest dropped first).
-Until marketd has created it, published records have no stream and are lost;
+marketd creates the `LOGS` stream at start, with the other streams (settings
+in [`reference.md`](../../architecture/reference.md)). Until marketd has created it, published records have no stream and are lost;
 natsd's start-up records are the usual case.
 
 trader's `logs.Start` runs in the background, so a missing natsd or `LOGS`
@@ -129,8 +128,7 @@ Records come newest first; the page shows times in IST and attrs as
 
 - Publishes `system.v1.log.<service>` (core NATS), stored in JetStream stream
   `LOGS`, consumer `trader-log-store`.
-- Table `logs` (hypertable on `logged_at`, 1-day chunks, 7-day retention),
-  inserted in batches; read newest first by `ListLogs`.
+- Table `logs`, inserted in batches; read newest first by `ListLogs`.
 
 ## Config
 

@@ -5,8 +5,8 @@ Coming back after a break? Read in this order:
 1. [`architecture/flow-map.svg`](architecture/flow-map.svg): every flow, built
    and planned, on one picture (source `flow-map.html`; from the repo root,
    `node docs/architecture/flow-map-export.mjs` regenerates the SVG).
-2. [`flows/README.md`](flows/README.md): every flow, one file each, grouped by
-   domain (`flows/<domain>/`). Open the one you are about to change.
+2. [`flows/README.md`](flows/README.md): one flow file per feature package,
+   grouped by domain (`flows/<domain>/`). Open the one you are about to change.
 
 Look things up as needed:
 
@@ -20,4 +20,5 @@ Look things up as needed:
 **Keeping it current:** when a change touches a flow, a table, a NATS subject,
 a route or what a package does, update the matching flow file,
 `architecture/reference.md` and the flow map in the same commit, then run
-`make arch`.
+`make arch`. Write each fact once: columns, payloads and stream settings only
+in `reference.md`, what a binary creates at start only in its `serve()`.
