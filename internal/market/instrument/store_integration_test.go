@@ -116,6 +116,23 @@ func TestStoreSync(t *testing.T) {
 		}
 	}
 
+	// a TokenMap loads the same mappings, both directions
+	tm := instrument.NewTokenMap(db.New(pool), testBroker)
+	if err := tm.Load(ctx); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	for tok, id := range want {
+		if got, ok := tm.ID(tok); !ok || got != id {
+			t.Errorf("ID(%s) = %d, %v; want %d", tok, got, ok, id)
+		}
+		if got, ok := tm.Token(id); !ok || got != tok {
+			t.Errorf("Token(%d) = %q, %v; want %q", id, got, ok, tok)
+		}
+	}
+	if _, ok := tm.ID("t1"); ok {
+		t.Error("ID(t1): a's old token still mapped")
+	}
+
 	// b round-trips with its new lot size, expiry date included
 	var lot int64
 	var expiry time.Time

@@ -40,6 +40,7 @@ flowchart LR
   internal_market_candle --> internal_market_ticker
   internal_market_quote --> internal_market_ticker
   internal_market_ticker --> internal_market_calendar
+  internal_market_ticker --> internal_market_instrument
   internal_system_heartbeat --> internal_system_buildinfo
 ```
 

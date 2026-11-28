@@ -12,28 +12,30 @@ import (
 	"github.com/accruett/trading/internal/broker/zerodha"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/instrument"
 	"github.com/accruett/trading/internal/market/ticker"
 )
 
-// tickerTokens are the Kite instrument tokens the ticker subscribes to: a
-// fixed set of large-cap stocks and indices for testing the tick pipeline.
-// Placeholder until strategies choose their instruments.
-var tickerTokens = []uint32{
-	738561,  // NSE:RELIANCE
-	2953217, // NSE:TCS
-	408065,  // NSE:INFY
-	341249,  // NSE:HDFCBANK
-	779521,  // NSE:SBIN
-	256265,  // NSE:NIFTY 50 (index: no volume)
-	259849,  // NSE:NIFTY IT (index: no volume)
+// tickerInstruments are the instruments the ticker subscribes to, as
+// "<segment>:<tradingsymbol>": a fixed set of large-cap stocks and indices
+// for testing the tick pipeline. Placeholder until strategies choose their
+// instruments. Symbols, not ids: ids differ between databases.
+var tickerInstruments = []string{
+	"NSE_EQ:RELIANCE",
+	"NSE_EQ:TCS",
+	"NSE_EQ:INFY",
+	"NSE_EQ:HDFCBANK",
+	"NSE_EQ:SBIN",
+	"NSE_INDEX:NIFTY 50", // index: no volume
+	"NSE_INDEX:NIFTY IT", // index: no volume
 }
 
 // newTicker builds the Kite ticker for cfg.TickerUserID. run is nil when the
 // ticker is disabled; status is always valid, so its job is scheduled either way.
-func newTicker(cfg config.Marketd, queries *db.Queries, nc *nats.Conn, log *slog.Logger) (status *ticker.Status, run func(ctx context.Context)) {
+func newTicker(cfg config.Marketd, queries *db.Queries, nc *nats.Conn, tm *instrument.TokenMap, log *slog.Logger) (status *ticker.Status, run func(ctx context.Context)) {
 	if cfg.TickerUserID == 0 {
 		log.Info("ticker disabled: MARKETD_TICKER_USER_ID not set")
-		return ticker.NewStatus(len(tickerTokens)), nil
+		return ticker.NewStatus(len(tickerInstruments)), nil
 	}
 	tickerLog := log.With("component", "ticker")
 	key := cfg.SecretsKey.Key()
@@ -43,9 +45,23 @@ func newTicker(cfg config.Marketd, queries *db.Queries, nc *nats.Conn, log *slog
 		cfg.TickerUserID,
 		tickerLog,
 	)
-	status = ticker.NewStatus(len(tickerTokens))
+	status = ticker.NewStatus(len(tickerInstruments))
 	return status, func(ctx context.Context) {
-		ticker.Run(ctx, stream, tickerTokens, nc, status, time.Minute, tickerLog)
+		// Resolved once, after the first instruments sync (the ticker starts
+		// after scheduleJobs). Missing ones need a restart to be picked up.
+		ids, err := queries.InstrumentIDsByKey(ctx, db.InstrumentIDsByKeyParams{
+			Broker: zerodha.BrokerName,
+			Keys:   tickerInstruments,
+		})
+		if err != nil {
+			tickerLog.Error("ticker: resolve instruments, not started", "err", err)
+			return
+		}
+		if len(ids) != len(tickerInstruments) {
+			tickerLog.Warn("ticker: some instruments not found",
+				"found", len(ids), "want", len(tickerInstruments))
+		}
+		ticker.Run(ctx, stream, ids, tm, nc, status, time.Minute, tickerLog)
 	}
 }
 

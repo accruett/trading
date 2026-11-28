@@ -12,6 +12,7 @@ import (
 	"github.com/nats-io/nats.go"
 
 	"github.com/accruett/trading/internal/market/calendar"
+	"github.com/accruett/trading/internal/market/instrument"
 )
 
 const (
@@ -29,22 +30,25 @@ const (
 // Tick is one live quote, and the JSON payload on its NATS subject: renaming
 // or retyping a field needs a v2 subject.
 type Tick struct {
-	Token    uint32    `json:"token"`     // broker instrument token
-	LTPPaise int64     `json:"ltp_paise"` // last traded price in paise
-	Volume   uint32    `json:"volume"`    // volume traded today (0 for indices)
-	OI       uint32    `json:"oi"`        // open interest (derivatives only)
-	At       time.Time `json:"at"`        // exchange timestamp, UTC
+	InstrumentID int64     `json:"instrument_id"` // platform instruments.id
+	LTPPaise     int64     `json:"ltp_paise"`     // last traded price in paise
+	Volume       uint32    `json:"volume"`        // volume traded today (0 for indices)
+	OI           uint32    `json:"oi"`            // open interest (derivatives only)
+	At           time.Time `json:"at"`            // exchange timestamp, UTC
 }
 
-// Stream connects to the broker and delivers ticks for tokens to onTick. It
-// blocks until ctx is cancelled (returns nil) or the connection is lost for
-// good (returns an error). onTick runs on the read goroutine: keep it fast.
-type Stream func(ctx context.Context, tokens []uint32, onTick func(Tick)) error
+// Stream connects to the broker, subscribes to tokens (the broker's own) and
+// calls onTick with each tick and its broker token; the tick's InstrumentID
+// is left zero for Run to fill in. It blocks until ctx is cancelled (returns
+// nil) or the connection is lost for good (returns an error). onTick runs on
+// the read goroutine: keep it fast.
+type Stream func(ctx context.Context, tokens []string, onTick func(token string, t Tick)) error
 
-// Run streams ticks onto nc during each session window (connectLead before
-// pre-open to disconnectLag after the close) until ctx is cancelled. Started
-// mid-session, it connects at once.
-func Run(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, st *Status, retryDelay time.Duration, log *slog.Logger) {
+// Run streams ticks for the instruments ids onto nc during each session
+// window (connectLead before pre-open to disconnectLag after the close) until
+// ctx is cancelled. tm translates between ids and the broker's tokens.
+// Started mid-session, it connects at once.
+func Run(ctx context.Context, stream Stream, ids []int64, tm *instrument.TokenMap, nc *nats.Conn, st *Status, retryDelay time.Duration, log *slog.Logger) {
 	for {
 		start, end, ok := window(time.Now())
 		if !ok {
@@ -66,7 +70,7 @@ func Run(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, st 
 
 		log.Info("ticker session started", "disconnect_at", end)
 		sessionCtx, cancel := context.WithDeadline(ctx, end)
-		streamSession(sessionCtx, stream, tokens, nc, st, retryDelay, log)
+		streamSession(sessionCtx, stream, ids, tm, nc, st, retryDelay, log)
 		cancel()
 		if ctx.Err() != nil {
 			return
@@ -87,16 +91,22 @@ func window(now time.Time) (start, end time.Time, ok bool) {
 
 // streamSession calls stream until ctx (the session window) is done, waiting
 // retryDelay after each failure. Each attempt reconnects from scratch, so a
-// new broker login is picked up.
-func streamSession(ctx context.Context, stream Stream, tokens []uint32, nc *nats.Conn, st *Status, retryDelay time.Duration, log *slog.Logger) {
+// new broker login is picked up, and looks up the broker tokens again, so
+// the mappings of the latest instrument sync are used.
+func streamSession(ctx context.Context, stream Stream, ids []int64, tm *instrument.TokenMap, nc *nats.Conn, st *Status, retryDelay time.Duration, log *slog.Logger) {
 	publish := publisher(nc, log)
-	onTick := func(t Tick) {
+	onTick := func(token string, t Tick) {
+		id, ok := tm.ID(token)
+		if !ok { // not subscribed, or remapped by an instruments sync since connecting
+			return
+		}
+		t.InstrumentID = id
 		st.tick(time.Now())
 		publish(t)
 	}
 	for {
 		st.streaming()
-		err := stream(ctx, tokens, onTick)
+		err := stream(ctx, brokerTokens(ids, tm, log), onTick)
 		if ctx.Err() != nil {
 			return
 		}
@@ -109,6 +119,21 @@ func streamSession(ctx context.Context, stream Stream, tokens []uint32, nc *nats
 			return
 		}
 	}
+}
+
+// brokerTokens returns the broker's token for each of ids; an id the broker
+// does not list (yet) is logged and skipped.
+func brokerTokens(ids []int64, tm *instrument.TokenMap, log *slog.Logger) []string {
+	tokens := make([]string, 0, len(ids))
+	for _, id := range ids {
+		t, ok := tm.Token(id)
+		if !ok {
+			log.Warn("ticker: instrument has no broker token, not subscribed", "instrument_id", id)
+			continue
+		}
+		tokens = append(tokens, t)
+	}
+	return tokens
 }
 
 // sleep waits for d and reports false if ctx is done first.

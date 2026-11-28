@@ -15,9 +15,9 @@ const StreamName = "CANDLES"
 // SubjectAll matches every completed-candle subject.
 const SubjectAll = "market.v1.candle.>"
 
-// subject is e.g. market.v1.candle.1m.408065.
-func subject(tf TimeFrame, token uint32) string {
-	return "market.v1.candle." + tf.String() + "." + strconv.FormatUint(uint64(token), 10)
+// subject is e.g. market.v1.candle.1m.1042.
+func subject(tf TimeFrame, id int64) string {
+	return "market.v1.candle." + tf.String() + "." + strconv.FormatInt(id, 10)
 }
 
 // CreateOrUpdateStream declares the CANDLES stream; marketd calls it once at start.

@@ -22,9 +22,9 @@ func Publish(ctx context.Context, js jetstream.JetStream, c Candle, tf TimeFrame
 	}
 
 	// Same candle published twice (retry) inside the Duplicates window is dropped.
-	msgID := fmt.Sprintf("%s-%d-%d", tf, c.Token, c.StartAt.Unix())
+	msgID := fmt.Sprintf("%s-%d-%d", tf, c.InstrumentID, c.StartAt.Unix())
 
-	if _, err := js.Publish(ctx, subject(tf, c.Token), data, jetstream.WithMsgID(msgID)); err != nil {
+	if _, err := js.Publish(ctx, subject(tf, c.InstrumentID), data, jetstream.WithMsgID(msgID)); err != nil {
 		return fmt.Errorf("candle publish: %w", err)
 	}
 	return nil

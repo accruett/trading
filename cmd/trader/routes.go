@@ -35,6 +35,6 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, queries *db.Queries, 
 // brokerLogins maps each broker a user can log in to onto its session.Factory.
 func brokerLogins() map[string]session.Factory {
 	return map[string]session.Factory{
-		zerodha.Broker: zerodha.New,
+		zerodha.BrokerName: zerodha.New,
 	}
 }

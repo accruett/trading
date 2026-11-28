@@ -16,11 +16,11 @@ import (
 
 // scheduleJobs registers every marketd background job on sched. The caller
 // starts sched afterwards and defers its Stop.
-func scheduleJobs(ctx context.Context, sched *scheduler.Scheduler, pool *pgxpool.Pool, queries *db.Queries, tickerStatus *ticker.Status, log *slog.Logger) error {
+func scheduleJobs(ctx context.Context, sched *scheduler.Scheduler, pool *pgxpool.Pool, queries *db.Queries, tickerStatus *ticker.Status, tm *instrument.TokenMap, log *slog.Logger) error {
 	if err := heartbeat.Schedule(ctx, sched, queries, "marketd"); err != nil {
 		return err
 	}
-	if err := instrument.Schedule(ctx, sched, instrument.NewStore(pool), zerodha.Broker, zerodha.Instruments, log); err != nil {
+	if err := instrument.Schedule(ctx, sched, instrument.NewStore(pool), zerodha.BrokerName, zerodha.InstrumentFetcher, tm, log); err != nil {
 		return err
 	}
 	if err := ticker.ScheduleStatus(ctx, sched, queries, tickerStatus); err != nil {

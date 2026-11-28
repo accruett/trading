@@ -64,7 +64,7 @@ erDiagram
     timestamptz updated_at
   }
   candles {
-    bigint instrument_token PK
+    bigint instrument_id PK "FK instruments.id"
     text timeframe PK "1m, 5m, 15m, 1h, 1d"
     timestamptz start_at PK "bar open, hypertable on it"
     bigint open_paise
@@ -84,8 +84,9 @@ erDiagram
 | `00005_broker_sessions`    | `broker_sessions` (access token stored encrypted)                |
 | `00006_instruments`        | `instruments` keyed by Kite token (replaced by `00010`)          |
 | `00007_ticker_status`      | `ticker_status` (marketd's ticker state, overwritten every 15 s) |
-| `00009_candles`            | `candles` (hypertable, 7-day chunks; upserted by marketd)        |
+| `00009_candles`            | `candles` keyed by Kite token (replaced by `00011`)              |
 | `00010_platform_instruments` | `instruments` with our own id (upserted daily, never deleted; prices in paise), `broker_instruments` (rebuilt per broker daily) |
+| `00011_candles_instrument_id` | `candles` keyed by `instruments.id` (hypertable, 7-day chunks; upserted by marketd) |
 
 ## NATS subjects and streams
 
@@ -98,8 +99,8 @@ Subjects follow `<domain>.v<N>.<type>[.<qualifier>]`; streams are created by
 
 | Subject                                                           | Kind                   | Publisher                                 | Subscribers                                                                                            | Payload                                                                                                                                                                        |
 | ----------------------------------------------------------------- | ---------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `market.v1.tick.<token>`                                          | core NATS (not stored) | marketd ticker                            | trader (`market/quote`, `market/candle`), marketd (`market/candle`); all tokens via `market.v1.tick.>` | `ticker.Tick` JSON: `token`, `ltp_paise`, `volume`, `oi`, `at` (UTC)                                                                                                           |
-| `market.v1.candle.<tf>.<token>` (`tf`: `1m` `5m` `15m` `1h` `1d`) | JetStream `CANDLES`    | marketd `candle.Publish` (no callers yet) | marketd consumer `marketd-candle-store` (upserts into `candles`)                                       | `candle.Message` JSON: `tf` (`"1m"` … `"1d"`), `token`, `start_at` (UTC), `open_paise`, `high_paise`, `low_paise`, `close_paise`, `volume`; msg id `<tf>-<token>-<start unix>` |
+| `market.v1.tick.<id>` (`id`: `instruments.id`)                    | core NATS (not stored) | marketd ticker                            | trader (`market/quote`, `market/candle`), marketd (`market/candle`); all instruments via `market.v1.tick.>` | `ticker.Tick` JSON: `instrument_id`, `ltp_paise`, `volume`, `oi`, `at` (UTC)                                                                                                           |
+| `market.v1.candle.<tf>.<id>` (`tf`: `1m` `5m` `15m` `1h` `1d`)    | JetStream `CANDLES`    | marketd `candle.Publish` (no callers yet) | marketd consumer `marketd-candle-store` (upserts into `candles`)                                       | `candle.Message` JSON: `tf` (`"1m"` … `"1d"`), `instrument_id`, `start_at` (UTC), `open_paise`, `high_paise`, `low_paise`, `close_paise`, `volume`; msg id `<tf>-<id>-<start unix>` |
 
 | Stream    | Subjects             | Storage | Max age | Duplicate window | Consumers                                                                        |
 | --------- | -------------------- | ------- | ------- | ---------------- | -------------------------------------------------------------------------------- |

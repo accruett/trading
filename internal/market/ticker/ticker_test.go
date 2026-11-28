@@ -12,6 +12,8 @@ import (
 	"github.com/nats-io/nats.go"
 
 	"github.com/accruett/trading/internal/config"
+	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/instrument"
 	"github.com/accruett/trading/internal/messaging"
 )
 
@@ -30,13 +32,17 @@ func TestStreamSessionRetriesUntilCancelled(t *testing.T) {
 		t.Fatalf("Flush: %v", err)
 	}
 
+	// Instrument 42 is the broker's token "7"; instrument 43 has no token.
+	tm := testTokenMap(db.ListBrokerInstrumentsRow{BrokerToken: "7", InstrumentID: 42})
+
 	calls := 0
-	stream := func(_ context.Context, tokens []uint32, onTick func(Tick)) error {
+	stream := func(_ context.Context, tokens []string, onTick func(string, Tick)) error {
 		calls++
-		if len(tokens) != 1 || tokens[0] != 7 {
+		if len(tokens) != 1 || tokens[0] != "7" {
 			t.Errorf("tokens = %v, want [7]", tokens)
 		}
-		onTick(Tick{Token: 7})
+		onTick("7", Tick{})
+		onTick("8", Tick{}) // not subscribed, not mapped: dropped
 		if calls == 3 {
 			cancel() // the 3rd attempt runs until shutdown
 			return nil
@@ -48,7 +54,7 @@ func TestStreamSessionRetriesUntilCancelled(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		streamSession(ctx, stream, []uint32{7}, nc, st, time.Millisecond, discard)
+		streamSession(ctx, stream, []int64{42, 43}, tm, nc, st, time.Millisecond, discard)
 	}()
 	select {
 	case <-done:
@@ -67,21 +73,28 @@ func TestStreamSessionRetriesUntilCancelled(t *testing.T) {
 		t.Errorf("status = %+v, want streaming, 1 tick, last error \"connection lost\"", snap)
 	}
 
-	// Every tick the stream delivered, one per attempt, reached NATS.
+	// Every mapped tick, one per attempt, reached NATS under its platform id.
 	for i := 1; i <= 3; i++ {
 		msg, err := sub.NextMsg(time.Second)
 		if err != nil {
 			t.Fatalf("tick %d: %v", i, err)
 		}
-		if msg.Subject != subject(7) {
-			t.Errorf("tick %d subject = %q, want %q", i, msg.Subject, subject(7))
+		if msg.Subject != subject(42) {
+			t.Errorf("tick %d subject = %q, want %q", i, msg.Subject, subject(42))
 		}
+		var got Tick
+		if err := json.Unmarshal(msg.Data, &got); err != nil || got.InstrumentID != 42 {
+			t.Errorf("tick %d = %s (err %v), want instrument_id 42", i, msg.Data, err)
+		}
+	}
+	if msg, err := sub.NextMsg(50 * time.Millisecond); err == nil {
+		t.Errorf("unmapped tick published on %q", msg.Subject)
 	}
 }
 
 func TestStreamSessionStopsDuringRetryDelay(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	stream := func(context.Context, []uint32, func(Tick)) error {
+	stream := func(context.Context, []string, func(string, Tick)) error {
 		time.AfterFunc(10*time.Millisecond, cancel) // cancelled while streamSession waits an hour
 		return errors.New("connection lost")
 	}
@@ -90,7 +103,7 @@ func TestStreamSessionStopsDuringRetryDelay(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		streamSession(ctx, stream, nil, nc, NewStatus(0), time.Hour, discard)
+		streamSession(ctx, stream, nil, testTokenMap(), nc, NewStatus(0), time.Hour, discard)
 	}()
 	select {
 	case <-done:
@@ -102,7 +115,7 @@ func TestStreamSessionStopsDuringRetryDelay(t *testing.T) {
 func TestStreamSessionStopsAtDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	stream := func(ctx context.Context, _ []uint32, _ func(Tick)) error {
+	stream := func(ctx context.Context, _ []string, _ func(string, Tick)) error {
 		<-ctx.Done() // a healthy stream runs until the session window ends
 		return nil
 	}
@@ -111,7 +124,7 @@ func TestStreamSessionStopsAtDeadline(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		streamSession(ctx, stream, nil, nc, NewStatus(0), time.Hour, discard)
+		streamSession(ctx, stream, nil, testTokenMap(), nc, NewStatus(0), time.Hour, discard)
 	}()
 	select {
 	case <-done:
@@ -160,6 +173,13 @@ func TestWindow(t *testing.T) {
 	})
 }
 
+// testTokenMap returns a TokenMap holding rows, without Postgres.
+func testTokenMap(rows ...db.ListBrokerInstrumentsRow) *instrument.TokenMap {
+	tm := instrument.NewTokenMap(nil, "test")
+	tm.Set(rows)
+	return tm
+}
+
 // testConn starts an in-process NATS server and returns a client connected
 // to it; both are closed when the test ends.
 func testConn(t *testing.T) *nats.Conn {
@@ -181,7 +201,7 @@ func testConn(t *testing.T) *nats.Conn {
 }
 
 func TestSubject(t *testing.T) {
-	if got, want := subject(408065), "market.v1.tick.408065"; got != want {
+	if got, want := subject(1042), "market.v1.tick.1042"; got != want {
 		t.Errorf("Subject = %q, want %q", got, want)
 	}
 }
@@ -198,11 +218,11 @@ func TestPublisher(t *testing.T) {
 	}
 
 	want := Tick{
-		Token:    408065,
-		LTPPaise: 187450,
-		Volume:   50600,
-		OI:       12,
-		At:       time.Date(2026, 11, 5, 3, 45, 0, 400_000_000, time.UTC),
+		InstrumentID: 1042,
+		LTPPaise:     187450,
+		Volume:       50600,
+		OI:           12,
+		At:           time.Date(2026, 11, 5, 3, 45, 0, 400_000_000, time.UTC),
 	}
 	publisher(nc, discard)(want)
 
@@ -210,15 +230,15 @@ func TestPublisher(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NextMsg: %v", err)
 	}
-	if msg.Subject != subject(want.Token) {
-		t.Errorf("subject = %q, want %q", msg.Subject, subject(want.Token))
+	if msg.Subject != subject(want.InstrumentID) {
+		t.Errorf("subject = %q, want %q", msg.Subject, subject(want.InstrumentID))
 	}
 	var got Tick
 	if err := json.Unmarshal(msg.Data, &got); err != nil {
 		t.Fatalf("unmarshal %s: %v", msg.Data, err)
 	}
 	// time.Time: compare with Equal, not ==, as the decoded location pointer differs.
-	if got.Token != want.Token || got.LTPPaise != want.LTPPaise || got.Volume != want.Volume ||
+	if got.InstrumentID != want.InstrumentID || got.LTPPaise != want.LTPPaise || got.Volume != want.Volume ||
 		got.OI != want.OI || !got.At.Equal(want.At) {
 		t.Errorf("tick = %+v, want %+v", got, want)
 	}

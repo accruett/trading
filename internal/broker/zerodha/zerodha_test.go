@@ -11,7 +11,7 @@ import (
 	"github.com/accruett/trading/internal/broker/account"
 )
 
-var testCreds = account.Credentials{Broker: Broker, APIKey: "testkey", APISecret: "testsecret"}
+var testCreds = account.Credentials{Broker: BrokerName, APIKey: "testkey", APISecret: "testsecret"}
 
 // fakeKite answers every request with code and a JSON body, like Kite.
 func fakeKite(t *testing.T, code int, body string) *Authenticator {

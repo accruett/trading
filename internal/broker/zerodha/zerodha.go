@@ -16,8 +16,8 @@ import (
 	"github.com/accruett/trading/internal/config"
 )
 
-// Broker is the broker name used in broker_accounts and the API paths.
-const Broker string = "zerodha"
+// BrokerName is the broker name used in broker_accounts and the API paths.
+const BrokerName string = "zerodha"
 
 // Authenticator is one user's Kite Connect login, built from their API key
 // and secret.

@@ -11,10 +11,10 @@ import (
 )
 
 const upsertCandle = `-- name: UpsertCandle :exec
-INSERT INTO candles (instrument_token, timeframe, start_at,
+INSERT INTO candles (instrument_id, timeframe, start_at,
   open_paise, high_paise, low_paise, close_paise, volume)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-ON CONFLICT (instrument_token, timeframe, start_at) DO UPDATE
+ON CONFLICT (instrument_id, timeframe, start_at) DO UPDATE
 SET open_paise  = EXCLUDED.open_paise,
   high_paise    = EXCLUDED.high_paise,
   low_paise     = EXCLUDED.low_paise,
@@ -23,19 +23,19 @@ SET open_paise  = EXCLUDED.open_paise,
 `
 
 type UpsertCandleParams struct {
-	InstrumentToken int64
-	Timeframe       string
-	StartAt         time.Time
-	OpenPaise       int64
-	HighPaise       int64
-	LowPaise        int64
-	ClosePaise      int64
-	Volume          int64
+	InstrumentID int64
+	Timeframe    string
+	StartAt      time.Time
+	OpenPaise    int64
+	HighPaise    int64
+	LowPaise     int64
+	ClosePaise   int64
+	Volume       int64
 }
 
 func (q *Queries) UpsertCandle(ctx context.Context, arg UpsertCandleParams) error {
 	_, err := q.db.Exec(ctx, upsertCandle,
-		arg.InstrumentToken,
+		arg.InstrumentID,
 		arg.Timeframe,
 		arg.StartAt,
 		arg.OpenPaise,

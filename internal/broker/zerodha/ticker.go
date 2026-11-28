@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"strconv"
 	"sync"
 	"time"
 
@@ -27,7 +28,11 @@ const tickerMaxRetries = 10
 // account. Credentials are read on every call, so a new login from the UI is
 // picked up on the next reconnect.
 func Ticker(accounts *account.Store, sessions *session.Store, userID int64, log *slog.Logger) ticker.Stream {
-	return func(ctx context.Context, tokens []uint32, onTick func(ticker.Tick)) error {
+	return func(ctx context.Context, brokerTokens []string, onTick func(token string, t ticker.Tick)) error {
+		tokens, err := parseTokens(brokerTokens)
+		if err != nil {
+			return err
+		}
 		apiKey, accessToken, err := tickerCredentials(ctx, accounts, sessions, userID)
 		if err != nil {
 			return err
@@ -85,7 +90,7 @@ func Ticker(accounts *account.Store, sessions *session.Store, userID int64, log 
 			if kt.Timestamp.IsZero() {
 				return
 			}
-			onTick(toTick(kt))
+			onTick(strconv.FormatUint(uint64(kt.InstrumentToken), 10), toTick(kt))
 		})
 		t.OnError(func(err error) { log.Warn("kite ticker error", "err", err) })
 		t.OnClose(func(code int, reason string) {
@@ -107,13 +112,26 @@ func Ticker(accounts *account.Store, sessions *session.Store, userID int64, log 
 	}
 }
 
+// parseTokens converts broker_instruments tokens to Kite's numeric ones.
+func parseTokens(tokens []string) ([]uint32, error) {
+	out := make([]uint32, len(tokens))
+	for i, t := range tokens {
+		n, err := strconv.ParseUint(t, 10, 32)
+		if err != nil {
+			return nil, fmt.Errorf("kite ticker: token %q: %w", t, err)
+		}
+		out[i] = uint32(n)
+	}
+	return out, nil
+}
+
 // tickerCredentials returns the user's API key and a live access token.
 func tickerCredentials(ctx context.Context, accounts *account.Store, sessions *session.Store, userID int64) (apiKey, accessToken string, err error) {
-	creds, err := accounts.Get(ctx, userID, Broker)
+	creds, err := accounts.Get(ctx, userID, BrokerName)
 	if err != nil {
 		return "", "", fmt.Errorf("kite ticker credentials: %w", err)
 	}
-	sess, err := sessions.Get(ctx, userID, Broker)
+	sess, err := sessions.Get(ctx, userID, BrokerName)
 	if errors.Is(err, session.ErrNoSession) {
 		return "", "", errors.New("kite ticker: not connected, log in to Kite from the UI")
 	}
@@ -127,10 +145,10 @@ func tickerCredentials(ctx context.Context, accounts *account.Store, sessions *s
 	return creds.APIKey, sess.AccessToken, nil
 }
 
-// toTick converts a Kite tick to the domain Tick: rupees to paise, time to UTC.
+// toTick converts a Kite tick to the domain Tick: rupees to paise, time to
+// UTC. InstrumentID is left for ticker.Run to map from the Kite token.
 func toTick(kt kitemodels.Tick) ticker.Tick {
 	return ticker.Tick{
-		Token:    kt.InstrumentToken,
 		LTPPaise: int64(math.Round(kt.LastPrice * 100)),
 		Volume:   kt.VolumeTraded,
 		OI:       kt.OI,

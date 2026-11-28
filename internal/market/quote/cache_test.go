@@ -1,48 +1,26 @@
 package quote_test
 
 import (
-	"net/http"
-	"time"
-
-	"github.com/gin-gonic/gin"
+	"testing"
 
 	"github.com/accruett/trading/internal/market/quote"
+	"github.com/accruett/trading/internal/market/ticker"
 )
 
-// handler serves the quote endpoints from the in-memory Cache.
-type handler struct {
-	quotes *quote.Cache
-}
+func TestCacheKeepsLatestPerInstrumentSortedByID(t *testing.T) {
+	c := quote.NewCache()
+	c.Set(ticker.Tick{InstrumentID: 2, LTPPaise: 500})
+	c.Set(ticker.Tick{InstrumentID: 1, LTPPaise: 100})
+	c.Set(ticker.Tick{InstrumentID: 2, LTPPaise: 510}) // replaces id 2's quote
 
-// RegisterRoutes adds the quote endpoints to the /api/v1 group.
-func RegisterRoutes(api *gin.RouterGroup, quotes *quote.Cache) {
-	h := &handler{quotes: quotes}
-	api.GET("/market/quotes", h.list)
-}
-
-// quoteResponse is the API shape. ticker.Tick is the NATS wire format and is
-// mapped here, so the API and the wire format can change independently.
-type quoteResponse struct {
-	Token    uint32    `json:"token"`
-	LTPPaise int64     `json:"ltp_paise"`
-	Volume   uint32    `json:"volume"`
-	OI       uint32    `json:"oi"`
-	At       time.Time `json:"at"` // exchange time of the tick; shows how fresh it is
-}
-
-// list returns the latest quote of every instrument trader has received.
-// GET /api/v1/market/quotes
-func (h *handler) list(c *gin.Context) {
-	ticks := h.quotes.All()
-	quotes := make([]quoteResponse, 0, len(ticks)) // [] not null when empty
-	for _, t := range ticks {
-		quotes = append(quotes, quoteResponse{
-			Token:    t.Token,
-			LTPPaise: t.LTPPaise,
-			Volume:   t.Volume,
-			OI:       t.OI,
-			At:       t.At,
-		})
+	got := c.All()
+	want := []ticker.Tick{{InstrumentID: 1, LTPPaise: 100}, {InstrumentID: 2, LTPPaise: 510}}
+	if len(got) != len(want) {
+		t.Fatalf("All = %+v, want %+v", got, want)
 	}
-	c.JSON(http.StatusOK, gin.H{"quotes": quotes})
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("All[%d] = %+v, want %+v", i, got[i], want[i])
+		}
+	}
 }

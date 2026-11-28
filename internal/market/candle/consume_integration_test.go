@@ -29,22 +29,33 @@ func TestConsumeStoresCandles(t *testing.T) {
 		t.Fatalf("Connect: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	// Token 1 is not a real instrument; remove only the test's rows.
-	const token = 1
+	// candles.instrument_id references instruments, so the test makes its
+	// own instrument (an exchange token no exchange uses) and removes both.
+	var id int64
+	if err := pool.QueryRow(ctx, `INSERT INTO instruments
+		(segment, exchange_token, tradingsymbol, instrument_type, tick_size_paise, lot_size)
+		VALUES ('NSE_EQ', -1, 'CANDLETEST', 'EQ', 5, 1)
+		ON CONFLICT (segment, exchange_token, expiry) DO UPDATE SET lot_size = 1
+		RETURNING id`).Scan(&id); err != nil {
+		t.Fatalf("insert instrument: %v", err)
+	}
 	cleanup := func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM candles WHERE instrument_token = $1`, token)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM candles WHERE instrument_id = $1`, id)
 	}
 	cleanup()
-	t.Cleanup(cleanup)
+	t.Cleanup(func() {
+		cleanup()
+		_, _ = pool.Exec(context.Background(), `DELETE FROM instruments WHERE id = $1`, id)
+	})
 
 	c := candle.Candle{
-		Token:      token,
-		StartAt:    ist(9, 15, 0),
-		OpenPaise:  187450,
-		HighPaise:  187900,
-		LowPaise:   187100,
-		ClosePaise: 187600,
-		Volume:     5200,
+		InstrumentID: id,
+		StartAt:      ist(9, 15, 0),
+		OpenPaise:    187450,
+		HighPaise:    187900,
+		LowPaise:     187100,
+		ClosePaise:   187600,
+		Volume:       5200,
 	}
 	next := c
 	next.StartAt = ist(9, 20, 0)
@@ -52,7 +63,7 @@ func TestConsumeStoresCandles(t *testing.T) {
 	// A stale row for c, as if stored earlier: the consumed candle overwrites it.
 	q := db.New(pool)
 	if err := q.UpsertCandle(ctx, db.UpsertCandleParams{
-		InstrumentToken: token, Timeframe: "5m", StartAt: c.StartAt,
+		InstrumentID: id, Timeframe: "5m", StartAt: c.StartAt,
 		OpenPaise: 1, HighPaise: 1, LowPaise: 1, ClosePaise: 1, Volume: 1,
 	}); err != nil {
 		t.Fatalf("UpsertCandle: %v", err)
@@ -92,7 +103,7 @@ func TestConsumeStoresCandles(t *testing.T) {
 	}
 
 	rows, err := pool.Query(ctx, `SELECT timeframe, start_at, open_paise, high_paise, low_paise, close_paise, volume
-		FROM candles WHERE instrument_token = $1 ORDER BY start_at`, token)
+		FROM candles WHERE instrument_id = $1 ORDER BY start_at`, id)
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -106,7 +117,7 @@ func TestConsumeStoresCandles(t *testing.T) {
 		if err := rows.Scan(&tf, &got.StartAt, &got.OpenPaise, &got.HighPaise, &got.LowPaise, &got.ClosePaise, &got.Volume); err != nil {
 			t.Fatalf("Scan: %v", err)
 		}
-		got.Token = token
+		got.InstrumentID = id
 		if n < len(want) && (tf != "5m" || !got.StartAt.Equal(want[n].StartAt) ||
 			got.OpenPaise != want[n].OpenPaise || got.HighPaise != want[n].HighPaise ||
 			got.LowPaise != want[n].LowPaise || got.ClosePaise != want[n].ClosePaise ||

@@ -48,13 +48,13 @@ func TestPublishDedup(t *testing.T) {
 	js := newJetStream(ctx, t, log)
 
 	c := candle.Candle{
-		Token:      408065,
-		StartAt:    ist(9, 15, 0),
-		OpenPaise:  187450,
-		HighPaise:  187900,
-		LowPaise:   187100,
-		ClosePaise: 187600,
-		Volume:     5200,
+		InstrumentID: 1042,
+		StartAt:      ist(9, 15, 0),
+		OpenPaise:    187450,
+		HighPaise:    187900,
+		LowPaise:     187100,
+		ClosePaise:   187600,
+		Volume:       5200,
 	}
 	next := c
 	next.StartAt = ist(9, 20, 0)
@@ -82,7 +82,7 @@ func TestPublishDedup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMsg: %v", err)
 	}
-	if want := "market.v1.candle.5m.408065"; raw.Subject != want {
+	if want := "market.v1.candle.5m.1042"; raw.Subject != want {
 		t.Errorf("subject = %q, want %q", raw.Subject, want)
 	}
 	// The wire format: tf as its label, snake_case fields like the tick JSON.
@@ -90,15 +90,15 @@ func TestPublishDedup(t *testing.T) {
 	if err := json.Unmarshal(raw.Data, &wire); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if wire["tf"] != "5m" || wire["token"] != float64(408065) || wire["close_paise"] != float64(187600) {
-		t.Errorf("wire = %s, want tf \"5m\", token and close_paise in snake_case", raw.Data)
+	if wire["tf"] != "5m" || wire["instrument_id"] != float64(1042) || wire["close_paise"] != float64(187600) {
+		t.Errorf("wire = %s, want tf \"5m\", instrument_id and close_paise in snake_case", raw.Data)
 	}
 
 	var got candle.Message
 	if err := json.Unmarshal(raw.Data, &got); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if got.TimeFrame != candle.TF5m || got.Token != c.Token || !got.StartAt.Equal(c.StartAt) ||
+	if got.TimeFrame != candle.TF5m || got.InstrumentID != c.InstrumentID || !got.StartAt.Equal(c.StartAt) ||
 		got.OpenPaise != c.OpenPaise || got.HighPaise != c.HighPaise || got.LowPaise != c.LowPaise ||
 		got.ClosePaise != c.ClosePaise || got.Volume != c.Volume {
 		t.Errorf("decoded = %+v, want tf %v and %+v", got, candle.TF5m, c)

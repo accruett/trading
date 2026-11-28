@@ -9,13 +9,13 @@ import (
 
 // Candle is one OHLCV bar of one instrument; prices are in paise.
 type Candle struct {
-	Token      uint32    `json:"token"`
-	StartAt    time.Time `json:"start_at"`
-	OpenPaise  int64     `json:"open_paise"`
-	HighPaise  int64     `json:"high_paise"`
-	LowPaise   int64     `json:"low_paise"`
-	ClosePaise int64     `json:"close_paise"`
-	Volume     int64     `json:"volume"`
+	InstrumentID int64     `json:"instrument_id"`
+	StartAt      time.Time `json:"start_at"`
+	OpenPaise    int64     `json:"open_paise"`
+	HighPaise    int64     `json:"high_paise"`
+	LowPaise     int64     `json:"low_paise"`
+	ClosePaise   int64     `json:"close_paise"`
+	Volume       int64     `json:"volume"`
 }
 
 // TimeFrame is a candle length; in JSON it is its label, e.g. "1m".
@@ -54,17 +54,17 @@ const (
 	numTimeframes // must stay last: sizes the cache's array
 )
 
-// Cache holds candles per timeframe and token, oldest first; safe for concurrent use.
+// Cache holds candles per timeframe and instrument id, oldest first; safe for concurrent use.
 type Cache struct {
 	mu      sync.RWMutex
-	candles [numTimeframes]map[uint32][]Candle
+	candles [numTimeframes]map[int64][]Candle
 }
 
 // NewCache returns an empty Cache.
 func NewCache() *Cache {
 	c := &Cache{}
 	for i := range c.candles {
-		c.candles[i] = make(map[uint32][]Candle)
+		c.candles[i] = make(map[int64][]Candle)
 	}
 
 	return c
@@ -75,21 +75,21 @@ func (cs *Cache) Set(c Candle, timeframe TimeFrame) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 
-	list := cs.candles[timeframe][c.Token]
+	list := cs.candles[timeframe][c.InstrumentID]
 	if n := len(list); n > 0 && list[n-1].StartAt.Equal(c.StartAt) {
 		list[n-1] = c
 		return
 	}
 
-	cs.candles[timeframe][c.Token] = append(list, c)
+	cs.candles[timeframe][c.InstrumentID] = append(list, c)
 }
 
 // Last returns a copy of up to n newest candles, oldest first; the last may still be forming.
-func (cs *Cache) Last(tf TimeFrame, token uint32, n int) []Candle {
+func (cs *Cache) Last(tf TimeFrame, instrumentID int64, n int) []Candle {
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
 
-	list := cs.candles[tf][token]
+	list := cs.candles[tf][instrumentID]
 	n = max(0, min(n, len(list)))
 	return append([]Candle(nil), list[len(list)-n:]...)
 }

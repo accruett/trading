@@ -19,12 +19,22 @@ const (
 // delete all of the broker's token mappings, so refresh refuses.
 var errEmpty = errors.New("instruments: broker returned none")
 
-// Schedule syncs instruments once now and then daily at syncCron. A failed
-// first sync is logged, not returned: marketd still starts when the broker
-// is down, and keeps yesterday's mappings until the next run.
-func Schedule(ctx context.Context, sched *scheduler.Scheduler, store *Store, broker string, fetch Fetcher, log *slog.Logger) error {
-	log = log.With("job", jobName, "broker", broker)
-	job := func(ctx context.Context) error { return refresh(ctx, broker, fetch, store, log) }
+// Schedule syncs instruments once now and then daily at syncCron, reloading
+// tm after each run. A failed first sync is logged, not returned: marketd
+// still starts when the broker is down, and keeps yesterday's mappings until
+// the next run.
+func Schedule(ctx context.Context, sched *scheduler.Scheduler, store *Store, brokerName string, fetch Fetcher, tm *TokenMap, log *slog.Logger) error {
+	log = log.With("job", jobName, "broker", brokerName)
+	job := func(ctx context.Context) error {
+		err := refresh(ctx, brokerName, fetch, store, log)
+		// Reload even when refresh failed: on boot that loads yesterday's
+		// mappings. Logged on its own so a sync that worked isn't reported
+		// as failed; the map stays as it was until the next run.
+		if lerr := tm.Load(ctx); lerr != nil {
+			log.Error("token map reload failed, keeping the previous mappings", "err", lerr)
+		}
+		return err
+	}
 
 	if err := job(ctx); err != nil {
 		log.Error("initial instruments sync failed", "err", err)

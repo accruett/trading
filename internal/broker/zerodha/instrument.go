@@ -12,12 +12,12 @@ import (
 	"github.com/accruett/trading/internal/market/instrument"
 )
 
-var _ instrument.Fetcher = Instruments
+var _ instrument.Fetcher = InstrumentFetcher
 
-// Instruments is an instrument.Fetcher for Kite's instruments file. The file
+// InstrumentFetcher is an instrument.Fetcher for Kite's instruments file. The file
 // is public, so it needs no API key or access token. gokiteconnect takes no
 // context, so ctx is unused.
-func Instruments(_ context.Context) ([]instrument.Instrument, error) {
+func InstrumentFetcher(_ context.Context) ([]instrument.Instrument, error) {
 	return fetchInstruments("")
 }
 

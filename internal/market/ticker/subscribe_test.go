@@ -20,10 +20,10 @@ func TestSubscribeDecodesTicksAndDropsBadMessages(t *testing.T) {
 	}
 
 	want := Tick{
-		Token:    7,
-		LTPPaise: 187450,
-		Volume:   50600,
-		At:       time.Date(2026, 11, 5, 3, 45, 0, 400_000_000, time.UTC),
+		InstrumentID: 7,
+		LTPPaise:     187450,
+		Volume:       50600,
+		At:           time.Date(2026, 11, 5, 3, 45, 0, 400_000_000, time.UTC),
 	}
 	data, err := json.Marshal(want)
 	if err != nil {
@@ -36,7 +36,7 @@ func TestSubscribeDecodesTicksAndDropsBadMessages(t *testing.T) {
 	if err := nc.Publish(subject(1), []byte("not json")); err != nil {
 		t.Fatalf("Publish bad: %v", err)
 	}
-	if err := nc.Publish(subject(want.Token), data); err != nil {
+	if err := nc.Publish(subject(want.InstrumentID), data); err != nil {
 		t.Fatalf("Publish tick: %v", err)
 	}
 

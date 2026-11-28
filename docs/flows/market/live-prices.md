@@ -11,15 +11,15 @@ sequenceDiagram
   participant Q as quote.Cache
   participant H as quote handler
   participant B as Browser
-  N-->>S: market.v1.tick.#lt;token#gt; (JSON Tick)
-  S->>Q: Set(tick): replace the latest for that token
+  N-->>S: market.v1.tick.#lt;id#gt; (JSON Tick)
+  S->>Q: Set(tick): replace the latest for that instrument id
   B->>H: GET /api/v1/market/quotes
-  H->>Q: All() (copy, sorted by token)
-  H-->>B: 200 {"quotes": [{token, ltp_paise, volume, oi, at}]}
+  H->>Q: All() (copy, sorted by instrument id)
+  H-->>B: 200 {"quotes": [{instrument_id, ltp_paise, volume, oi, at}]}
 ```
 
 trader subscribes to every tick (`market.v1.tick.>`; marketd publishes only a
-fixed token list) and keeps the latest `Tick` per token in memory
+fixed instrument list) and keeps the latest `Tick` per instrument id in memory
 (`market/quote`). Nothing is stored: after a trader restart the list is empty
 until the next tick, and outside trading sessions it stays empty. If marketd
 or NATS is down, trader keeps serving the last quotes it saw; `at` (exchange
@@ -34,7 +34,7 @@ check `at` and refuse stale quotes.
 | --- | ------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | 1   | `serve()` step 2   | [`trader/main.go`](../../../cmd/trader/main.go)                       | `quotes := quote.NewCache()`, `ticker.Subscribe(nc, ticker.SubjectAll, quotes.Set, ...)`. |
 | 2   | `Subscribe`        | [`ticker/subscribe.go`](../../../internal/market/ticker/subscribe.go) | Decodes JSON, logs and drops invalid messages, calls `onTick`.                            |
-| 3   | `Set`, `All`       | [`quote/cache.go`](../../../internal/market/quote/cache.go)           | `Set` keeps the latest per token; `All` returns a sorted copy. Behind an `RWMutex`.       |
+| 3   | `Set`, `All`       | [`quote/cache.go`](../../../internal/market/quote/cache.go)           | `Set` keeps the latest per instrument id; `All` returns a sorted copy. Behind an `RWMutex`.       |
 | 4   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)                   | `quote.RegisterRoutes(authed, quotes)`.                                                   |
 | 5   | `list`             | [`quote/handler.go`](../../../internal/market/quote/handler.go)       | Maps `ticker.Tick` → `quoteResponse`.                                                     |
 

@@ -24,3 +24,18 @@ DELETE FROM broker_instruments WHERE broker = $1;
 -- name: InsertBrokerInstruments :copyfrom
 INSERT INTO broker_instruments (broker, broker_token, instrument_id, broker_symbol)
 VALUES ($1, $2, $3, $4);
+
+-- name: ListBrokerInstruments :many
+SELECT broker_token, instrument_id
+FROM broker_instruments
+WHERE broker = $1;
+
+-- name: InstrumentIDsByKey :many
+-- Ids of cash and index instruments by "<segment>:<tradingsymbol>" keys,
+-- e.g. NSE_EQ:RELIANCE, among those the broker lists today: rows are never
+-- deleted, so an old row can share a reused symbol, but only the current one
+-- has a broker_instruments mapping. Keys with no row are left out.
+SELECT i.id FROM instruments i
+JOIN broker_instruments b ON b.instrument_id = i.id AND b.broker = @broker
+WHERE i.expiry IS NULL AND i.segment || ':' || i.tradingsymbol = ANY(@keys::text[])
+ORDER BY i.id;

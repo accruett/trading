@@ -7,7 +7,7 @@
 ```mermaid
 sequenceDiagram
   participant J as instrument job (marketd)
-  participant Z as zerodha.Instruments
+  participant Z as zerodha.InstrumentFetcher
   participant K as Kite /instruments (public)
   participant S as instrument.Store
   participant D as Postgres
@@ -20,6 +20,7 @@ sequenceDiagram
   S->>D: one tx: upsert instruments (batch, RETURNING id)
   S->>D: DELETE broker_instruments WHERE broker
   S->>D: COPY broker_instruments with those ids
+  J->>D: TokenMap.Load: broker_instruments → in-memory maps (also after a failed sync)
 ```
 
 `instruments` has one row per contract with our own `id`, found or created by
@@ -41,8 +42,10 @@ natural key repeats an earlier row is skipped (it would map one instrument
 twice and break `UNIQUE (broker, instrument_id)`), and an existing row whose
 `tradingsymbol` changes is reported, since for the same contract that can mean
 the exchange reused the token and the id now points at a different listing.
-A failed first sync is logged and marketd starts anyway with
-yesterday's mappings. The download gets a 1-minute timeout (gokiteconnect's
+After every run, failed or not, the job reloads `instrument.TokenMap`: the
+broker token ↔ id maps the ticker uses, swapped in whole (`atomic.Pointer`)
+so the tick path takes no lock. A failed first sync is logged and marketd
+starts anyway with yesterday's mappings. The download gets a 1-minute timeout (gokiteconnect's
 default is 7s).
 
 ## Code path
@@ -51,16 +54,17 @@ default is 7s).
 
 | #   | Function                           | File                                                                            | What                                                                                                                         |
 | --- | ---------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `scheduleJobs()`                   | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go)                               | `instrument.Schedule(ctx, sched, instrument.NewStore(pool), zerodha.Broker, zerodha.Instruments, log)`.                       |
-| 2   | `Schedule`                         | [`instrument/sync.go`](../../../internal/market/instrument/sync.go)             | Runs `refresh` once now (a failure is only logged), then on cron `30 8 * * *`. `refresh` refuses an empty list (`errEmpty`). |
-| 3   | `Instruments` → `fetchInstruments` | [`zerodha/instrument.go`](../../../internal/broker/zerodha/instrument.go)       | No API key, 1-minute timeout, keeps rows `segment` maps; `toInstrument` (`toPaise`, `dateUTC`).                             |
+| 1   | `scheduleJobs()`                   | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go)                               | `instrument.Schedule(ctx, sched, instrument.NewStore(pool), zerodha.BrokerName, zerodha.InstrumentFetcher, tm, log)`.                       |
+| 2   | `Schedule`                         | [`instrument/sync.go`](../../../internal/market/instrument/sync.go)             | Runs `refresh` + `TokenMap.Load` once now (a failure is only logged), then on cron `30 8 * * *`. `refresh` refuses an empty list (`errEmpty`). |
+| 3   | `InstrumentFetcher` → `fetchInstruments` | [`zerodha/instrument.go`](../../../internal/broker/zerodha/instrument.go)       | No API key, 1-minute timeout, keeps rows `segment` maps; `toInstrument` (`toPaise`, `dateUTC`).                             |
 | 4   | `Sync` → `upsert`                  | [`instrument/store.go`](../../../internal/market/instrument/store.go)           | `dedup`, then `pgx.BeginFunc` + `db.New(tx)`: sqlc `UpsertInstruments` (`:batchone`, returns id + old symbol), `DeleteBrokerInstruments`, `InsertBrokerInstruments` (`:copyfrom`). Returns `SyncResult` (duplicates, renames) for `refresh` to log. |
+| 6   | `TokenMap`                         | [`instrument/tokenmap.go`](../../../internal/market/instrument/tokenmap.go)     | `Load` (sqlc `ListBrokerInstruments`) builds both maps and swaps them in; `ID(token)`, `Token(id)` for the ticker.             |
 | 5   | `Instrument`, `Fetcher`            | [`instrument/instrument.go`](../../../internal/market/instrument/instrument.go) | Types. `Fetcher` is the function type that keeps `gokiteconnect` out of this package.                                        |
 
 ## Data
 
 - Upserts `instruments` (never deletes); deletes and re-inserts the broker's
-  `broker_instruments` rows. No NATS.
+  `broker_instruments` rows, then reads them back into `TokenMap`. No NATS.
 
 ## Config
 
@@ -68,6 +72,5 @@ default is 7s).
 
 ## Gaps
 
-- Nothing reads `instruments` yet; the ticker and candles still use Kite tokens.
 - Indices use Kite's exchange token as their natural key; a second broker needs
   a hand-kept index list to link to them.

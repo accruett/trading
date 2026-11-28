@@ -15,12 +15,14 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/accruett/trading/internal/broker/zerodha"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
 	"github.com/accruett/trading/internal/logger"
 	"github.com/accruett/trading/internal/market/calendar"
 	"github.com/accruett/trading/internal/market/candle"
+	"github.com/accruett/trading/internal/market/instrument"
 	"github.com/accruett/trading/internal/market/ticker"
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
@@ -98,9 +100,11 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 	}
 	defer cc.Stop()
 
+	tm := instrument.NewTokenMap(queries, zerodha.BrokerName)
+
 	// 3. Ticker source (ticker.go). Built here because the step 4 job saves
 	// its status; started in step 5, once setup can no longer fail.
-	tickerStatus, runTicker := newTicker(cfg, queries, nc, log)
+	tickerStatus, runTicker := newTicker(cfg, queries, nc, tm, log)
 
 	// 4. Background jobs (jobs.go).
 	sched, err := scheduler.New(log)
@@ -108,7 +112,7 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger) error {
 		return err
 	}
 	defer sched.Stop()
-	if err := scheduleJobs(ctx, sched, pool, queries, tickerStatus, log); err != nil {
+	if err := scheduleJobs(ctx, sched, pool, queries, tickerStatus, tm, log); err != nil {
 		return err
 	}
 	sched.Start()

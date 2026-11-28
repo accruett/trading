@@ -20,15 +20,15 @@ type Builder struct {
 	cache      *Cache
 	mu         sync.Mutex
 	session    calendar.Session
-	candles    [numTimeframes]map[uint32]*Candle
-	lastVolume map[uint32]uint32
+	candles    [numTimeframes]map[int64]*Candle
+	lastVolume map[int64]uint32
 }
 
 // NewBuilder returns a Builder that writes to cache; it drops every tick until SetSession.
 func NewBuilder(cache *Cache) *Builder {
-	b := &Builder{cache: cache, lastVolume: make(map[uint32]uint32)}
+	b := &Builder{cache: cache, lastVolume: make(map[int64]uint32)}
 	for i := range b.candles {
-		b.candles[i] = make(map[uint32]*Candle)
+		b.candles[i] = make(map[int64]*Candle)
 	}
 	return b
 }
@@ -54,12 +54,12 @@ func (b *Builder) BuildFromTick(t ticker.Tick) {
 
 	for tf := range numTimeframes {
 		bucket := b.bucketStart(t.At, tf)
-		c := b.candles[tf][t.Token]
+		c := b.candles[tf][t.InstrumentID]
 
 		switch {
 		case c == nil || bucket.After(c.StartAt): // first tick, or a new bucket
 			c = buildNewCandle(t, bucket)
-			b.candles[tf][t.Token] = c
+			b.candles[tf][t.InstrumentID] = c
 		case bucket.Before(c.StartAt): // late tick, ignore
 			continue
 		default:
@@ -76,11 +76,11 @@ func (b *Builder) BuildFromTick(t ticker.Tick) {
 }
 
 func (b *Builder) volumeDelta(t ticker.Tick) int64 {
-	prev, seen := b.lastVolume[t.Token]
+	prev, seen := b.lastVolume[t.InstrumentID]
 	if seen && t.Volume < prev { // late tick: keep the baseline
 		return 0
 	}
-	b.lastVolume[t.Token] = t.Volume
+	b.lastVolume[t.InstrumentID] = t.Volume
 	if !seen { // first tick sets the baseline
 		return 0
 	}
@@ -100,11 +100,11 @@ func (b *Builder) bucketStart(tickAt time.Time, tf TimeFrame) time.Time {
 func buildNewCandle(t ticker.Tick, m time.Time) *Candle {
 	p := t.LTPPaise
 	return &Candle{
-		Token:      t.Token,
-		StartAt:    m,
-		OpenPaise:  p,
-		HighPaise:  p,
-		LowPaise:   p,
-		ClosePaise: p,
+		InstrumentID: t.InstrumentID,
+		StartAt:      m,
+		OpenPaise:    p,
+		HighPaise:    p,
+		LowPaise:     p,
+		ClosePaise:   p,
 	}
 }
