@@ -61,4 +61,11 @@ func TestParseFilters(t *testing.T) {
 	if msg != "" || p.Service != nil || p.Search != nil || p.Before != nil || p.Levels != nil || p.RowLimit != 200 {
 		t.Errorf("defaults = %+v, %q; want no filters and limit 200", p, msg)
 	}
+
+	c, _ = gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?level=&service=&q=&before=", nil)
+	p, msg = parseFilters(c)
+	if msg != "" || p.Service != nil || p.Search != nil || p.Before != nil || p.Levels != nil {
+		t.Errorf("empty filters = %+v, %q; want no filters", p, msg)
+	}
 }

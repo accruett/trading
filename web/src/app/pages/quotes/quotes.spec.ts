@@ -25,7 +25,7 @@ describe('Quotes', () => {
   async function open(quotes: Quote[]): Promise<HTMLElement> {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/market/quotes', Quotes);
-    await new Promise((r) => setTimeout(r)); // timer(0) fires the first poll
+    await new Promise((r) => setTimeout(r)); // lets the first poll request go out
     http.expectOne('/api/v1/market/quotes').flush({ quotes });
     harness.detectChanges();
     return harness.routeNativeElement as HTMLElement;

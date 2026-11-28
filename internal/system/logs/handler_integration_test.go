@@ -76,6 +76,8 @@ func TestListFilters(t *testing.T) {
 		"minimum level":         {url.Values{"service": {svc}, "level": {"warn"}}, []string{"ERROR:e", "WARN:w"}},
 		"search in msg":         {url.Values{"service": {svc}, "q": {"NATS"}}, []string{"INFO:nats connected"}},
 		"search in attrs":       {url.Values{"service": {svc}, "q": {"kite timeout"}}, []string{"WARN:w"}},
+		"search key=value":      {url.Values{"service": {svc}, "q": {"component=nats-client"}}, []string{"INFO:nats connected"}},
+		"empty level":           {url.Values{"service": {svc}, "level": {""}}, []string{"ERROR:e", "WARN:w", "INFO:nats connected", "DEBUG:d"}},
 		"before":                {url.Values{"service": {svc}, "before": {at(2).Format(time.RFC3339)}}, []string{"INFO:nats connected", "DEBUG:d"}},
 		"limit":                 {url.Values{"service": {svc}, "limit": {"1"}}, []string{"ERROR:e"}},
 	} {

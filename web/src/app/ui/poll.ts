@@ -1,6 +1,6 @@
 import { Signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { Observable, catchError, map, of, switchMap, timer } from 'rxjs';
+import { Observable, catchError, defer, map, of, repeat, switchMap } from 'rxjs';
 
 import { apiError } from './api-error';
 
@@ -8,8 +8,9 @@ import { apiError } from './api-error';
 export type Polled<T> = { data: T; error?: undefined } | { data?: undefined; error: string };
 
 /**
- * Calls request now and then every ms, as a signal of the latest result
- * (undefined until the first one). A failed call shows as error and polling
+ * Calls request now and again ms after each call finishes, as a signal of the
+ * latest result (undefined until the first one). A slow call is never
+ * cancelled by the next one. A failed call shows as error and polling
  * carries on. Call it in an injection context (a field initializer).
  */
 export function poll<T>(request: () => Observable<T>, ms: number): Signal<Polled<T> | undefined> {
@@ -28,14 +29,11 @@ export function pollWith<P, T>(
   return toSignal(toObservable(params).pipe(switchMap((p) => every(() => request(p), ms))));
 }
 
-/** request now and every ms, each result (or error) as a Polled. */
+/** request now and ms after each one finishes, each result (or error) as a Polled. */
 function every<T>(request: () => Observable<T>, ms: number): Observable<Polled<T>> {
-  return timer(0, ms).pipe(
-    switchMap(() =>
-      request().pipe(
-        map((data): Polled<T> => ({ data })),
-        catchError((err: unknown) => of<Polled<T>>({ error: apiError(err) })),
-      ),
-    ),
+  return defer(request).pipe(
+    map((data): Polled<T> => ({ data })),
+    catchError((err: unknown) => of<Polled<T>>({ error: apiError(err) })),
+    repeat({ delay: ms }),
   );
 }

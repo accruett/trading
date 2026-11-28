@@ -23,7 +23,7 @@ describe('Logs', () => {
 
   afterEach(() => http.verify());
 
-  const tick = () => new Promise((r) => setTimeout(r)); // timer(0) fires the poll
+  const tick = () => new Promise((r) => setTimeout(r)); // lets the first poll request go out
 
   /** The pending logs request: its query parameters, answered with logs. */
   function answer(logs: LogRecord[]): Record<string, string> {
@@ -103,10 +103,39 @@ describe('Logs', () => {
     );
   });
 
-  it('reads Before as IST', () => {
+  it('reads Up to as IST, including the whole second', () => {
     expect(istToRFC3339('')).toBe('');
-    expect(istToRFC3339('2026-11-28T10:15')).toBe('2026-11-28T10:15:00+05:30');
-    expect(istToRFC3339('2026-11-28T10:15:30')).toBe('2026-11-28T10:15:30+05:30');
+    expect(istToRFC3339('2026-11-28T10:15')).toBe('2026-11-28T04:45:01.000Z');
+    expect(istToRFC3339('2026-11-28T10:15:59')).toBe('2026-11-28T04:46:00.000Z');
+  });
+
+  it('keeps the last records when a refresh fails', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+    try {
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl('/observability/logs', Logs);
+      harness.detectChanges();
+      await vi.advanceTimersByTimeAsync(0);
+      answer([record]);
+      await vi.advanceTimersByTimeAsync(5_000);
+      http
+        .expectOne((r) => r.url === '/api/v1/system/logs')
+        .flush({ error: 'failed to load logs' }, { status: 500, statusText: 'Server Error' });
+      harness.detectChanges();
+      const el = harness.routeNativeElement as HTMLElement;
+      expect(el.textContent).toContain('failed to load logs');
+      expect(el.querySelectorAll('tbody tr.mat-mdc-row').length).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('offers a service seen in the rows', async () => {
+    const harness = await open();
+    answer([{ ...record, service: 'engine' }]);
+    harness.detectChanges();
+    const logs = harness.routeDebugElement?.componentInstance as { services: () => string[] };
+    expect(logs.services()).toEqual(['natsd', 'marketd', 'trader', 'engine']);
   });
 
   it('shows attrs as key=value without version', () => {

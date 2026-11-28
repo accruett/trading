@@ -73,11 +73,17 @@ stream keeps 24 h of records, and the consumer resumes where it stopped.
 retention job drops chunks older than 7 days.
 
 The logs page (`/observability/logs`) asks `GET /api/v1/system/logs` for the
-500 newest records matching its filters and asks again every 5 s, or at once
-when a filter changes. Filters, all optional: `service` (exact), `level` (the
+500 newest records matching its filters and asks again 5 s after each answer
+(a slow search is never cancelled by the next refresh), or at once when a
+filter changes. A failed refresh shows its error above the last records that
+loaded. The Service filter lists natsd, marketd, trader and any other service
+in the rows. Filters, all optional: `service` (exact), `level` (the
 minimum: `info` shows INFO, WARN and ERROR; the page starts at `info`, the
-API at `debug`, which is every record), `q` (text in `msg` or `attrs`,
-ignoring case), `before` (RFC 3339; the page's Before field is IST) and
+API at `debug`, which is every record; empty is `debug`), `q` (text in
+`msg` or in `attrs` written as `key=value key=value`, as the page shows them,
+ignoring case), `before` (RFC 3339, exclusive; the page's Up to field is IST
+and includes the whole second typed, so setting it to the oldest time shown
+repeats a few records rather than skipping any) and
 `limit` (1 to 1000, default 200). A bad filter is a 400 with `{"error": ...}`.
 Records come newest first; the page shows times in IST and attrs as
 `key=value`, leaving out `version`.
@@ -132,8 +138,8 @@ Records come newest first; the page shows times in IST and attrs as
 
 ## Gaps
 
-- The page shows at most 500 records; there is no paging. Set Before to look
-  further back.
+- The page shows at most 500 records; there is no paging. Set Up to to look
+  further back; more than 500 records in one second can't all be reached.
 - A search or level filter scans backwards from the newest record until it
   has enough rows; a rare match over 7 days of records can be slow (no index
   beyond time).

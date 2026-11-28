@@ -24,7 +24,9 @@ FROM logs
 WHERE ($1::text IS NULL OR service = $1)
   AND ($2::text[] IS NULL OR level = ANY($2::text[]))
   AND ($3::text IS NULL
-       OR strpos(lower(msg || ' ' || attrs::text), lower($3)) > 0)
+       OR strpos(lower(msg || ' ' || coalesce(
+            (SELECT string_agg(a.key || '=' || a.value, ' ') FROM jsonb_each_text(attrs) a), '')),
+          lower($3)) > 0)
   AND ($4::timestamptz IS NULL OR logged_at < $4)
 ORDER BY logged_at DESC
 LIMIT $5
@@ -39,7 +41,8 @@ type ListLogsParams struct {
 }
 
 // Newest first. Each filter is optional: NULL means no filter. search
-// matches msg or attrs, ignoring case.
+// matches msg or attrs written as "key=value key=value" (what the logs page
+// shows), ignoring case.
 func (q *Queries) ListLogs(ctx context.Context, arg ListLogsParams) ([]Log, error) {
 	rows, err := q.db.Query(ctx, listLogs,
 		arg.Service,

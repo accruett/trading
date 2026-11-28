@@ -36,7 +36,7 @@ README.
 | Flow                                               | Trigger    | Runs in |
 | -------------------------------------------------- | ---------- | ------- |
 | [Heartbeat and system status](system/heartbeat.md) | every 15 s | both    |
-| [Log records to NATS](system/logs.md)              | every slog record | all three |
+| [Logs: publish, store and read](system/logs.md)    | every slog record; `GET /api/v1/system/logs` | all three (publish); trader (store, API) |
 
 ## Template for a new flow file
 

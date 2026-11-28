@@ -52,7 +52,7 @@ type logResponse struct {
 //
 //	service  exact name (natsd, marketd, trader); empty: every service
 //	level    minimum: debug (default), info, warn, error
-//	q        text in msg or attrs, ignoring case
+//	q        text in msg or attrs (as key=value), ignoring case
 //	before   RFC 3339 time: only records logged before it
 //	limit    1..1000, default 200
 func (h *handler) list(c *gin.Context) {
@@ -93,7 +93,11 @@ func parseFilters(c *gin.Context) (params db.ListLogsParams, msg string) {
 		params.RowLimit = int32(n) //nolint:gosec // checked above: 1..1000
 	}
 
-	levels, ok := atLeast[strings.ToLower(c.DefaultQuery("level", "debug"))]
+	level := strings.ToLower(c.Query("level"))
+	if level == "" {
+		level = "debug" // like the other filters, empty means no filter
+	}
+	levels, ok := atLeast[level]
 	if !ok {
 		return params, "level must be debug, info, warn or error"
 	}

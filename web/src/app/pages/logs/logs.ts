@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -6,10 +6,10 @@ import { MatTableModule } from '@angular/material/table';
 
 import { formatLogTimeIST } from '../../ui/format';
 import { PageHeader } from '../../ui/page-header';
-import { pollWith } from '../../ui/poll';
+import { Polled, pollWith } from '../../ui/poll';
 import { LEVELS, Level, LogFilters, LogRecord, LogsService } from './logs.service';
 
-/** The binaries that publish logs today. */
+/** The binaries that publish logs today; any other service seen in the rows is added. */
 const SERVICES = ['natsd', 'marketd', 'trader'];
 
 /** Newest records shown; narrow the filters (or set Before) to see others. */
@@ -39,14 +39,13 @@ interface Row {
 export class Logs {
   private readonly logs = inject(LogsService);
 
-  protected readonly services = SERVICES;
   protected readonly levels = LEVELS;
   protected readonly limit = LIMIT;
 
   protected readonly service = signal('');
   protected readonly level = signal<Level>('info');
   protected readonly search = signal('');
-  /** The datetime-local value ("2026-11-28T10:15"), read as IST. */
+  /** The datetime-local value ("2026-11-28T10:15"), read as IST, to the end of that second. */
   protected readonly before = signal('');
 
   private readonly filters = computed((): LogFilters => ({
@@ -61,8 +60,21 @@ export class Logs {
 
   protected readonly columns = ['time', 'service', 'level', 'msg', 'attrs'];
 
+  /** The last records that loaded: a failed refresh shows its error above them. */
+  private readonly records = linkedSignal<Polled<LogRecord[]> | undefined, LogRecord[]>({
+    source: this.result,
+    computation: (r, prev) => r?.data ?? prev?.value ?? [],
+  });
+
+  /** SERVICES plus any other service in the rows or picked now. */
+  protected readonly services = computed(() =>
+    [...new Set([...SERVICES, ...this.records().map((r) => r.service), this.service()])].filter(
+      (s) => s !== '',
+    ),
+  );
+
   protected readonly rows = computed(() =>
-    (this.result()?.data ?? []).map((r: LogRecord): Row => ({
+    this.records().map((r: LogRecord): Row => ({
       time: formatLogTimeIST(r.time),
       service: r.service,
       level: r.level,
@@ -78,12 +90,18 @@ export class Logs {
   }
 }
 
-/** "2026-11-28T10:15" (or with seconds) in IST → "2026-11-28T10:15:00+05:30"; '' stays ''. */
+/**
+ * "2026-11-28T10:15:30" (or without seconds) in IST → the next second in UTC,
+ * "2026-11-28T04:45:31.000Z"; '' stays ''. The API's before is exclusive, so
+ * this includes the whole second typed: setting it to the oldest time shown
+ * (which has milliseconds) repeats a few records rather than skipping any.
+ */
 export function istToRFC3339(local: string): string {
   if (!local) {
     return '';
   }
-  return `${local.length === 16 ? `${local}:00` : local}+05:30`;
+  const t = new Date(`${local.length === 16 ? `${local}:00` : local}+05:30`);
+  return new Date(t.getTime() + 1000).toISOString();
 }
 
 /** {"component":"quotes","n":3} → "component=quotes n=3", without version. */
