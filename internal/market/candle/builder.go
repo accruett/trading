@@ -21,12 +21,12 @@ type Builder struct {
 	mu         sync.Mutex
 	session    calendar.Session
 	candles    [numTimeframes]map[int64]*Candle
-	lastVolume map[int64]uint32
+	lastVolume map[int64]int64
 }
 
 // NewBuilder returns a Builder that writes to cache; it drops every tick until SetSession.
 func NewBuilder(cache *Cache) *Builder {
-	b := &Builder{cache: cache, lastVolume: make(map[int64]uint32)}
+	b := &Builder{cache: cache, lastVolume: make(map[int64]int64)}
 	for i := range b.candles {
 		b.candles[i] = make(map[int64]*Candle)
 	}
@@ -85,7 +85,7 @@ func (b *Builder) volumeDelta(t ticker.Tick) int64 {
 		return 0
 	}
 
-	return int64(t.Volume - prev)
+	return t.Volume - prev
 }
 
 func (b *Builder) bucketStart(tickAt time.Time, tf TimeFrame) time.Time {

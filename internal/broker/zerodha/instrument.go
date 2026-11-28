@@ -35,23 +35,30 @@ func fetchInstruments(baseURI string) ([]instrument.Instrument, error) {
 	}
 	out := make([]instrument.Instrument, 0, len(all))
 	for _, in := range all {
-		if seg, ok := segment(in); ok {
-			out = append(out, toInstrument(in, seg))
+		seg, ok := segment(in)
+		if !ok {
+			continue
 		}
+		typ, ok := instrumentType(in, seg)
+		if !ok {
+			continue
+		}
+
+		out = append(out, toInstrument(in, seg, typ))
 	}
 	return out, nil
 }
 
 // toInstrument maps one Kite row in platform segment seg to our type: rupees
 // become paise here, at the broker boundary, and nowhere else.
-func toInstrument(in kiteconnect.Instrument, seg string) instrument.Instrument {
+func toInstrument(in kiteconnect.Instrument, seg, typ string) instrument.Instrument {
 	return instrument.Instrument{
 		BrokerToken:   strconv.Itoa(in.InstrumentToken),
 		ExchangeToken: int64(in.ExchangeToken),
 		BrokerSymbol:  in.Tradingsymbol,
 		Name:          in.Name,
 		Segment:       seg,
-		Type:          in.InstrumentType,
+		Type:          typ,
 		Expiry:        dateUTC(in.Expiry.Time),
 		StrikePaise:   toPaise(in.StrikePrice),
 		TickSizePaise: toPaise(in.TickSize),
@@ -82,6 +89,25 @@ func segment(in kiteconnect.Instrument) (string, bool) {
 		return instrument.SegmentNseFo, true
 	case "BFO":
 		return instrument.SegmentBseFo, true
+	}
+	return "", false
+}
+
+// instrumentType maps Kite's instrument type to the platform type; false
+// means a type we don't sync. Kite lists indices as EQ, so seg decides those.
+func instrumentType(in kiteconnect.Instrument, seg string) (string, bool) {
+	if seg == instrument.SegmentNseIndex || seg == instrument.SegmentBseIndex {
+		return instrument.TypeIndex, true
+	}
+	switch in.InstrumentType {
+	case "EQ":
+		return instrument.TypeEq, true
+	case "FUT":
+		return instrument.TypeFut, true
+	case "CE":
+		return instrument.TypeCE, true
+	case "PE":
+		return instrument.TypePE, true
 	}
 	return "", false
 }

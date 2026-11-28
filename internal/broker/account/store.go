@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,16 +16,6 @@ import (
 
 // ErrNotFound means the user has no account for that broker.
 var ErrNotFound = errors.New("broker account: not found")
-
-// supported lists the brokers a user can save credentials for. It lives in Go
-// rather than a DB CHECK so adding a broker needs no migration.
-var supported = []string{"zerodha"}
-
-// Supported returns the brokers a user can save credentials for.
-func Supported() []string { return slices.Clone(supported) }
-
-// IsSupported reports whether broker is one of Supported().
-func IsSupported(broker string) bool { return slices.Contains(supported, broker) }
 
 // Credentials is a full set of broker credentials, secret included. It is for
 // server-side use (building a broker client); never send it to a client.

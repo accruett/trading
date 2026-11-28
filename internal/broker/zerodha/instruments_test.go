@@ -39,15 +39,15 @@ func TestFetchInstruments(t *testing.T) {
 	want := []instrument.Instrument{
 		{
 			BrokerToken: "408065", ExchangeToken: 1594, BrokerSymbol: "INFY", Name: "INFOSYS",
-			Segment: instrument.SegmentNseEq, Type: "EQ", TickSizePaise: 10, LotSize: 1,
+			Segment: instrument.SegmentNseEq, Type: instrument.TypeEq, TickSizePaise: 10, LotSize: 1,
 		},
 		{
 			BrokerToken: "256265", ExchangeToken: 1001, BrokerSymbol: "NIFTY 50", Name: "NIFTY 50",
-			Segment: instrument.SegmentNseIndex, Type: "EQ",
+			Segment: instrument.SegmentNseIndex, Type: instrument.TypeIndex,
 		},
 		{
 			BrokerToken: "12345678", ExchangeToken: 48225, BrokerSymbol: "NIFTY26NOV24500CE", Name: "NIFTY",
-			Segment: instrument.SegmentNseFo, Type: "CE", Expiry: time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC),
+			Segment: instrument.SegmentNseFo, Type: instrument.TypeCE, Expiry: time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC),
 			StrikePaise: 2450000, TickSizePaise: 5, LotSize: 75,
 		},
 	}

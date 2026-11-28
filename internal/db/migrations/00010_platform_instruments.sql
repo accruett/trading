@@ -13,7 +13,7 @@ CREATE TABLE instruments (
   expiry          date,             -- NULL for cash/index
   tradingsymbol   text   NOT NULL,  -- display only, never a match key
   name            text   NOT NULL DEFAULT '',
-  instrument_type text   NOT NULL,  -- EQ, FUT, CE, PE (Kite lists indices as EQ: tell them apart by segment)
+  instrument_type text   NOT NULL,  -- platform: EQ, INDEX, FUT, CE, PE
   strike_paise    bigint NOT NULL DEFAULT 0,
   tick_size_paise bigint NOT NULL,
   lot_size        bigint NOT NULL,

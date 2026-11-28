@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -30,13 +31,15 @@ type accountStore interface {
 // endpoint. The user always comes from the session (auth.CurrentUser), never
 // from the request.
 type handler struct {
-	store accountStore
+	store   accountStore
+	brokers []string // brokers a user can save credentials for, wired in cmd/
 }
 
 // RegisterRoutes adds /broker-accounts to a group that is behind
-// auth.RequireUser.
-func RegisterRoutes(authed *gin.RouterGroup, store accountStore) {
-	h := &handler{store: store}
+// auth.RequireUser. brokers lists the brokers a user can save credentials for;
+// it lives in Go rather than a DB CHECK so adding a broker needs no migration.
+func RegisterRoutes(authed *gin.RouterGroup, store accountStore, brokers []string) {
+	h := &handler{store: store, brokers: brokers}
 	g := authed.Group("/broker-accounts")
 	g.GET("", h.list)
 	g.PUT("/:broker", h.save)
@@ -74,13 +77,13 @@ func (h *handler) list(c *gin.Context) {
 	for _, s := range sums {
 		accounts = append(accounts, summaryResponse(s))
 	}
-	c.JSON(http.StatusOK, listResponse{Supported: Supported(), Accounts: accounts})
+	c.JSON(http.StatusOK, listResponse{Supported: slices.Clone(h.brokers), Accounts: accounts})
 }
 
 // save creates or replaces the user's credentials for a broker.
 // PUT /api/v1/broker-accounts/:broker
 func (h *handler) save(c *gin.Context) {
-	broker, ok := supportedParam(c)
+	broker, ok := h.supportedParam(c)
 	if !ok {
 		return
 	}
@@ -122,9 +125,9 @@ func (h *handler) remove(c *gin.Context) {
 
 // supportedParam returns the :broker path parameter, or answers 404 when the
 // broker is not supported.
-func supportedParam(c *gin.Context) (string, bool) {
+func (h *handler) supportedParam(c *gin.Context) (string, bool) {
 	broker := c.Param("broker")
-	if !IsSupported(broker) {
+	if !slices.Contains(h.brokers, broker) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "unsupported broker"})
 		return "", false
 	}

@@ -150,8 +150,8 @@ func tickerCredentials(ctx context.Context, accounts *account.Store, sessions *s
 func toTick(kt kitemodels.Tick) ticker.Tick {
 	return ticker.Tick{
 		LTPPaise: int64(math.Round(kt.LastPrice * 100)),
-		Volume:   kt.VolumeTraded,
-		OI:       kt.OI,
+		Volume:   int64(kt.VolumeTraded),
+		OI:       int64(kt.OI),
 		At:       kt.Timestamp.UTC(),
 	}
 }

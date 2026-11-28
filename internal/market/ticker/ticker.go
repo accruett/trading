@@ -27,13 +27,12 @@ const (
 	noDataRecheck = time.Hour
 )
 
-// Tick is one live quote, and the JSON payload on its NATS subject: renaming
-// or retyping a field needs a v2 subject.
+// Tick is one live quote, and the JSON payload on its NATS subject.
 type Tick struct {
 	InstrumentID int64     `json:"instrument_id"` // platform instruments.id
 	LTPPaise     int64     `json:"ltp_paise"`     // last traded price in paise
-	Volume       uint32    `json:"volume"`        // volume traded today (0 for indices)
-	OI           uint32    `json:"oi"`            // open interest (derivatives only)
+	Volume       int64     `json:"volume"`        // volume traded today (0 for indices)
+	OI           int64     `json:"oi"`            // open interest (derivatives only)
 	At           time.Time `json:"at"`            // exchange timestamp, UTC
 }
 

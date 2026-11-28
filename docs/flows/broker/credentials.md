@@ -51,4 +51,4 @@ The secret is never returned to the browser.
 
 ## Gaps
 
-- Only `zerodha` is supported (`supported` in `store.go`).
+- Only `zerodha` is supported: the list is the keys of `brokerLogins()` in `cmd/trader/routes.go`, passed to `account.RegisterRoutes`.

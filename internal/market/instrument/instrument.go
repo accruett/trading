@@ -8,6 +8,15 @@ import (
 	"time"
 )
 
+// Platform instrument types; each broker package maps its own onto these.
+const (
+	TypeEq    = "EQ"
+	TypeIndex = "INDEX"
+	TypeFut   = "FUT"
+	TypeCE    = "CE"
+	TypePE    = "PE"
+)
+
 // Platform segments. Each broker package translates its own exchange and
 // segment codes into these; tables and matching only see these values.
 const (
@@ -29,7 +38,7 @@ type Instrument struct {
 	ExchangeToken int64
 	Expiry        time.Time // a date (midnight UTC); zero when there is none
 	Name          string
-	Type          string // EQ, FUT, CE, PE (Kite lists indices as EQ: use Segment)
+	Type          string // platform type: TypeEq, TypeIndex, ...
 	StrikePaise   int64
 	TickSizePaise int64
 	LotSize       int64

@@ -23,8 +23,8 @@ func RegisterRoutes(api *gin.RouterGroup, quotes *Cache) {
 type quoteResponse struct {
 	InstrumentID int64     `json:"instrument_id"`
 	LTPPaise     int64     `json:"ltp_paise"`
-	Volume       uint32    `json:"volume"`
-	OI           uint32    `json:"oi"`
+	Volume       int64     `json:"volume"`
+	OI           int64     `json:"oi"`
 	At           time.Time `json:"at"` // exchange time of the tick; shows how fresh it is
 }
 

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -26,13 +28,16 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, queries *db.Queries, 
 	heartbeat.RegisterRoutes(authed, queries)
 	quote.RegisterRoutes(authed, quotes)
 	ticker.RegisterRoutes(authed, queries)
+	logins := brokerLogins()
 	accounts := account.NewStore(queries, cfg.SecretsKey.Key())
-	account.RegisterRoutes(authed, accounts)
+	account.RegisterRoutes(authed, accounts, slices.Sorted(maps.Keys(logins)))
 	sessions := session.NewStore(queries, cfg.SecretsKey.Key())
-	session.RegisterRoutes(authed, sessions, accounts, brokerLogins(), cfg.IsProd(), time.Now)
+	session.RegisterRoutes(authed, sessions, accounts, logins, cfg.IsProd(), time.Now)
 }
 
 // brokerLogins maps each broker a user can log in to onto its session.Factory.
+// It is the one list of supported brokers: its keys are also the brokers a
+// user can save credentials for (account.RegisterRoutes).
 func brokerLogins() map[string]session.Factory {
 	return map[string]session.Factory{
 		zerodha.BrokerName: zerodha.New,

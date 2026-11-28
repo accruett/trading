@@ -89,7 +89,7 @@ func newRouter(store accountStore) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	authed := r.Group("/api/v1", auth.RequireUser(fakeSessions{}))
-	RegisterRoutes(authed, store)
+	RegisterRoutes(authed, store, []string{"zerodha"})
 	return r
 }
 
