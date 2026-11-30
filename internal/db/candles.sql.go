@@ -4,3 +4,48 @@
 // source: candles.sql
 
 package db
+
+import (
+	"context"
+	"time"
+)
+
+const listSessionCandles = `-- name: ListSessionCandles :many
+SELECT instrument_id, timeframe, start_at, open_paise, high_paise, low_paise, close_paise, volume FROM candles
+WHERE start_at >= $1 AND start_at < $2
+`
+
+type ListSessionCandlesParams struct {
+	OpenAt  time.Time
+	CloseAt time.Time
+}
+
+// Every stored candle of one session, so a restarted marketd can carry on its forming candles.
+func (q *Queries) ListSessionCandles(ctx context.Context, arg ListSessionCandlesParams) ([]Candle, error) {
+	rows, err := q.db.Query(ctx, listSessionCandles, arg.OpenAt, arg.CloseAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Candle{}
+	for rows.Next() {
+		var i Candle
+		if err := rows.Scan(
+			&i.InstrumentID,
+			&i.Timeframe,
+			&i.StartAt,
+			&i.OpenPaise,
+			&i.HighPaise,
+			&i.LowPaise,
+			&i.ClosePaise,
+			&i.Volume,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

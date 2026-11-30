@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
 
@@ -112,6 +113,13 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logSink *l
 		return err
 	}
 	sched.Start()
+
+	// Carry on the candles a previous marketd was forming. Needs the session
+	// (set by step 4) and must run before the first tick (step 5); a failure
+	// stops the boot, since an empty builder would overwrite the stored rows.
+	if err := candleBuilder.Restore(ctx, queries, time.Now()); err != nil {
+		return err
+	}
 
 	// 5. Start the ticker last, so a failed boot never connects to Kite. Its
 	// stop is deferred after messaging.Close(nc), so it runs first: the

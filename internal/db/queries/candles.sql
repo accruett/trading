@@ -13,3 +13,8 @@ WHERE (candles.open_paise, candles.high_paise, candles.low_paise,
        candles.close_paise, candles.volume)
   IS DISTINCT FROM (EXCLUDED.open_paise, EXCLUDED.high_paise, EXCLUDED.low_paise,
                     EXCLUDED.close_paise, EXCLUDED.volume);
+
+-- name: ListSessionCandles :many
+-- Every stored candle of one session, so a restarted marketd can carry on its forming candles.
+SELECT * FROM candles
+WHERE start_at >= @open_at AND start_at < @close_at;

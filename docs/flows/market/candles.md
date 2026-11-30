@@ -1,7 +1,8 @@
 # Live candles
 
 **Trigger:** every tick the marketd ticker receives, in process (builder);
-every second (snapshotter); on start and daily at 08:00 IST (session job).
+every second (snapshotter); on start and daily at 08:00 IST (session job);
+once on start, before the ticker (restore).
 **Runs in:** marketd.
 
 ## How it works
@@ -13,6 +14,7 @@ sequenceDiagram
   participant N as NATS (core)
   participant S as candle.RunSnapshotter
   participant D as Postgres candles
+  D->>B: on start: Restore(now), the session's forming candles
   R->>B: onTick = BuildFromTick(tick), id already mapped
   B->>B: drop if outside the session or its bucket is already closed
   B->>B: new bucket: move the previous candle to closed
@@ -78,6 +80,18 @@ If it fails, the error is logged and the closed candles go back to the front
 of the builder's closed list for the next second; forming candles are read
 again anyway. Neither NATS nor natsd is involved.
 
+### Restoring after a restart
+
+On start, after the session is set and before the ticker starts, marketd calls
+`Restore`: it reads the current session's rows from `candles` and makes each
+one whose bucket has not closed yet (same `closeGrace` cutoff as a snapshot) a
+forming candle again. The next ticks extend it like any candle: the stored open
+stays, high and low only widen, close is the latest tick, and volume adds to the
+stored one (the first tick after the restart only sets the baseline). So a
+restart never makes a stored candle worse. Rows of buckets that closed before
+the restart are not loaded and stay as stored. If the read fails, marketd
+refuses to start, since an empty builder would overwrite the stored rows.
+
 On shutdown the ticker stops first, then the snapshotter does a final flush
 (5 s timeout), then the pool closes.
 
@@ -90,13 +104,15 @@ On shutdown the ticker stops first, then the snapshotter does a final flush
 | 1   | `serve()` step 2–3     | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Creates the Builder (no cache), starts the snapshotter (stop deferred before the ticker's), passes `BuildFromTick` to `newTicker` as `onTick`. |
 | 2   | `scheduleJobs()`       | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go)                 | Calls `candle.ScheduleSession(sched, candleBuilder, log)`.                                                |
 | 3   | `ScheduleSession`, `setSession` | [`candle/schedule.go`](../../../internal/market/candle/schedule.go) | Sets today's session now, then registers `candle-session` at 08:00 IST; keeps the previous session on a day without one. |
-| 4   | `startSnapshotter`     | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Runs `RunSnapshotter` in a goroutine on a context that ignores shutdown; stop cancels it and waits for the final flush. |
-| 5   | `streamSession`        | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)   | Maps the broker token to the instrument id, calls `onTick`, then publishes.                               |
-| 6   | `BuildFromTick`        | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Session check, volume delta, bucket per timeframe, drops ticks for closed buckets, closes on rollover, updates OHLC. |
-| 7   | `snapshot`, `requeueClosed` | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Closes candles by time, hands out closed + forming; puts back closed candles of a failed flush.     |
-| 8   | `RunSnapshotter`       | [`candle/snapshot.go`](../../../internal/market/candle/snapshot.go) | 1 s loop: snapshot, upsert, requeue on failure; final flush when its context ends.                     |
-| 9   | `upsertAll`            | [`candle/store.go`](../../../internal/market/candle/store.go)     | `UpsertCandles` (`queries/candles.sql`, `:batchexec`): inserts each bar or overwrites it, skipping bars whose values are unchanged.                 |
-| 10  | `Set`, `Last`          | [`candle/candle.go`](../../../internal/market/candle/candle.go)   | `candle.Cache`: not used by marketd (the builder gets nil).                                               |
+| 4   | `serve()` after step 4 | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Calls `candleBuilder.Restore` once the session is set, before the ticker starts; an error stops the boot. |
+| 5   | `Restore`, `seed`      | [`candle/restore.go`](../../../internal/market/candle/restore.go) | `ListSessionCandles` (`queries/candles.sql`), then makes every row whose bucket is still open a forming candle. |
+| 6   | `startSnapshotter`     | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Runs `RunSnapshotter` in a goroutine on a context that ignores shutdown; stop cancels it and waits for the final flush. |
+| 7   | `streamSession`        | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)   | Maps the broker token to the instrument id, calls `onTick`, then publishes.                               |
+| 8   | `BuildFromTick`        | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Session check, volume delta, bucket per timeframe, drops ticks for closed buckets, closes on rollover, updates OHLC. |
+| 9   | `snapshot`, `requeueClosed` | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Closes candles by time, hands out closed + forming; puts back closed candles of a failed flush.     |
+| 10  | `RunSnapshotter`       | [`candle/snapshot.go`](../../../internal/market/candle/snapshot.go) | 1 s loop: snapshot, upsert, requeue on failure; final flush when its context ends.                     |
+| 11  | `upsertAll`            | [`candle/store.go`](../../../internal/market/candle/store.go)     | `UpsertCandles` (`queries/candles.sql`, `:batchexec`): inserts each bar or overwrites it, skipping bars whose values are unchanged.                 |
+| 12  | `Set`, `Last`          | [`candle/candle.go`](../../../internal/market/candle/candle.go)   | `candle.Cache`: not used by marketd (the builder gets nil).                                               |
 
 ## Data
 
@@ -111,8 +127,9 @@ On shutdown the ticker stops first, then the snapshotter does a final flush
 ## Gaps
 
 - Candles are not published: nothing but Postgres sees them yet.
-- A marketd restart mid-bucket starts that bucket's candles again from the
-  next tick, overwriting the stored rows with partial ones.
+- Ticks missed while marketd is down are lost: a restored candle lacks their
+  price extremes and volume, and a bucket that ends during the downtime has no
+  row.
 - Every forming candle is rewritten each second, changed or not.
 - Closed candles of a failed final flush on shutdown are lost.
 - The 1d candle is built from ticks, not the official daily close.
