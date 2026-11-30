@@ -15,11 +15,22 @@ var durations = [numTimeframes]time.Duration{
 	TF1h:  time.Hour,
 }
 
+// closeGrace is how long after its bucket ends a candle stays open: Kite tick
+// timestamps are whole exchange seconds and arrive a little after the fact.
+const closeGrace = 2 * time.Second
+
+type snapshot struct {
+	closedCandles  []Message
+	formingCandles []Message
+}
+
 // Builder turns ticks inside the current session into candles of every TimeFrame.
 type Builder struct {
 	cache      *Cache
 	mu         sync.Mutex
 	session    calendar.Session
+	closed     []Message // closed candles not yet handed to a snapshot
+	closedUpTo time.Time // every bucket ending at or before this is closed; later ticks for it are dropped
 	candles    [numTimeframes]map[int64]*Candle
 	lastVolume map[int64]int64
 }
@@ -47,17 +58,23 @@ func (b *Builder) BuildFromTick(t ticker.Tick) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	if t.At.Before(b.session.OpenAt) || !t.At.Before(b.session.CloseAt) {
+	if t.At.Before(b.session.OpenAt) || t.At.Compare(b.session.CloseAt) >= 0 {
 		return
 	}
 	vol := b.volumeDelta(t)
 
 	for tf := range numTimeframes {
 		bucket := b.bucketStart(t.At, tf)
+		if b.closedUpTo.Compare(b.bucketEnd(bucket, tf)) >= 0 { // snapshot already closed this bucket
+			continue
+		}
 		c := b.candles[tf][t.InstrumentID]
 
 		switch {
 		case c == nil || bucket.After(c.StartAt): // first tick, or a new bucket
+			if c != nil { // previous candle is closed, moved to closed slice
+				b.closed = append(b.closed, Message{tf, *c})
+			}
 			c = buildNewCandle(t, bucket)
 			b.candles[tf][t.InstrumentID] = c
 		case bucket.Before(c.StartAt): // late tick, ignore
@@ -73,6 +90,46 @@ func (b *Builder) BuildFromTick(t ticker.Tick) {
 			b.cache.Set(*c, tf)
 		}
 	}
+}
+
+// snapshot closes every candle whose bucket ended at least closeGrace before now,
+// even if its instrument has not ticked since, and hands over the closed candles (now owned by the caller)
+// plus copies of the forming ones.
+func (b *Builder) snapshot(now time.Time) snapshot {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	cutoff := now.Add(-closeGrace)
+	var s snapshot
+	for tf := range numTimeframes {
+		for id, c := range b.candles[tf] {
+			if cutoff.Compare(b.bucketEnd(c.StartAt, tf)) >= 0 {
+				b.closed = append(b.closed, Message{tf, *c})
+				delete(b.candles[tf], id) // closed once; a late tick for it is dropped via closedUpTo
+				continue
+			}
+			s.formingCandles = append(s.formingCandles, Message{tf, *c})
+		}
+	}
+	b.closedUpTo = cutoff
+
+	s.closedCandles = b.closed
+	b.closed = nil
+
+	return s
+}
+
+// requeueClosed puts closed candles a failed flush could not save back in front of
+// any closed since, so the next snapshot retries them.
+func (b *Builder) requeueClosed(msgs []Message) {
+	if len(msgs) == 0 {
+		return
+	}
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	b.closed = append(msgs, b.closed...)
 }
 
 func (b *Builder) volumeDelta(t ticker.Tick) int64 {
@@ -95,6 +152,19 @@ func (b *Builder) bucketStart(tickAt time.Time, tf TimeFrame) time.Time {
 
 	d := durations[tf]
 	return b.session.OpenAt.Add(tickAt.Sub(b.session.OpenAt) / d * d)
+}
+
+// bucketEnd is when the bucket starting at start ends; never after the session close,
+// so the 15:15 1h candle and the 1d candle both end at 15:30.
+func (b *Builder) bucketEnd(start time.Time, tf TimeFrame) time.Time {
+	if tf == TF1d {
+		return b.session.CloseAt
+	}
+	end := start.Add(durations[tf])
+	if end.After(b.session.CloseAt) {
+		return b.session.CloseAt
+	}
+	return end
 }
 
 func buildNewCandle(t ticker.Tick, m time.Time) *Candle {

@@ -17,6 +17,75 @@ var (
 	ErrBatchAlreadyClosed = errors.New("batch already closed")
 )
 
+const upsertCandles = `-- name: UpsertCandles :batchexec
+INSERT INTO candles (instrument_id, timeframe, start_at,
+  open_paise, high_paise, low_paise, close_paise, volume)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (instrument_id, timeframe, start_at) DO UPDATE
+SET open_paise  = EXCLUDED.open_paise,
+  high_paise    = EXCLUDED.high_paise,
+  low_paise     = EXCLUDED.low_paise,
+  close_paise   = EXCLUDED.close_paise,
+  volume        = EXCLUDED.volume
+`
+
+type UpsertCandlesBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type UpsertCandlesParams struct {
+	InstrumentID int64
+	Timeframe    string
+	StartAt      time.Time
+	OpenPaise    int64
+	HighPaise    int64
+	LowPaise     int64
+	ClosePaise   int64
+	Volume       int64
+}
+
+func (q *Queries) UpsertCandles(ctx context.Context, arg []UpsertCandlesParams) *UpsertCandlesBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.InstrumentID,
+			a.Timeframe,
+			a.StartAt,
+			a.OpenPaise,
+			a.HighPaise,
+			a.LowPaise,
+			a.ClosePaise,
+			a.Volume,
+		}
+		batch.Queue(upsertCandles, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &UpsertCandlesBatchResults{br, len(arg), false}
+}
+
+func (b *UpsertCandlesBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *UpsertCandlesBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
 const upsertInstruments = `-- name: UpsertInstruments :batchone
 WITH old AS (
   SELECT tradingsymbol FROM instruments

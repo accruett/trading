@@ -86,22 +86,19 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logSink *l
 	if s, ok := calendar.SessionOn(time.Now()); ok {
 		candleBuilder.SetSession(s)
 	}
+	// Writes the builder's candles to Postgres every second, without NATS. Its
+	// stop is deferred before the ticker's, so it runs after the ticker stops:
+	// the final flush sees the last ticks, and the pool is still open.
+	stopSnapshotter := startSnapshotter(ctx, candleBuilder, queries, log.With("component", "candle-snapshotter"))
+	defer stopSnapshotter()
 
 	js, err := jetstream.New(nc)
 	if err != nil {
 		return fmt.Errorf("jetstream: %w", err)
 	}
-	if err := candle.CreateOrUpdateStream(ctx, js); err != nil {
-		return err
-	}
 	if err := logger.CreateOrUpdateStream(ctx, js); err != nil {
 		return err
 	}
-	cc, err := candle.Consume(ctx, js, queries, log.With("component", "candle-store"))
-	if err != nil {
-		return err
-	}
-	defer cc.Stop()
 
 	tm := instrument.NewTokenMap(queries, zerodha.BrokerName)
 
@@ -134,4 +131,21 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logSink *l
 	err = httpserver.Run(ctx, cfg.HealthAddr, router) // blocks until shutdown
 	log.Info("shutting down")
 	return err
+}
+
+// startSnapshotter runs candle.RunSnapshotter in a goroutine and returns a stop
+// func that cancels it and waits for its final flush. Its context ignores
+// shutdown on purpose: only stop ends it, so the order of the deferred stops
+// decides when the final flush runs.
+func startSnapshotter(ctx context.Context, b *candle.Builder, q *db.Queries, log *slog.Logger) (stop func()) {
+	snapCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		candle.RunSnapshotter(snapCtx, b, q, log)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }

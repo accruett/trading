@@ -1,4 +1,4 @@
--- name: UpsertCandle :exec
+-- name: UpsertCandles :batchexec
 INSERT INTO candles (instrument_id, timeframe, start_at,
   open_paise, high_paise, low_paise, close_paise, volume)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)

@@ -14,7 +14,7 @@ no README. Trigger and binary are in each file's header, not repeated here.
 - **market/**: [instruments sync](market/instruments-sync.md)
   (`market/instrument`), [live ticks and ticker status](market/ticker.md)
   (`market/ticker`), [live prices in trader](market/live-prices.md)
-  (`market/quote`), [live candles and the candle stream](market/candles.md)
+  (`market/quote`), [live candles](market/candles.md)
   (`market/candle`)
 - **system/**: [heartbeat and system status](system/heartbeat.md)
   (`system/heartbeat`), [logs: publish, store and read](system/logs.md)

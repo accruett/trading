@@ -3,7 +3,7 @@
 Algorithmic trading platform for Indian markets (Zerodha Kite). Equity first,
 options later; paper and live trading; backtesting on historical candles.
 
-Built so far: infrastructure, broker login, live ticks and in-memory candles.
+Built so far: infrastructure, broker login, live ticks and live candles (stored in Postgres).
 Next: strategies, orders and risk (in a planned `engine` binary) and
 backtesting (in trader).
 
@@ -112,7 +112,7 @@ internal/                features under <domain>/<feature>, shared infrastructur
   logger/                slog setup: stdout + NATS sink, LOGS JetStream stream (marketd)
   market/                everything about market data
     calendar/            NSE/BSE trading days and session times (IST)
-    candle/              OHLCV candles from live ticks (marketd's memory), CANDLES JetStream stream (marketd)
+    candle/              OHLCV candles from live ticks, upserted every second (marketd)
     instrument/          platform instruments + broker token mappings, daily sync job (marketd)
     quote/               latest price per instrument in trader's memory + /api/v1/market/quotes
     ticker/              live ticks: broker websocket → NATS (marketd), Subscribe for consumers

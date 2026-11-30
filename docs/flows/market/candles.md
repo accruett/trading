@@ -1,7 +1,7 @@
-# Live candles and the candle stream
+# Live candles
 
 **Trigger:** every tick the marketd ticker receives, in process (builder);
-marketd start (stream, consumer). **Runs in:** marketd.
+every second (snapshotter). **Runs in:** marketd.
 
 ## How it works
 
@@ -10,20 +10,20 @@ sequenceDiagram
   participant R as ticker.streamSession (marketd)
   participant B as candle.Builder
   participant N as NATS (core)
-  participant P as candle.Publish
-  participant J as JetStream CANDLES
-  participant C as candle.Consume
+  participant S as candle.RunSnapshotter
   participant D as Postgres candles
   R->>B: onTick = BuildFromTick(tick), id already mapped
-  B->>B: drop if outside the session
+  B->>B: drop if outside the session or its bucket is already closed
+  B->>B: new bucket: move the previous candle to closed
   B->>B: update the forming candle for 1m, 5m, 15m, 1h, 1d
   R->>N: then publish market.v1.tick.#lt;id#gt;
-  Note over B,P: not linked yet: nothing calls Publish
-  P->>J: market.v1.candle.#lt;tf#gt;.#lt;id#gt; (JSON Message, msg id tf-id-start)
-  J-->>C: durable consumer marketd-candle-store
-  C->>C: decode (bad JSON: Term)
-  C->>D: UpsertCandle (tf, instrument_id, start_at)
-  C->>C: Ack (save failed: Nak, redelivered)
+  loop every 1 s
+    S->>B: snapshot(now)
+    B->>B: close candles whose bucket ended 2 s or more ago
+    B-->>S: closed (each once) + forming (copies)
+    S->>D: UpsertCandles, one batch (tf, instrument_id, start_at)
+    S->>B: failed: requeueClosed(closed)
+  end
 ```
 
 ### Building
@@ -46,22 +46,36 @@ session (weekend, holiday) every tick is dropped. marketd passes no
 engine's own candle cache (planned, see
 [`overview.md`](../../architecture/overview.md#planned-engine-candle-cache)).
 
-### Stream and store
+### Closing
 
-None of the forming candles reach the stream yet. At start, marketd creates
-(or updates) the `CANDLES` stream (settings in
-[`reference.md`](../../architecture/reference.md)). `Publish` sets the message
-id to `<tf>-<id>-<start unix>`; the stream drops a second message with the same
-id inside its duplicate window, so a retried publish of a candle is stored
-once. A forming candle published again within the window with the same id is
-dropped too.
+A candle closes in one of two ways, whichever comes first:
 
-The durable consumer `marketd-candle-store` decodes each message, upserts it
-into `candles` and acks it. The row key is instrument id (`instruments.id`),
-timeframe and bar start, so a redelivered or re-published candle overwrites its
-row instead of adding one. A message that is not valid JSON is logged and
-terminated (not redelivered). A failed save is logged and nak'd, so JetStream
-redelivers it, up to the consumer's max deliveries.
+- **Rollover:** a tick for a newer bucket of the same instrument moves the
+  old candle, with every tick it got, to the builder's closed list.
+- **Time:** each snapshot closes every candle whose bucket ended at least
+  2 s (`closeGrace`) before now, so an instrument that stops trading still
+  gets its candle closed. A bucket never ends after the session close: the
+  15:15 1h candle and the 1d candle both end at 15:30.
+
+The grace exists because Kite tick timestamps are whole exchange seconds and
+arrive a little after the fact: a tick stamped 09:15:59 that arrives at
+09:16:00.5 still lands in the 09:15 candle. Once a bucket is closed by time,
+the builder drops any later tick for it in that timeframe instead of starting
+a new one-tick candle.
+
+### Storing
+
+`RunSnapshotter` runs in its own goroutine. Every second it takes a snapshot:
+the candles closed since the last one (each handed out once) and copies of
+the forming ones. It upserts both into `candles` in one batch, keyed by
+instrument id, timeframe and bar start, so a forming candle overwrites its
+row each second until it closes. Postgres runs the batch as one transaction.
+If it fails, the error is logged and the closed candles go back to the front
+of the builder's closed list for the next second; forming candles are read
+again anyway. Neither NATS nor natsd is involved.
+
+On shutdown the ticker stops first, then the snapshotter does a final flush
+(5 s timeout), then the pool closes.
 
 ## Code path
 
@@ -69,31 +83,32 @@ redelivers it, up to the consumer's max deliveries.
 
 | #   | Function               | File                                                              | What                                                                                                      |
 | --- | ---------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 1   | `serve()` step 2–3     | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Creates the Builder (no cache), sets today's session, passes `BuildFromTick` to `newTicker` as `onTick`; creates the stream and starts the consumer (stopped on shutdown). |
-| 2   | `streamSession`        | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)   | Maps the broker token to the instrument id, calls `onTick`, then publishes.                               |
-| 3   | `BuildFromTick`        | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Session check, volume delta, bucket per timeframe, updates OHLC.                                          |
-| 4   | `Set`, `Last`          | [`candle/candle.go`](../../../internal/market/candle/candle.go)   | `candle.Cache`: not used by marketd (the builder gets nil).                                               |
-| 5   | `CreateOrUpdateStream` | [`candle/stream.go`](../../../internal/market/candle/stream.go)   | The `CANDLES` stream config; `subject(tf, id)`.                                                           |
-| 6   | `Publish`              | [`candle/publish.go`](../../../internal/market/candle/publish.go) | Marshals `Message` (`tf` + candle), publishes with the dedup message id. No callers yet.                  |
-| 7   | `Consume`              | [`candle/consume.go`](../../../internal/market/candle/consume.go) | Creates the durable consumer, decodes, saves, acks.                                                       |
-| 8   | `save`                 | [`candle/store.go`](../../../internal/market/candle/store.go)     | `UpsertCandle` (`queries/candles.sql`): inserts the bar or overwrites it.                                 |
+| 1   | `serve()` step 2–3     | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Creates the Builder (no cache), sets today's session, starts the snapshotter (stop deferred before the ticker's), passes `BuildFromTick` to `newTicker` as `onTick`. |
+| 2   | `startSnapshotter`     | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Runs `RunSnapshotter` in a goroutine on a context that ignores shutdown; stop cancels it and waits for the final flush. |
+| 3   | `streamSession`        | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)   | Maps the broker token to the instrument id, calls `onTick`, then publishes.                               |
+| 4   | `BuildFromTick`        | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Session check, volume delta, bucket per timeframe, drops ticks for closed buckets, closes on rollover, updates OHLC. |
+| 5   | `snapshot`, `requeueClosed` | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Closes candles by time, hands out closed + forming; puts back closed candles of a failed flush.     |
+| 6   | `RunSnapshotter`       | [`candle/snapshot.go`](../../../internal/market/candle/snapshot.go) | 1 s loop: snapshot, upsert, requeue on failure; final flush when its context ends.                     |
+| 7   | `upsertAll`            | [`candle/store.go`](../../../internal/market/candle/store.go)     | `UpsertCandles` (`queries/candles.sql`, `:batchexec`): inserts each bar or overwrites it.                 |
+| 8   | `Set`, `Last`          | [`candle/candle.go`](../../../internal/market/candle/candle.go)   | `candle.Cache`: not used by marketd (the builder gets nil).                                               |
 
 ## Data
 
-- Builder: no NATS subscription, no tables; fed in process by the ticker,
-  memory only.
-- Stream `CANDLES`, consumer `marketd-candle-store`; table `candles` (see
+- Builder: no NATS subscription; fed in process by the ticker, memory only.
+- Table `candles`, written by the snapshotter (see
   [`reference.md`](../../architecture/reference.md)).
 
 ## Config
 
-- `NATS_URL`; ticks only arrive when the ticker runs (`MARKETD_TICKER_USER_ID`).
+- Ticks only arrive when the ticker runs (`MARKETD_TICKER_USER_ID`).
 
 ## Gaps
 
-- The builder is not linked to `Publish`: the stream stays empty and nothing
-  reads the candles yet.
+- Candles are not published: nothing but Postgres sees them yet.
 - The session is set only at start: a marketd running past midnight drops the
   next day's ticks until it restarts.
-- Forming candles are not persisted: empty after a marketd restart.
+- A marketd restart mid-bucket starts that bucket's candles again from the
+  next tick, overwriting the stored rows with partial ones.
+- Every forming candle is rewritten each second, changed or not.
+- Closed candles of a failed final flush on shutdown are lost.
 - The 1d candle is built from ticks, not the official daily close.

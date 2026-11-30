@@ -1,4 +1,4 @@
-// Package candle builds OHLCV candles from live ticks, keeps them in memory and publishes them on the CANDLES stream.
+// Package candle builds OHLCV candles from live ticks and upserts them into the candles table every second.
 package candle
 
 import (
@@ -16,6 +16,12 @@ type Candle struct {
 	LowPaise     int64     `json:"low_paise"`
 	ClosePaise   int64     `json:"close_paise"`
 	Volume       int64     `json:"volume"`
+}
+
+// Message is one candle with its timeframe, as a snapshot hands it out.
+type Message struct {
+	TimeFrame TimeFrame `json:"tf"`
+	Candle
 }
 
 // TimeFrame is a candle length; in JSON it is its label, e.g. "1m".

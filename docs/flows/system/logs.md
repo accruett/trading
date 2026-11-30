@@ -103,7 +103,7 @@ Records come newest first; the page shows times in IST and attrs as
 
 | #   | Function               | File                                                     | What                                       |
 | --- | ---------------------- | -------------------------------------------------------- | ------------------------------------------ |
-| 6   | `serve()` step 2       | [`marketd/main.go`](../../../cmd/marketd/main.go)        | `logger.CreateOrUpdateStream` after `CANDLES`. |
+| 6   | `serve()` step 2       | [`marketd/main.go`](../../../cmd/marketd/main.go)        | `logger.CreateOrUpdateStream`.               |
 | 7   | `CreateOrUpdateStream` | [`logger/nats.go`](../../../internal/logger/nats.go)     | The `LOGS` stream config.                  |
 
 **trader (store)**
