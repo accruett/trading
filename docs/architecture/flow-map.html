@@ -138,6 +138,7 @@ const N = [
   ["m_c1d","M",3,0,0,"plan","box","Daily candles"],
   ["m_cbuild","M",3,1,0,"wip","box","candle builder|1m · 5m · 15m · 1h · 1d|closes on rollover or bucket end"],
   ["m_csnap","M",3,1,1,"done","box","candle snapshotter|every 1 s · closed + forming"],
+  ["m_csess","M",3,0,1,"done","job","candle-session|on start + 08:00 IST"],
   ["s_candles","S",3,0,2,"done","db","candles|by instrument id · upsert per bar"],
   ["t_bt","T",3,0,0,"plan","box","Backtesting"],
   ["t_ops","T",3,1,0,"plan","box","Operations"],
@@ -170,7 +171,7 @@ const E = [
   ["m_cal","m_conn","session window"],
   ["m_tstat","s_tstat","writes"],["m_hb","s_hb"],["m_pub","s_tick","publish"],
   ["s_tstat","t_tapi","reads"],["s_hb","t_sapi","reads"],["t_hb","s_hb"],
-  ["s_tick","t_quote"],["m_conn","m_cbuild","ticks, in process"],["m_cbuild","m_csnap","snapshot, in process"],["m_csnap","s_candles","batch upsert"],["t_quote","t_qapi"],
+  ["s_tick","t_quote"],["m_conn","m_cbuild","ticks, in process"],["m_cbuild","m_csnap","snapshot, in process"],["m_csnap","s_candles","batch upsert"],["m_cal","m_csess"],["m_csess","m_cbuild","SetSession"],["t_quote","t_qapi"],
   ["t_tapi","t_home"],["t_sapi","t_home"],["t_qapi","t_home"],
 ];
 

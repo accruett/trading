@@ -1,7 +1,8 @@
 # Live candles
 
 **Trigger:** every tick the marketd ticker receives, in process (builder);
-every second (snapshotter). **Runs in:** marketd.
+every second (snapshotter); on start and daily at 08:00 IST (session job).
+**Runs in:** marketd.
 
 ## How it works
 
@@ -40,8 +41,11 @@ volume; the first tick of an instrument in a session adds 0. A late tick
 (older than the instrument's current candle) is skipped for that timeframe but
 still updates the longer ones it falls in.
 
-The session comes from `calendar.SessionOn` once, at marketd start. With no
-session (weekend, holiday) every tick is dropped. marketd passes no
+The `candle-session` job sets the session from `calendar.SessionOn` on
+marketd start (before the ticker starts) and daily at 08:00 IST, before any
+session's pre-open, so a marketd that runs for days builds every day's
+candles. On a day with no session (weekend, holiday) the builder keeps the
+previous one, whose window has passed, so every tick is dropped. marketd passes no
 `candle.Cache` to the builder (nil); strategies will run in engine against
 engine's own candle cache (planned, see
 [`overview.md`](../../architecture/overview.md#planned-engine-candle-cache)).
@@ -83,14 +87,16 @@ On shutdown the ticker stops first, then the snapshotter does a final flush
 
 | #   | Function               | File                                                              | What                                                                                                      |
 | --- | ---------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 1   | `serve()` step 2–3     | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Creates the Builder (no cache), sets today's session, starts the snapshotter (stop deferred before the ticker's), passes `BuildFromTick` to `newTicker` as `onTick`. |
-| 2   | `startSnapshotter`     | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Runs `RunSnapshotter` in a goroutine on a context that ignores shutdown; stop cancels it and waits for the final flush. |
-| 3   | `streamSession`        | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)   | Maps the broker token to the instrument id, calls `onTick`, then publishes.                               |
-| 4   | `BuildFromTick`        | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Session check, volume delta, bucket per timeframe, drops ticks for closed buckets, closes on rollover, updates OHLC. |
-| 5   | `snapshot`, `requeueClosed` | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Closes candles by time, hands out closed + forming; puts back closed candles of a failed flush.     |
-| 6   | `RunSnapshotter`       | [`candle/snapshot.go`](../../../internal/market/candle/snapshot.go) | 1 s loop: snapshot, upsert, requeue on failure; final flush when its context ends.                     |
-| 7   | `upsertAll`            | [`candle/store.go`](../../../internal/market/candle/store.go)     | `UpsertCandles` (`queries/candles.sql`, `:batchexec`): inserts each bar or overwrites it, skipping bars whose values are unchanged.                 |
-| 8   | `Set`, `Last`          | [`candle/candle.go`](../../../internal/market/candle/candle.go)   | `candle.Cache`: not used by marketd (the builder gets nil).                                               |
+| 1   | `serve()` step 2–3     | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Creates the Builder (no cache), starts the snapshotter (stop deferred before the ticker's), passes `BuildFromTick` to `newTicker` as `onTick`. |
+| 2   | `scheduleJobs()`       | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go)                 | Calls `candle.ScheduleSession(sched, candleBuilder, log)`.                                                |
+| 3   | `ScheduleSession`, `setSession` | [`candle/schedule.go`](../../../internal/market/candle/schedule.go) | Sets today's session now, then registers `candle-session` at 08:00 IST; keeps the previous session on a day without one. |
+| 4   | `startSnapshotter`     | [`marketd/main.go`](../../../cmd/marketd/main.go)                 | Runs `RunSnapshotter` in a goroutine on a context that ignores shutdown; stop cancels it and waits for the final flush. |
+| 5   | `streamSession`        | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)   | Maps the broker token to the instrument id, calls `onTick`, then publishes.                               |
+| 6   | `BuildFromTick`        | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Session check, volume delta, bucket per timeframe, drops ticks for closed buckets, closes on rollover, updates OHLC. |
+| 7   | `snapshot`, `requeueClosed` | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Closes candles by time, hands out closed + forming; puts back closed candles of a failed flush.     |
+| 8   | `RunSnapshotter`       | [`candle/snapshot.go`](../../../internal/market/candle/snapshot.go) | 1 s loop: snapshot, upsert, requeue on failure; final flush when its context ends.                     |
+| 9   | `upsertAll`            | [`candle/store.go`](../../../internal/market/candle/store.go)     | `UpsertCandles` (`queries/candles.sql`, `:batchexec`): inserts each bar or overwrites it, skipping bars whose values are unchanged.                 |
+| 10  | `Set`, `Last`          | [`candle/candle.go`](../../../internal/market/candle/candle.go)   | `candle.Cache`: not used by marketd (the builder gets nil).                                               |
 
 ## Data
 
@@ -105,8 +111,6 @@ On shutdown the ticker stops first, then the snapshotter does a final flush
 ## Gaps
 
 - Candles are not published: nothing but Postgres sees them yet.
-- The session is set only at start: a marketd running past midnight drops the
-  next day's ticks until it restarts.
 - A marketd restart mid-bucket starts that bucket's candles again from the
   next tick, overwriting the stored rows with partial ones.
 - Every forming candle is rewritten each second, changed or not.

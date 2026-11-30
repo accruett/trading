@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
 
@@ -20,7 +19,6 @@ import (
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
 	"github.com/accruett/trading/internal/logger"
-	"github.com/accruett/trading/internal/market/calendar"
 	"github.com/accruett/trading/internal/market/candle"
 	"github.com/accruett/trading/internal/market/instrument"
 	"github.com/accruett/trading/internal/messaging"
@@ -81,11 +79,9 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logSink *l
 	stopLogs := logSink.Attach(nc)
 	defer stopLogs()
 
-	// Fed in process by the ticker (step 3), not from NATS.
+	// Fed in process by the ticker (step 3), not from NATS. Its session is
+	// set by the candle-session job (step 4), before the ticker starts.
 	candleBuilder := candle.NewBuilder(nil)
-	if s, ok := calendar.SessionOn(time.Now()); ok {
-		candleBuilder.SetSession(s)
-	}
 	// Writes the builder's candles to Postgres every second, without NATS. Its
 	// stop is deferred before the ticker's, so it runs after the ticker stops:
 	// the final flush sees the last ticks, and the pool is still open.
@@ -112,7 +108,7 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logSink *l
 		return err
 	}
 	defer sched.Stop()
-	if err := scheduleJobs(ctx, sched, pool, queries, tickerStatus, tm, log); err != nil {
+	if err := scheduleJobs(ctx, sched, pool, queries, tickerStatus, tm, candleBuilder, log); err != nil {
 		return err
 	}
 	sched.Start()
