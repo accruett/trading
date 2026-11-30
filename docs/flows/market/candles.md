@@ -42,8 +42,9 @@ still updates the longer ones it falls in.
 
 The session comes from `calendar.SessionOn` once, at marketd start. With no
 session (weekend, holiday) every tick is dropped. marketd passes no
-`candle.Cache` to the builder (nil); strategies will run in engine and keep
-their own cache, filled from the stream.
+`candle.Cache` to the builder (nil); strategies will run in engine against
+engine's own candle cache (planned, see
+[`overview.md`](../../architecture/overview.md#planned-engine-candle-cache)).
 
 ### Stream and store
 

@@ -18,6 +18,18 @@ in order, is its `serve()`; each flow file says where its part is wired.
 Only `marketd` creates JetStream streams (so it needs natsd up to boot; trader
 does not). Only `trader` migrates.
 
+## Planned: engine candle cache
+
+Not built; the direction only. engine keeps the candles its strategies read
+in memory and never builds them: marketd stays the only candle builder.
+engine does not ask marketd for a snapshot. It reads the latest candle per
+instrument and timeframe, then every update, from its own JetStream stream that
+keeps only the last message per subject, separate from `CANDLES` (which
+feeds the `candles` table). Each message is the full candle,
+not a change. Older closed bars come from Postgres. When NATS is down, engine
+falls back to Postgres for the latest candles, a few seconds behind; how it
+handles that delay is open.
+
 ## Where dependencies are wired
 
 There is no DI container. Each binary's `serve()` in `cmd/<binary>/main.go`

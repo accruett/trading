@@ -53,7 +53,8 @@ Three Go binaries from one repo, plus Postgres/TimescaleDB:
 - **trader** runs everything users touch. It starts and serves the UI even when natsd
   is down, and reconnects to NATS when it comes back (`/readyz` shows 503 meanwhile).
 - The binaries communicate **only through NATS subjects and Postgres**, never directly.
-- **Planned:** `engine` (strategies, orders, risk, reconciliation) and `guardian`
+- **Planned:** `engine` (strategies against its own in-memory candle cache, orders,
+  risk, reconciliation) and `guardian`
   (kill switch, emergency exits), as separate binaries so a trader deploy never
   interrupts live trading.
 
