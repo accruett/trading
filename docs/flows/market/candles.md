@@ -75,7 +75,8 @@ a new one-tick candle.
 the candles closed since the last one (each handed out once) and copies of
 the forming ones. It upserts both into `candles` in one batch, keyed by
 instrument id, timeframe and bar start, so a forming candle overwrites its
-row each second until it closes. Postgres runs the batch as one transaction.
+row each second until it closes; a row whose values have not changed is left
+untouched (no new row version). Postgres runs the batch as one transaction.
 If it fails, the error is logged and the closed candles go back to the front
 of the builder's closed list for the next second; forming candles are read
 again anyway. Neither NATS nor natsd is involved.
@@ -128,8 +129,9 @@ On shutdown the ticker stops first, then the snapshotter does a final flush
 
 - Candles are not published: nothing but Postgres sees them yet.
 - Ticks missed while marketd is down are lost: a restored candle lacks their
-  price extremes and volume, and a bucket that ends during the downtime has no
-  row.
-- Every forming candle is rewritten each second, changed or not.
+  price extremes and volume, a bucket that ends during the downtime keeps its
+  last flushed row, and a bucket entirely inside the downtime has no row.
+- A tick that arrives after its 1m bucket closed is dropped for 1m but still
+  counts toward 5m–1d, so 1m volumes can sum to slightly less than 5m's.
 - Closed candles of a failed final flush on shutdown are lost.
 - The 1d candle is built from ticks, not the official daily close.
