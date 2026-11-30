@@ -89,7 +89,7 @@ On shutdown the ticker stops first, then the snapshotter does a final flush
 | 4   | `BuildFromTick`        | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Session check, volume delta, bucket per timeframe, drops ticks for closed buckets, closes on rollover, updates OHLC. |
 | 5   | `snapshot`, `requeueClosed` | [`candle/builder.go`](../../../internal/market/candle/builder.go) | Closes candles by time, hands out closed + forming; puts back closed candles of a failed flush.     |
 | 6   | `RunSnapshotter`       | [`candle/snapshot.go`](../../../internal/market/candle/snapshot.go) | 1 s loop: snapshot, upsert, requeue on failure; final flush when its context ends.                     |
-| 7   | `upsertAll`            | [`candle/store.go`](../../../internal/market/candle/store.go)     | `UpsertCandles` (`queries/candles.sql`, `:batchexec`): inserts each bar or overwrites it.                 |
+| 7   | `upsertAll`            | [`candle/store.go`](../../../internal/market/candle/store.go)     | `UpsertCandles` (`queries/candles.sql`, `:batchexec`): inserts each bar or overwrites it, skipping bars whose values are unchanged.                 |
 | 8   | `Set`, `Last`          | [`candle/candle.go`](../../../internal/market/candle/candle.go)   | `candle.Cache`: not used by marketd (the builder gets nil).                                               |
 
 ## Data

@@ -27,6 +27,10 @@ SET open_paise  = EXCLUDED.open_paise,
   low_paise     = EXCLUDED.low_paise,
   close_paise   = EXCLUDED.close_paise,
   volume        = EXCLUDED.volume
+WHERE (candles.open_paise, candles.high_paise, candles.low_paise,
+       candles.close_paise, candles.volume)
+  IS DISTINCT FROM (EXCLUDED.open_paise, EXCLUDED.high_paise, EXCLUDED.low_paise,
+                    EXCLUDED.close_paise, EXCLUDED.volume)
 `
 
 type UpsertCandlesBatchResults struct {
@@ -46,6 +50,7 @@ type UpsertCandlesParams struct {
 	Volume       int64
 }
 
+// Skip unchanged bars: an update writes a new row version even when nothing changed.
 func (q *Queries) UpsertCandles(ctx context.Context, arg []UpsertCandlesParams) *UpsertCandlesBatchResults {
 	batch := &pgx.Batch{}
 	for _, a := range arg {
