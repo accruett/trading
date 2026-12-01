@@ -74,9 +74,12 @@ func TestBuildFromTick(t *testing.T) {
 	for _, tf := range []struct {
 		name string
 		tf   candle.TimeFrame
-	}{{"5m", candle.TF5m}, {"15m", candle.TF15m}, {"1h", candle.TF1h}, {"1d", candle.TF1d}} {
+	}{{"5m", candle.TF5m}, {"15m", candle.TF15m}, {"1h", candle.TF1h}} {
 		checkCandles(t, tf.name, cache.Last(tf.tf, 1, 10), sameBar)
 	}
+	day := sameBar[0]
+	day.StartAt = ist(0, 0, 0) // 1d starts at 00:00 IST
+	checkCandles(t, "1d", cache.Last(candle.TF1d, 1, 10), []candle.Candle{day})
 	checkCandles(t, "instrument 2 1m", cache.Last(candle.TF1m, 2, 10), []candle.Candle{
 		{InstrumentID: 2, StartAt: ist(9, 15, 0), OpenPaise: 500, HighPaise: 500, LowPaise: 500, ClosePaise: 500},
 	})
@@ -96,7 +99,7 @@ func TestBuildFromTickBuckets(t *testing.T) {
 		{ist(10, 14, 59), candle.TF1h, ist(9, 15, 0)},
 		{ist(10, 15, 0), candle.TF1h, ist(10, 15, 0)},
 		{ist(15, 29, 59), candle.TF1h, ist(15, 15, 0)}, // last hour is 15 min long
-		{ist(15, 29, 59), candle.TF1d, ist(9, 15, 0)},
+		{ist(15, 29, 59), candle.TF1d, ist(0, 0, 0)},   // 1d starts at 00:00 IST, like Kite's day candles
 	}
 	for _, tt := range tests {
 		b, cache := newBuilder(t)
@@ -151,7 +154,7 @@ func TestBuildFromTickNextSession(t *testing.T) {
 	b.BuildFromTick(ticker.Tick{InstrumentID: 1, LTPPaise: 130, Volume: 70, At: next.Add(time.Second)})
 
 	checkCandles(t, "1d", cache.Last(candle.TF1d, 1, 10), []candle.Candle{
-		{InstrumentID: 1, StartAt: ist(9, 15, 0), OpenPaise: 100, HighPaise: 110, LowPaise: 100, ClosePaise: 110, Volume: 1000},
-		{InstrumentID: 1, StartAt: ist(9, 15, 0).AddDate(0, 0, 1), OpenPaise: 120, HighPaise: 130, LowPaise: 120, ClosePaise: 130, Volume: 30},
+		{InstrumentID: 1, StartAt: ist(0, 0, 0), OpenPaise: 100, HighPaise: 110, LowPaise: 100, ClosePaise: 110, Volume: 1000},
+		{InstrumentID: 1, StartAt: ist(0, 0, 0).AddDate(0, 0, 1), OpenPaise: 120, HighPaise: 130, LowPaise: 120, ClosePaise: 130, Volume: 30},
 	})
 }

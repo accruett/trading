@@ -37,7 +37,9 @@ before publishing it, so candles keep building while NATS is down, and ticks
 from any other publisher on `market.v1.tick.>` never reach the builder.
 
 Buckets count from the session open, so 1h candles start at 09:15, 10:15, …
-and the last one of the day is 15 minutes long. Ticks before the open or
+and the last one of the day is 15 minutes long. The 1d candle starts at
+00:00 IST of the session's date, as Kite's day candles do, so the broker's
+day candle can replace ours in place; it still ends at the close. Ticks before the open or
 at/after the close are dropped. Volume is the change in the tick's day-total
 volume; the first tick of an instrument in a session adds 0. A late tick
 (older than the instrument's current candle) is skipped for that timeframe but
@@ -84,7 +86,8 @@ again anyway. Neither NATS nor natsd is involved.
 ### Restoring after a restart
 
 On start, after the session is set and before the ticker starts, marketd calls
-`Restore`: it reads the current session's rows from `candles` and makes each
+`Restore`: it reads the current session's rows from `candles` (from 00:00 IST,
+so the 1d row is included) and makes each
 one whose bucket has not closed yet (same `closeGrace` cutoff as a snapshot) a
 forming candle again. The next ticks extend it like any candle: the stored open
 stays, high and low only widen, close is the latest tick, and volume adds to the

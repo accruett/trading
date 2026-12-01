@@ -33,10 +33,10 @@ func TestRestoreThenFlushNeverWorsensStoredCandles(t *testing.T) {
 	}
 	// As the previous marketd left them.
 	for _, r := range []stored{
-		{"1m", ist(9, 19, 0), 1, 1, 1, 1, 1},                             // closed before the restart
-		{"1m", ist(9, 20, 0), 100, 150, 90, 120, 500},                    // forming
-		{"1d", ist(9, 15, 0), 200, 300, 50, 120, 9000},                   // forming
-		{"1d", ist(9, 15, 0).AddDate(0, 0, -1), 400, 400, 400, 400, 400}, // previous session
+		{"1m", ist(9, 19, 0), 1, 1, 1, 1, 1},                            // closed before the restart
+		{"1m", ist(9, 20, 0), 100, 150, 90, 120, 500},                   // forming
+		{"1d", ist(0, 0, 0), 200, 300, 50, 120, 9000},                   // forming
+		{"1d", ist(0, 0, 0).AddDate(0, 0, -1), 400, 400, 400, 400, 400}, // previous session
 	} {
 		if _, err := pool.Exec(ctx, `INSERT INTO candles (instrument_id, timeframe, start_at,
 			open_paise, high_paise, low_paise, close_paise, volume) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
@@ -45,7 +45,7 @@ func TestRestoreThenFlushNeverWorsensStoredCandles(t *testing.T) {
 		}
 	}
 
-	got, err := q.ListSessionCandles(ctx, db.ListSessionCandlesParams{OpenAt: session(0).OpenAt, CloseAt: session(0).CloseAt})
+	got, err := q.ListSessionCandles(ctx, db.ListSessionCandlesParams{OpenAt: ist(0, 0, 0), CloseAt: session(0).CloseAt})
 	if err != nil {
 		t.Fatalf("ListSessionCandles: %v", err)
 	}
@@ -67,8 +67,8 @@ func TestRestoreThenFlushNeverWorsensStoredCandles(t *testing.T) {
 	for _, want := range []stored{
 		{"1m", ist(9, 19, 0), 1, 1, 1, 1, 1},
 		{"1m", ist(9, 20, 0), 100, 160, 80, 80, 510},
-		{"1d", ist(9, 15, 0), 200, 300, 50, 80, 9010},
-		{"1d", ist(9, 15, 0).AddDate(0, 0, -1), 400, 400, 400, 400, 400},
+		{"1d", ist(0, 0, 0), 200, 300, 50, 80, 9010},
+		{"1d", ist(0, 0, 0).AddDate(0, 0, -1), 400, 400, 400, 400, 400},
 		{"5m", ist(9, 20, 0), 160, 160, 80, 80, 10}, // not stored before: from the ticks alone
 	} {
 		var g stored

@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/market/calendar"
 	"github.com/accruett/trading/internal/market/ticker"
 )
@@ -145,9 +146,12 @@ func (b *Builder) volumeDelta(t ticker.Tick) int64 {
 	return t.Volume - prev
 }
 
+// bucketStart is the start of tickAt's bucket. The 1d bucket starts at 00:00
+// IST of the session's date, as Kite's day candles do, so the broker's day
+// candle overwrites ours instead of adding a second row.
 func (b *Builder) bucketStart(tickAt time.Time, tf TimeFrame) time.Time {
 	if tf == TF1d {
-		return b.session.OpenAt
+		return dayStart(b.session.OpenAt)
 	}
 
 	d := durations[tf]
@@ -165,6 +169,12 @@ func (b *Builder) bucketEnd(start time.Time, tf TimeFrame) time.Time {
 		return b.session.CloseAt
 	}
 	return end
+}
+
+// dayStart is 00:00 IST on t's IST date.
+func dayStart(t time.Time) time.Time {
+	y, m, d := t.In(config.IST).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, config.IST)
 }
 
 func buildNewCandle(t ticker.Tick, m time.Time) *Candle {

@@ -57,7 +57,7 @@ func TestSnapshotClosesHangingCandle(t *testing.T) {
 	checkMessages(t, "closed before 09:21", s.closedCandles)
 	checkMessages(t, "forming before 09:21", s.formingCandles,
 		msg(TF1m, snapAt(9, 20, 0)), msg(TF5m, snapAt(9, 20, 0)),
-		msg(TF15m, snapAt(9, 15, 0)), msg(TF1h, snapAt(9, 15, 0)), msg(TF1d, snapAt(9, 15, 0)))
+		msg(TF15m, snapAt(9, 15, 0)), msg(TF1h, snapAt(9, 15, 0)), msg(TF1d, snapAt(0, 0, 0)))
 
 	s = b.snapshot(snapAt(9, 21, 1)) // bucket ended, still inside closeGrace
 	checkMessages(t, "closed at 09:21:01", s.closedCandles)
@@ -69,7 +69,7 @@ func TestSnapshotClosesHangingCandle(t *testing.T) {
 	}
 	checkMessages(t, "forming at 09:21:02", s.formingCandles,
 		msg(TF5m, snapAt(9, 20, 0)), msg(TF15m, snapAt(9, 15, 0)),
-		msg(TF1h, snapAt(9, 15, 0)), msg(TF1d, snapAt(9, 15, 0)))
+		msg(TF1h, snapAt(9, 15, 0)), msg(TF1d, snapAt(0, 0, 0)))
 
 	s = b.snapshot(snapAt(9, 21, 3))
 	checkMessages(t, "closed a second later", s.closedCandles) // not closed again
@@ -91,7 +91,7 @@ func TestSnapshotDropsTickForClosedBucket(t *testing.T) {
 	checkMessages(t, "closed", s.closedCandles)
 	checkMessages(t, "forming", s.formingCandles,
 		msg(TF5m, snapAt(9, 20, 0)), msg(TF15m, snapAt(9, 15, 0)),
-		msg(TF1h, snapAt(9, 15, 0)), msg(TF1d, snapAt(9, 15, 0)))
+		msg(TF1h, snapAt(9, 15, 0)), msg(TF1d, snapAt(0, 0, 0)))
 	for _, m := range s.formingCandles {
 		if m.HighPaise != 150 {
 			t.Errorf("%s candle = %+v, want the late tick counted (high 150)", m.TimeFrame, m.Candle)
@@ -154,6 +154,6 @@ func TestSnapshotSessionClose(t *testing.T) {
 	s := b.snapshot(snapAt(15, 30, 2))
 	checkMessages(t, "closed", s.closedCandles,
 		msg(TF1m, snapAt(15, 20, 0)), msg(TF5m, snapAt(15, 20, 0)),
-		msg(TF15m, snapAt(15, 15, 0)), msg(TF1h, snapAt(15, 15, 0)), msg(TF1d, snapAt(9, 15, 0)))
+		msg(TF15m, snapAt(15, 15, 0)), msg(TF1h, snapAt(15, 15, 0)), msg(TF1d, snapAt(0, 0, 0)))
 	checkMessages(t, "forming", s.formingCandles)
 }

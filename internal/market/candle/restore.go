@@ -17,7 +17,8 @@ func (b *Builder) Restore(ctx context.Context, q *db.Queries, now time.Time) err
 	s := b.session
 	b.mu.Unlock()
 
-	rows, err := q.ListSessionCandles(ctx, db.ListSessionCandlesParams{OpenAt: s.OpenAt, CloseAt: s.CloseAt})
+	// from 00:00 IST, not the open: the session's 1d candle starts there
+	rows, err := q.ListSessionCandles(ctx, db.ListSessionCandlesParams{OpenAt: dayStart(s.OpenAt), CloseAt: s.CloseAt})
 	if err != nil {
 		return fmt.Errorf("list session candles: %w", err)
 	}

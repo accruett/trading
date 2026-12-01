@@ -38,7 +38,7 @@ func TestSeedKeepsOnlyOpenBuckets(t *testing.T) {
 		row("5m", snapAt(13, 55, 0), 1, 1, 1, 1, 1),  // in grace
 		row("15m", snapAt(13, 45, 0), 1, 1, 1, 1, 1), // in grace
 		row("1h", snapAt(13, 15, 0), 1, 1, 1, 1, 1),
-		row("1d", snapAt(9, 15, 0), 1, 1, 1, 1, 1),
+		row("1d", snapAt(0, 0, 0), 1, 1, 1, 1, 1),
 	}, now); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -47,7 +47,7 @@ func TestSeedKeepsOnlyOpenBuckets(t *testing.T) {
 	checkMessages(t, "closed", s.closedCandles)
 	checkMessages(t, "forming", s.formingCandles,
 		msg(TF1m, snapAt(13, 59, 0)), msg(TF5m, snapAt(13, 55, 0)),
-		msg(TF15m, snapAt(13, 45, 0)), msg(TF1h, snapAt(13, 15, 0)), msg(TF1d, snapAt(9, 15, 0)))
+		msg(TF15m, snapAt(13, 45, 0)), msg(TF1h, snapAt(13, 15, 0)), msg(TF1d, snapAt(0, 0, 0)))
 
 	// Past the grace, the in-grace ones close by time like any other candle.
 	s = b.snapshot(snapAt(14, 0, 2))
@@ -62,7 +62,7 @@ func TestSeedThenTickExtendsStoredCandle(t *testing.T) {
 	b := snapBuilder()
 	if err := b.seed([]db.Candle{
 		row("1m", snapAt(14, 0, 0), 100, 150, 90, 120, 500),
-		row("1d", snapAt(9, 15, 0), 200, 300, 50, 120, 9000),
+		row("1d", snapAt(0, 0, 0), 200, 300, 50, 120, 9000),
 	}, snapAt(14, 0, 5)); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestSeedThenTickExtendsStoredCandle(t *testing.T) {
 		want Candle
 	}{
 		{TF1m, Candle{InstrumentID: 1, StartAt: snapAt(14, 0, 0), OpenPaise: 100, HighPaise: 160, LowPaise: 80, ClosePaise: 80, Volume: 510}},
-		{TF1d, Candle{InstrumentID: 1, StartAt: snapAt(9, 15, 0), OpenPaise: 200, HighPaise: 300, LowPaise: 50, ClosePaise: 80, Volume: 9010}},
+		{TF1d, Candle{InstrumentID: 1, StartAt: snapAt(0, 0, 0), OpenPaise: 200, HighPaise: 300, LowPaise: 50, ClosePaise: 80, Volume: 9010}},
 		// Not stored: built from the ticks alone, as before.
 		{TF5m, Candle{InstrumentID: 1, StartAt: snapAt(14, 0, 0), OpenPaise: 160, HighPaise: 160, LowPaise: 80, ClosePaise: 80, Volume: 10}},
 	} {

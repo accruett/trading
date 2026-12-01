@@ -52,7 +52,7 @@ func TestRunSnapshotterFlushesOnShutdown(t *testing.T) {
 	defer rows.Close()
 
 	want := map[string]time.Time{
-		"1m": ist(9, 20, 0), "5m": ist(9, 20, 0), "15m": ist(9, 15, 0), "1h": ist(9, 15, 0), "1d": ist(9, 15, 0),
+		"1m": ist(9, 20, 0), "5m": ist(9, 20, 0), "15m": ist(9, 15, 0), "1h": ist(9, 15, 0), "1d": ist(0, 0, 0),
 	}
 	n := 0
 	for rows.Next() {
