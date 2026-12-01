@@ -137,7 +137,7 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger, logSink *lo
 		httpserver.PostgresCheck(pool), httpserver.NATSCheck(nc))
 
 	// 5. API routes (routes.go).
-	registerRoutes(router, cfg, queries, quotes)
+	registerRoutes(router, cfg, pool, queries, quotes)
 
 	log.Info("trader starting", "addr", cfg.HTTPAddr, "ui_embedded", uiBuilt)
 	err = httpserver.Run(ctx, cfg.HTTPAddr, router) // blocks until shutdown

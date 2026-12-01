@@ -24,16 +24,17 @@ import (
 // credentials. Low, so a token that expired overnight isn't retried for hours.
 const tickerMaxRetries = 10
 
-// Ticker returns a ticker.Stream over the Kite websocket for userID's
-// account. Credentials are read on every call, so a new login from the UI is
-// picked up on the next reconnect.
-func Ticker(accounts *account.Store, sessions *session.Store, userID int64, log *slog.Logger) ticker.Stream {
+// Ticker returns a ticker.Stream over the Kite websocket for the app's
+// market-data account. The account and its credentials are read on every
+// call, so a new login or a different account chosen in the UI is picked up
+// on the next reconnect.
+func Ticker(accounts *account.Store, sessions *session.Store, log *slog.Logger) ticker.Stream {
 	return func(ctx context.Context, brokerTokens []string, onTick func(token string, t ticker.Tick)) error {
 		tokens, err := parseTokens(brokerTokens)
 		if err != nil {
 			return err
 		}
-		apiKey, accessToken, err := tickerCredentials(ctx, accounts, sessions, userID)
+		apiKey, accessToken, err := tickerCredentials(ctx, accounts, sessions)
 		if err != nil {
 			return err
 		}
@@ -125,8 +126,16 @@ func parseTokens(tokens []string) ([]uint32, error) {
 	return out, nil
 }
 
-// tickerCredentials returns the user's API key and a live access token.
-func tickerCredentials(ctx context.Context, accounts *account.Store, sessions *session.Store, userID int64) (apiKey, accessToken string, err error) {
+// tickerCredentials returns the market-data account's API key and a live
+// access token.
+func tickerCredentials(ctx context.Context, accounts *account.Store, sessions *session.Store) (apiKey, accessToken string, err error) {
+	userID, err := accounts.MarketDataUser(ctx, BrokerName)
+	if errors.Is(err, account.ErrNotFound) {
+		return "", "", errors.New("kite ticker: no market data account, choose one under Settings → Brokers")
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("kite ticker: %w", err)
+	}
 	creds, err := accounts.Get(ctx, userID, BrokerName)
 	if err != nil {
 		return "", "", fmt.Errorf("kite ticker credentials: %w", err)

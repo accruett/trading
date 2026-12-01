@@ -1,4 +1,5 @@
-// Package account stores each user's broker API credentials, secret encrypted.
+// Package account stores each user's broker API credentials, secret encrypted,
+// and which account the app uses for market data.
 package account
 
 import (
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/accruett/trading/internal/crypt"
 	"github.com/accruett/trading/internal/db"
@@ -47,23 +50,26 @@ func (a Credentials) LogValue() slog.Value {
 
 // Summary describes a saved account without its secret.
 type Summary struct {
-	Broker    string
-	APIKey    string
-	UpdatedAt time.Time
+	Broker     string
+	APIKey     string
+	MarketData bool // the app's market-data account
+	UpdatedAt  time.Time
 }
 
 // Store reads and writes broker accounts, encrypting the secret at rest.
 type Store struct {
-	q   *db.Queries
-	key *[32]byte
+	pool *pgxpool.Pool
+	q    *db.Queries
+	key  *[32]byte
 }
 
-// NewStore returns a Store that encrypts secrets with key (SECRETS_KEY).
-func NewStore(q *db.Queries, key *[32]byte) *Store {
-	return &Store{q: q, key: key}
+// NewStore returns a Store on pool that encrypts secrets with key (SECRETS_KEY).
+func NewStore(pool *pgxpool.Pool, key *[32]byte) *Store {
+	return &Store{pool: pool, q: db.New(pool), key: key}
 }
 
-// Save creates or replaces the user's account for a.Broker.
+// Save creates or replaces the user's account for a.Broker. The first account
+// saved in the app becomes the market-data account.
 func (s *Store) Save(ctx context.Context, userID int64, a Credentials) error {
 	err := s.q.UpsertBrokerAccount(ctx, db.UpsertBrokerAccountParams{
 		UserID:       userID,
@@ -73,6 +79,14 @@ func (s *Store) Save(ctx context.Context, userID int64, a Credentials) error {
 	})
 	if err != nil {
 		return fmt.Errorf("save %s account: %w", a.Broker, err)
+	}
+	err = s.q.ClaimMarketDataAccount(ctx, db.ClaimMarketDataAccountParams{UserID: userID, Broker: a.Broker})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return nil // another account was flagged at the same moment
+	}
+	if err != nil {
+		return fmt.Errorf("claim %s market data account: %w", a.Broker, err)
 	}
 	return nil
 }
@@ -103,7 +117,7 @@ func (s *Store) List(ctx context.Context, userID int64) ([]Summary, error) {
 	}
 	out := make([]Summary, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, Summary{Broker: r.Broker, APIKey: r.ApiKey, UpdatedAt: r.UpdatedAt})
+		out = append(out, Summary{Broker: r.Broker, APIKey: r.ApiKey, MarketData: r.MarketData, UpdatedAt: r.UpdatedAt})
 	}
 	return out, nil
 }
@@ -118,4 +132,37 @@ func (s *Store) Delete(ctx context.Context, userID int64, broker string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// SetMarketData makes the user's account for broker the app's market-data
+// account, replacing any other, or returns ErrNotFound.
+func (s *Store) SetMarketData(ctx context.Context, userID int64, broker string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		// clear first: the unique index allows one flagged row at a time
+		if err := q.ClearMarketDataAccount(ctx); err != nil {
+			return fmt.Errorf("clear market data account: %w", err)
+		}
+		n, err := q.SetMarketDataAccount(ctx, db.SetMarketDataAccountParams{UserID: userID, Broker: broker})
+		if err != nil {
+			return fmt.Errorf("set %s market data account: %w", broker, err)
+		}
+		if n == 0 {
+			return ErrNotFound // rolls back the clear
+		}
+		return nil
+	})
+}
+
+// MarketDataUser returns the user whose account for broker is the app's
+// market-data account, or ErrNotFound when none is.
+func (s *Store) MarketDataUser(ctx context.Context, broker string) (int64, error) {
+	id, err := s.q.GetMarketDataUserID(ctx, broker)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("get %s market data account: %w", broker, err)
+	}
+	return id, nil
 }

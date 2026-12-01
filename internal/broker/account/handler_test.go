@@ -37,9 +37,10 @@ func (fakeSessions) DeleteUserSession(context.Context, []byte) error            
 
 // fakeStore keeps accounts in memory, keyed by user then broker.
 type fakeStore struct {
-	mu       sync.Mutex
-	accounts map[int64]map[string]Credentials
-	err      error // returned by every call when set
+	mu         sync.Mutex
+	accounts   map[int64]map[string]Credentials
+	err        error  // returned by every call when set
+	marketData string // broker of the last SetMarketData
 }
 
 func newFakeStore() *fakeStore {
@@ -82,6 +83,19 @@ func (f *fakeStore) Delete(_ context.Context, userID int64, broker string) error
 		return ErrNotFound
 	}
 	delete(f.accounts[userID], broker)
+	return nil
+}
+
+func (f *fakeStore) SetMarketData(_ context.Context, userID int64, broker string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return f.err
+	}
+	if _, ok := f.accounts[userID][broker]; !ok {
+		return ErrNotFound
+	}
+	f.marketData = broker
 	return nil
 }
 
@@ -213,6 +227,24 @@ func TestDelete(t *testing.T) {
 	}
 }
 
+func TestUseForMarketData(t *testing.T) {
+	store := newFakeStore()
+	r := newRouter(store)
+	if w := do(t, r, http.MethodPut, "/api/v1/broker-accounts/upstox/market-data", ""); w.Code != http.StatusNotFound {
+		t.Errorf("unsupported broker: status = %d, want 404", w.Code)
+	}
+	if w := do(t, r, http.MethodPut, "/api/v1/broker-accounts/zerodha/market-data", ""); w.Code != http.StatusNotFound {
+		t.Errorf("no account: status = %d, want 404", w.Code)
+	}
+	do(t, r, http.MethodPut, "/api/v1/broker-accounts/zerodha", saveBody("k", "s"))
+	if w := do(t, r, http.MethodPut, "/api/v1/broker-accounts/zerodha/market-data", ""); w.Code != http.StatusNoContent {
+		t.Errorf("existing account: status = %d, want 204 (body %s)", w.Code, w.Body)
+	}
+	if store.marketData != "zerodha" {
+		t.Errorf("market data account = %q, want zerodha", store.marketData)
+	}
+}
+
 func TestStoreErrorsAre500WithoutDetails(t *testing.T) {
 	store := newFakeStore()
 	store.err = errors.New("pg: connection refused at 10.0.0.1")
@@ -221,6 +253,7 @@ func TestStoreErrorsAre500WithoutDetails(t *testing.T) {
 		{http.MethodGet, "/api/v1/broker-accounts", ""},
 		{http.MethodPut, "/api/v1/broker-accounts/zerodha", saveBody("k", "s")},
 		{http.MethodDelete, "/api/v1/broker-accounts/zerodha", ""},
+		{http.MethodPut, "/api/v1/broker-accounts/zerodha/market-data", ""},
 	} {
 		w := do(t, r, req.method, req.path, req.body)
 		if w.Code != http.StatusInternalServerError {

@@ -16,6 +16,7 @@ type BrokerAccount struct {
 	ApiSecretEnc []byte
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	MarketData   bool
 }
 
 type BrokerInstrument struct {

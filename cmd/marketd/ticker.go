@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 
 	"github.com/accruett/trading/internal/broker/account"
@@ -30,20 +31,17 @@ var tickerInstruments = []string{
 	"NSE_INDEX:NIFTY IT", // index: no volume
 }
 
-// newTicker builds the Kite ticker for cfg.TickerUserID; onTick gets every
-// tick in process (the candle builder) before it is published. run is nil when the
-// ticker is disabled; status is always valid, so its job is scheduled either way.
-func newTicker(cfg config.Marketd, queries *db.Queries, nc *nats.Conn, tm *instrument.TokenMap, onTick func(ticker.Tick), log *slog.Logger) (status *ticker.Status, run func(ctx context.Context)) {
-	if cfg.TickerUserID == 0 {
-		log.Info("ticker disabled: MARKETD_TICKER_USER_ID not set")
-		return ticker.NewStatus(len(tickerInstruments)), nil
-	}
+// newTicker builds the Kite ticker for the market-data account chosen in the
+// UI; onTick gets every tick in process (the candle builder) before it is
+// published. With no account chosen the ticker keeps retrying and its status
+// says why.
+func newTicker(cfg config.Marketd, pool *pgxpool.Pool, nc *nats.Conn, tm *instrument.TokenMap, onTick func(ticker.Tick), log *slog.Logger) (status *ticker.Status, run func(ctx context.Context)) {
 	tickerLog := log.With("component", "ticker")
 	key := cfg.SecretsKey.Key()
+	queries := db.New(pool)
 	stream := zerodha.Ticker(
-		account.NewStore(queries, key),
+		account.NewStore(pool, key),
 		session.NewStore(queries, key),
-		cfg.TickerUserID,
 		tickerLog,
 	)
 	status = ticker.NewStatus(len(tickerInstruments))
@@ -68,11 +66,7 @@ func newTicker(cfg config.Marketd, queries *db.Queries, nc *nats.Conn, tm *instr
 
 // startTicker runs run in a goroutine and returns a stop func that cancels it
 // and waits. Its own cancel also stops the ticker when serve returns early.
-// A nil run is a no-op.
 func startTicker(ctx context.Context, run func(ctx context.Context)) (stop func()) {
-	if run == nil {
-		return func() {}
-	}
 	tickerCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {

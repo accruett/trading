@@ -26,6 +26,17 @@
     <p class="muted">
       Secret saved · updated {{ a.updated_at | date: 'dd MMM yyyy, HH:mm' : '+0530' }} IST
     </p>
+    <div class="market-data">
+      @if (a.market_data) {
+        <span class="badge connected">Market data</span>
+        <span class="muted">Live ticks stream from this account.</span>
+      } @else {
+        <span class="muted">Live ticks stream from another account.</span>
+        <button type="button" class="secondary" [disabled]="busy()" (click)="useForMarketData()">
+          Use for market data
+        </button>
+      }
+    </div>
   }
   @if (account() && session(); as s) {
     <div class="connection">

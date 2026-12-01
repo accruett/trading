@@ -10,6 +10,33 @@ import (
 	"time"
 )
 
+const claimMarketDataAccount = `-- name: ClaimMarketDataAccount :exec
+UPDATE broker_accounts a SET market_data = true
+WHERE a.user_id = $1 AND a.broker = $2
+  AND NOT EXISTS (SELECT 1 FROM broker_accounts f WHERE f.market_data)
+`
+
+type ClaimMarketDataAccountParams struct {
+	UserID int64
+	Broker string
+}
+
+// Flags the account when no account is flagged yet. Two concurrent claims can
+// both see none; the loser gets a unique violation on the partial index.
+func (q *Queries) ClaimMarketDataAccount(ctx context.Context, arg ClaimMarketDataAccountParams) error {
+	_, err := q.db.Exec(ctx, claimMarketDataAccount, arg.UserID, arg.Broker)
+	return err
+}
+
+const clearMarketDataAccount = `-- name: ClearMarketDataAccount :exec
+UPDATE broker_accounts SET market_data = false WHERE market_data
+`
+
+func (q *Queries) ClearMarketDataAccount(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearMarketDataAccount)
+	return err
+}
+
 const deleteBrokerAccount = `-- name: DeleteBrokerAccount :execrows
 DELETE FROM broker_accounts
 WHERE user_id = $1 AND broker = $2
@@ -52,17 +79,29 @@ func (q *Queries) GetBrokerAccount(ctx context.Context, arg GetBrokerAccountPara
 	return i, err
 }
 
+const getMarketDataUserID = `-- name: GetMarketDataUserID :one
+SELECT user_id FROM broker_accounts WHERE market_data AND broker = $1
+`
+
+func (q *Queries) GetMarketDataUserID(ctx context.Context, broker string) (int64, error) {
+	row := q.db.QueryRow(ctx, getMarketDataUserID, broker)
+	var user_id int64
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const listBrokerAccounts = `-- name: ListBrokerAccounts :many
-SELECT broker, api_key, updated_at
+SELECT broker, api_key, market_data, updated_at
 FROM broker_accounts
 WHERE user_id = $1
 ORDER BY broker
 `
 
 type ListBrokerAccountsRow struct {
-	Broker    string
-	ApiKey    string
-	UpdatedAt time.Time
+	Broker     string
+	ApiKey     string
+	MarketData bool
+	UpdatedAt  time.Time
 }
 
 func (q *Queries) ListBrokerAccounts(ctx context.Context, userID int64) ([]ListBrokerAccountsRow, error) {
@@ -74,7 +113,12 @@ func (q *Queries) ListBrokerAccounts(ctx context.Context, userID int64) ([]ListB
 	items := []ListBrokerAccountsRow{}
 	for rows.Next() {
 		var i ListBrokerAccountsRow
-		if err := rows.Scan(&i.Broker, &i.ApiKey, &i.UpdatedAt); err != nil {
+		if err := rows.Scan(
+			&i.Broker,
+			&i.ApiKey,
+			&i.MarketData,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -83,6 +127,25 @@ func (q *Queries) ListBrokerAccounts(ctx context.Context, userID int64) ([]ListB
 		return nil, err
 	}
 	return items, nil
+}
+
+const setMarketDataAccount = `-- name: SetMarketDataAccount :execrows
+UPDATE broker_accounts SET market_data = true
+WHERE user_id = $1 AND broker = $2
+`
+
+type SetMarketDataAccountParams struct {
+	UserID int64
+	Broker string
+}
+
+// 0 rows: the user has no account for that broker.
+func (q *Queries) SetMarketDataAccount(ctx context.Context, arg SetMarketDataAccountParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setMarketDataAccount, arg.UserID, arg.Broker)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertBrokerAccount = `-- name: UpsertBrokerAccount :exec
@@ -102,7 +165,8 @@ type UpsertBrokerAccountParams struct {
 	ApiSecretEnc []byte
 }
 
-// Every query filters by user_id, which callers take from the session.
+// Every query filters by user_id, which callers take from the session, except
+// the market-data ones: that choice is app-wide.
 func (q *Queries) UpsertBrokerAccount(ctx context.Context, arg UpsertBrokerAccountParams) error {
 	_, err := q.db.Exec(ctx, upsertBrokerAccount,
 		arg.UserID,

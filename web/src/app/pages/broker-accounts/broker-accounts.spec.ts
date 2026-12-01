@@ -9,7 +9,9 @@ import { BrokerAccountList, BrokerSession } from './broker-accounts.service';
 
 const accounts: BrokerAccountList = {
   supported: ['zerodha'],
-  accounts: [{ broker: 'zerodha', api_key: 'k', updated_at: '2026-11-02T04:30:00Z' }],
+  accounts: [
+    { broker: 'zerodha', api_key: 'k', market_data: true, updated_at: '2026-11-02T04:30:00Z' },
+  ],
 };
 
 function session(state: BrokerSession['state']): BrokerSession {
@@ -42,10 +44,11 @@ describe('BrokerAccounts', () => {
   async function open(
     url: string,
     sessions: BrokerSession[] | 'error',
+    list: BrokerAccountList = accounts,
   ): Promise<{ text: () => string; el: HTMLElement }> {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url, BrokerAccounts);
-    http.expectOne('/api/v1/broker-accounts').flush(accounts);
+    http.expectOne('/api/v1/broker-accounts').flush(list);
     const req = http.expectOne('/api/v1/broker-sessions');
     if (sessions === 'error') {
       req.flush({ error: 'failed to list broker sessions' }, { status: 500, statusText: 'Error' });
@@ -85,6 +88,23 @@ describe('BrokerAccounts', () => {
     );
     expect(text()).toContain('Connected to the broker.');
     expect(text()).not.toContain('evil.example');
+  });
+
+  it('marks the market-data account', async () => {
+    const { el, text } = await open('/settings/brokers', []);
+    expect(text()).toContain('Market data');
+    expect(el.querySelector('.market-data button')).toBeNull();
+  });
+
+  it('offers to use another account for market data', async () => {
+    const other: BrokerAccountList = {
+      ...accounts,
+      accounts: [{ ...accounts.accounts[0], market_data: false }],
+    };
+    const { el } = await open('/settings/brokers', [], other);
+    expect(el.querySelector('.market-data button')?.textContent?.trim()).toBe(
+      'Use for market data',
+    );
   });
 
   it('offers Reconnect and Disconnect for an expired session', async () => {

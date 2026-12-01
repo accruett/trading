@@ -25,6 +25,13 @@ h2 {
   overflow-wrap: anywhere;
   user-select: all;
 }
+.market-data {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
 .connection {
   display: flex;
   flex-direction: column;

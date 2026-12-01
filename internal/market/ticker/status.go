@@ -10,7 +10,7 @@ type State string
 
 // Ticker states, as saved in ticker_status.state.
 const (
-	StateDisabled  State = "disabled"  // no tick source configured
+	StateDisabled  State = "disabled"  // Run has not started yet
 	StateIdle      State = "idle"      // waiting for the next session window
 	StateStreaming State = "streaming" // stream running (Kite may be reconnecting inside it)
 	StateRetrying  State = "retrying"  // stream returned an error, waiting to retry

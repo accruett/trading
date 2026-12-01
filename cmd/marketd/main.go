@@ -101,7 +101,7 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logSink *l
 
 	// 3. Ticker source (ticker.go). Built here because the step 4 job saves
 	// its status; started in step 5, once setup can no longer fail.
-	tickerStatus, runTicker := newTicker(cfg, queries, nc, tm, candleBuilder.BuildFromTick, log)
+	tickerStatus, runTicker := newTicker(cfg, pool, nc, tm, candleBuilder.BuildFromTick, log)
 
 	// 4. Background jobs (jobs.go).
 	sched, err := scheduler.New(log)

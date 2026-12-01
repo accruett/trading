@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/accruett/trading/internal/broker/account"
 	"github.com/accruett/trading/internal/broker/session"
@@ -21,7 +22,7 @@ import (
 
 // registerRoutes mounts every feature's API under /api/v1, one line per
 // feature. /healthz and /readyz live on router itself, so they stay public.
-func registerRoutes(router *gin.Engine, cfg config.Trader, queries *db.Queries, quotes *quote.Cache) {
+func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, queries *db.Queries, quotes *quote.Cache) {
 	api := router.Group("/api/v1", auth.CrossOrigin())
 	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
 
@@ -31,7 +32,7 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, queries *db.Queries, 
 	quote.RegisterRoutes(authed, quotes, queries)
 	ticker.RegisterRoutes(authed, queries)
 	logins := brokerLogins()
-	accounts := account.NewStore(queries, cfg.SecretsKey.Key())
+	accounts := account.NewStore(pool, cfg.SecretsKey.Key())
 	account.RegisterRoutes(authed, accounts, slices.Sorted(maps.Keys(logins)))
 	sessions := session.NewStore(queries, cfg.SecretsKey.Key())
 	session.RegisterRoutes(authed, sessions, accounts, logins, cfg.IsProd(), time.Now)

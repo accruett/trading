@@ -59,10 +59,7 @@ type Natsd struct {
 type Marketd struct {
 	Common
 	HealthAddr string `env:"MARKETD_HEALTH_ADDR" envDefault:":8081"`
-	// TickerUserID is the app user (users.id) whose Kite session streams
-	// live ticks; 0 disables the ticker.
-	TickerUserID int64  `env:"MARKETD_TICKER_USER_ID" envDefault:"0"`
-	NATSURL      string `env:"NATS_URL" envDefault:"nats://127.0.0.1:4222"` // NATS hosted by natsd
+	NATSURL    string `env:"NATS_URL" envDefault:"nats://127.0.0.1:4222"` // NATS hosted by natsd
 }
 
 // Trader is the config for the trader binary.
@@ -92,17 +89,6 @@ func LoadMarketd() (Marketd, error) {
 		return cfg, err
 	}
 	return cfg, cfg.validate()
-}
-
-// validate checks the marketd values on top of Common's.
-func (c Marketd) validate() error {
-	if err := c.Common.validate(); err != nil {
-		return err
-	}
-	if c.TickerUserID < 0 {
-		return fmt.Errorf("MARKETD_TICKER_USER_ID must be >= 0, got %d", c.TickerUserID)
-	}
-	return nil
 }
 
 // LoadTrader reads the trader config from the environment.

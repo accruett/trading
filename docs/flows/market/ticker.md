@@ -23,7 +23,7 @@ sequenceDiagram
   R->>R: sleep until the window opens (at once if started mid-session)
   R->>M: Token(id) for each subscribed instrument id
   R->>Z: stream(ctx ending at window close, Kite tokens, onTick)
-  Z->>D: broker_accounts (API key) + broker_sessions (token) for MARKETD_TICKER_USER_ID
+  Z->>D: broker_accounts (market_data account: API key) + broker_sessions (token)
   Z->>K: connect; on every connect: subscribe tokens, full mode
   K-->>Z: binary ticks
   Z-->>R: onTick(Kite token, Tick): rupees → paise, exchange time in UTC
@@ -35,10 +35,13 @@ sequenceDiagram
   Note over R,K: window closes: ctx deadline disconnects; loop to the next session
 ```
 
-The ticker runs only when `MARKETD_TICKER_USER_ID` (an app `users.id`) is set. It
-reads the session the user created through the broker login flow, so after
-Kite's 06:00 IST token reset a new login from the UI is picked up on the next
-attempt without restarting marketd. The instruments are a fixed list of
+The ticker streams from the app's market-data account: the `broker_accounts`
+row with `market_data` set, chosen on `/settings/brokers` (the first account
+saved gets it; see [credentials](../broker/credentials.md)). On every attempt
+it reads which account that is and the session its user created through the
+broker login flow, so a new login after Kite's 06:00 IST token reset, or a
+different account chosen in the UI, is picked up on the next attempt without
+restarting marketd. With no account chosen the attempt fails and retries. The instruments are a fixed list of
 `<segment>:<tradingsymbol>` keys in `cmd/marketd` (`tickerInstruments`),
 resolved to platform ids once when the ticker starts (only instruments the
 broker lists today, so an old row with a reused symbol is never picked), until
@@ -87,8 +90,8 @@ sequenceDiagram
   end
 ```
 
-`ticker.Status` records what the ticker is doing: `disabled` (no
-`MARKETD_TICKER_USER_ID`), `idle` until `next_connect_at`, `streaming`, or
+`ticker.Status` records what the ticker is doing: `disabled` (`Run` not
+started yet), `idle` until `next_connect_at`, `streaming`, or
 `retrying` after a stream error (`last_error`, e.g. an expired Kite session,
 kept after recovery). Each tick only updates `last_tick_at` (receive time) and
 `session_ticks` under a mutex; nothing on the tick path touches Postgres. The
@@ -103,18 +106,18 @@ stream.
 
 **marketd**
 
-| #   | Function                           | File                                                                                                     | What                                                                                                                                                                                                                                |
-| --- | ---------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `serve()` step 3 → `newTicker()`   | [`marketd/main.go`](../../../cmd/marketd/main.go), [`marketd/ticker.go`](../../../cmd/marketd/ticker.go) | Kite when `MARKETD_TICKER_USER_ID` is set, else off; always builds the `ticker.Status` (`ticker.NewStatus`) and a `run` func that resolves `tickerInstruments` to ids (sqlc `InstrumentIDsByKey`) and calls `ticker.Run`.          |
-| 2   | `serve()` step 5 → `startTicker()` | [`marketd/ticker.go`](../../../cmd/marketd/ticker.go)                                                    | Runs `run` in a goroutine with its own cancel. The stop is deferred so it runs before NATS drains.                                                                                                                                  |
-| 3   | `Run`                              | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)                                          | `window()` → `calendar.NextSession` ([`calendar/calendar.go`](../../../internal/market/calendar/calendar.go)), sleeps until the window opens, then `streamSession` with a deadline at the window's end.                            |
-| 4   | `streamSession`                    | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)                                          | `brokerTokens` (ids → Kite tokens via `TokenMap.Token`), wraps `TokenMap.ID` + `Status.tick` + `onTick` + `publisher` into the `Stream`'s callback, calls the `Stream`, waits 1 minute and calls it again on error.               |
+| #   | Function                           | File                                                                                                     | What                                                                                                                                                                                                                                                                    |
+| --- | ---------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `serve()` step 3 → `newTicker()`   | [`marketd/main.go`](../../../cmd/marketd/main.go), [`marketd/ticker.go`](../../../cmd/marketd/ticker.go) | Kite stream for the market-data account (`zerodha.Ticker`); builds the `ticker.Status` (`ticker.NewStatus`) and a `run` func that resolves `tickerInstruments` to ids (sqlc `InstrumentIDsByKey`) and calls `ticker.Run`.                                               |
+| 2   | `serve()` step 5 → `startTicker()` | [`marketd/ticker.go`](../../../cmd/marketd/ticker.go)                                                    | Runs `run` in a goroutine with its own cancel. The stop is deferred so it runs before NATS drains.                                                                                                                                                                      |
+| 3   | `Run`                              | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)                                          | `window()` → `calendar.NextSession` ([`calendar/calendar.go`](../../../internal/market/calendar/calendar.go)), sleeps until the window opens, then `streamSession` with a deadline at the window's end.                                                                 |
+| 4   | `streamSession`                    | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)                                          | `brokerTokens` (ids → Kite tokens via `TokenMap.Token`), wraps `TokenMap.ID` + `Status.tick` + `onTick` + `publisher` into the `Stream`'s callback, calls the `Stream`, waits 1 minute and calls it again on error.                                                     |
 | 5   | `Ticker`                           | [`zerodha/ticker.go`](../../../internal/broker/zerodha/ticker.go)                                        | The `ticker.Stream`: `tickerCredentials` (`account.Store.Get` + `session.Store.Get`, refuses an expired session), `kiteticker` with `OnConnect` (subscribe, full mode) and `OnTick` → `toTick`, passing the Kite token as a string. Returns after 10 failed reconnects. |
-| 6   | `publisher`                        | [`ticker/publish.go`](../../../internal/market/ticker/publish.go)                                        | JSON → `nc.Publish(subject(id))`.                                                                                                                                                                                                   |
-| 7   | `Subscribe`                        | [`ticker/subscribe.go`](../../../internal/market/ticker/subscribe.go)                                    | Used by other binaries (see [live prices](live-prices.md)).                                                                                                                                                                         |
-| 8   | `Status`                           | [`ticker/status.go`](../../../internal/market/ticker/status.go)                                          | `idle`, `streaming`, `retrying`, `tick` (called from `Run`), `Snapshot`.                                                                                                                                                            |
-| 9   | `scheduleJobs()`                   | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go)                                                        | Calls `ticker.ScheduleStatus(ctx, sched, queries, tickerStatus)`.                                                                                                                                                                   |
-| 10  | `ScheduleStatus`                   | [`ticker/statusjob.go`](../../../internal/market/ticker/statusjob.go)                                    | Saves once (start-up fails if the DB is unusable), then every `StatusInterval`; `statusParams` → `UpsertTickerStatus`, keyed by hostname.                                                                                           |
+| 6   | `publisher`                        | [`ticker/publish.go`](../../../internal/market/ticker/publish.go)                                        | JSON → `nc.Publish(subject(id))`.                                                                                                                                                                                                                                       |
+| 7   | `Subscribe`                        | [`ticker/subscribe.go`](../../../internal/market/ticker/subscribe.go)                                    | Used by other binaries (see [live prices](live-prices.md)).                                                                                                                                                                                                             |
+| 8   | `Status`                           | [`ticker/status.go`](../../../internal/market/ticker/status.go)                                          | `idle`, `streaming`, `retrying`, `tick` (called from `Run`), `Snapshot`.                                                                                                                                                                                                |
+| 9   | `scheduleJobs()`                   | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go)                                                        | Calls `ticker.ScheduleStatus(ctx, sched, queries, tickerStatus)`.                                                                                                                                                                                                       |
+| 10  | `ScheduleStatus`                   | [`ticker/statusjob.go`](../../../internal/market/ticker/statusjob.go)                                    | Saves once (start-up fails if the DB is unusable), then every `StatusInterval`; `statusParams` → `UpsertTickerStatus`, keyed by hostname.                                                                                                                               |
 
 **trader**
 
@@ -143,11 +146,13 @@ Columns, subjects and routes: [`reference.md`](../../architecture/reference.md).
 
 ## Config
 
-- `MARKETD_TICKER_USER_ID` (0 = ticker off), `SECRETS_KEY`, `NATS_URL`.
+- `SECRETS_KEY`, `NATS_URL`. The account is chosen in the UI, not in config.
 
 ## Gaps
 
 - Ticks are not stored.
-- Streams one user's Kite session only.
+- Streams one Kite session only; no backup account.
+- Switching the market-data account (or deleting it) takes effect at the
+  next reconnect: a running connection keeps streaming from the old one.
 - `internal/market/calendar/holidays.go` needs the 2027 list when NSE
   publishes it in December.

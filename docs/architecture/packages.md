@@ -57,7 +57,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `cmd/natsd` | Runs the NATS server (with JetStream) that every other binary connects to. |
 | `cmd/trader` | Serves the API and UI and owns migrations. |
 | **broker** | |
-| `broker/account` | Stores each user's broker API credentials, secret encrypted. |
+| `broker/account` | Stores each user's broker API credentials, secret encrypted, and which account the app uses for market data. |
 | `broker/session` | Connects a user's broker account: login, encrypted access token, status and logout. |
 | `broker/zerodha` | Implements login, instruments and the live ticker for Kite Connect; it is the only package that imports gokiteconnect. |
 | **market** | |

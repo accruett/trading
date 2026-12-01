@@ -9,7 +9,8 @@ import { BrokerAccount, BrokerAccountsService, BrokerSession } from './broker-ac
 
 /**
  * One broker's card: API key (pre-filled), secret (always empty), Save and Delete,
- * then the connection state with Connect / Disconnect once credentials are saved.
+ * whether it is the market-data account, then the connection state with
+ * Connect / Disconnect once credentials are saved.
  */
 @Component({
   selector: 'app-broker-card',
@@ -23,7 +24,7 @@ export class BrokerCard {
   readonly broker = input.required<string>();
   readonly account = input<BrokerAccount | undefined>();
   readonly session = input<BrokerSession | undefined>();
-  /** Emitted after a save, delete or disconnect so the page can reload. */
+  /** Emitted after a save, delete, market-data choice or disconnect so the page can reload. */
   readonly changed = output();
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
@@ -69,6 +70,15 @@ export class BrokerCard {
       return;
     }
     this.run(this.svc.remove(this.broker()), 'Delete failed');
+  }
+
+  useForMarketData(): void {
+    if (
+      !confirm(`Stream live ticks from this ${this.broker()} account? It replaces the current one.`)
+    ) {
+      return;
+    }
+    this.run(this.svc.useForMarketData(this.broker()), 'Could not set the market data account');
   }
 
   disconnect(): void {

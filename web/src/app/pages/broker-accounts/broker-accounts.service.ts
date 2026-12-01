@@ -6,6 +6,8 @@ import { Observable } from 'rxjs';
 export interface BrokerAccount {
   broker: string;
   api_key: string;
+  /** The app's market-data account: marketd streams live ticks from it. One per app. */
+  market_data: boolean;
   updated_at: string;
 }
 
@@ -50,6 +52,11 @@ export class BrokerAccountsService {
 
   remove(broker: string): Observable<void> {
     return this.http.delete<void>(`${this.base}/${encodeURIComponent(broker)}`);
+  }
+
+  /** Makes the user's account for broker the app's market-data account, replacing any other. */
+  useForMarketData(broker: string): Observable<void> {
+    return this.http.put<void>(`${this.base}/${encodeURIComponent(broker)}/market-data`, null);
   }
 
   sessions(): Observable<BrokerSessionList> {

@@ -15,6 +15,7 @@ in the same commit as the change.
 | `GET /api/v1/market/quotes`                                                             | session                          | `market/quote`          |
 | `GET /api/v1/market/ticker`                                                             | session                          | `market/ticker`         |
 | `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`         | session                          | `broker/account`        |
+| `PUT /api/v1/broker-accounts/:broker/market-data` (app-wide choice, any user)           | session                          | `broker/account`        |
 | `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker`                 | session                          | `broker/session`        |
 | `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects) | session (redirects when missing) | `broker/session`        |
 | anything else `GET`                                                                     | public                           | `ui` (embedded Angular) |
@@ -94,17 +95,18 @@ erDiagram
   }
 ```
 
-| Migration                  | Adds                                                             |
-| -------------------------- | ---------------------------------------------------------------- |
-| `00001_init`               | TimescaleDB extension                                            |
-| `00002_service_heartbeats` | `service_heartbeats`                                             |
-| `00003_users`              | `users`, `user_sessions`                                         |
-| `00004_broker_accounts`    | `broker_accounts` (secret stored encrypted)                      |
-| `00005_broker_sessions`    | `broker_sessions` (access token stored encrypted)                |
-| `00006_instruments`        | `instruments` with our own id (upserted daily, never deleted; prices in paise), `broker_instruments` (rebuilt per broker daily) |
-| `00007_ticker_status`      | `ticker_status` (marketd's ticker state, overwritten every 15 s) |
-| `00008_candles`            | `candles` keyed by `instruments.id` (hypertable, 7-day chunks; upserted by marketd) |
-| `00009_logs`               | `logs` (hypertable, 1-day chunks, retention policy drops chunks older than 7 days; inserted by trader) |
+| Migration                           | Adds                                                                                                                                                      |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `00001_init`                        | TimescaleDB extension                                                                                                                                     |
+| `00002_service_heartbeats`          | `service_heartbeats`                                                                                                                                      |
+| `00003_users`                       | `users`, `user_sessions`                                                                                                                                  |
+| `00004_broker_accounts`             | `broker_accounts` (secret stored encrypted)                                                                                                               |
+| `00005_broker_sessions`             | `broker_sessions` (access token stored encrypted)                                                                                                         |
+| `00006_instruments`                 | `instruments` with our own id (upserted daily, never deleted; prices in paise), `broker_instruments` (rebuilt per broker daily)                           |
+| `00007_ticker_status`               | `ticker_status` (marketd's ticker state, overwritten every 15 s)                                                                                          |
+| `00008_candles`                     | `candles` keyed by `instruments.id` (hypertable, 7-day chunks; upserted by marketd)                                                                       |
+| `00009_logs`                        | `logs` (hypertable, 1-day chunks, retention policy drops chunks older than 7 days; inserted by trader)                                                    |
+| `00010_broker_accounts_market_data` | `broker_accounts.market_data`: the one account marketd streams ticks from (partial unique index: at most one row true; set on the oldest Zerodha account) |
 
 ## NATS subjects and streams
 
@@ -115,11 +117,11 @@ files in `NATS_STORE_DIR`. Clients dial `NATS_URL`.
 Subjects follow `<domain>.v<N>.<type>[.<qualifier>]`; streams are created by
 `marketd` only.
 
-| Subject                                                           | Kind                   | Publisher                                 | Subscribers                                                                                            | Payload                                                                                                                                                                        |
-| ----------------------------------------------------------------- | ---------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `market.v1.tick.<id>` (`id`: `instruments.id`)                    | core NATS (not stored) | marketd ticker                            | trader (`market/quote`), all instruments via `market.v1.tick.>`; marketd's builder gets ticks in process | `ticker.Tick` JSON: `instrument_id`, `ltp_paise`, `volume`, `oi`, `at` (UTC)                                                                                                           |
-| `system.v1.log.<service>` (`service`: `natsd` `marketd` `trader`) | JetStream `LOGS`       | every binary, `logger.NATSSink` (core publish, no ack; dropped when its queue or the reconnect buffer is full) | trader consumer `trader-log-store` (inserts into `logs`)                                                | one slog JSON record, no trailing newline: `time` (IST, `+05:30`), `level`, `msg`, `service`, `version`, then the record's own keys (`component`, `err`, ...) |
+| Subject                                                           | Kind                   | Publisher                                                                                                      | Subscribers                                                                                              | Payload                                                                                                                                                       |
+| ----------------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `market.v1.tick.<id>` (`id`: `instruments.id`)                    | core NATS (not stored) | marketd ticker                                                                                                 | trader (`market/quote`), all instruments via `market.v1.tick.>`; marketd's builder gets ticks in process | `ticker.Tick` JSON: `instrument_id`, `ltp_paise`, `volume`, `oi`, `at` (UTC)                                                                                  |
+| `system.v1.log.<service>` (`service`: `natsd` `marketd` `trader`) | JetStream `LOGS`       | every binary, `logger.NATSSink` (core publish, no ack; dropped when its queue or the reconnect buffer is full) | trader consumer `trader-log-store` (inserts into `logs`)                                                 | one slog JSON record, no trailing newline: `time` (IST, `+05:30`), `level`, `msg`, `service`, `version`, then the record's own keys (`component`, `err`, ...) |
 
-| Stream    | Subjects             | Storage | Max age | Duplicate window | Consumers                                                                        |
-| --------- | -------------------- | ------- | ------- | ---------------- | -------------------------------------------------------------------------------- |
-| `LOGS`    | `system.v1.log.>`    | file    | 24 h    | unused (no msg id) | `trader-log-store` (durable, explicit ack, 30 s ack wait, max 20 deliveries); capped at 1 GiB, oldest records dropped first |
+| Stream | Subjects          | Storage | Max age | Duplicate window   | Consumers                                                                                                                   |
+| ------ | ----------------- | ------- | ------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `LOGS` | `system.v1.log.>` | file    | 24 h    | unused (no msg id) | `trader-log-store` (durable, explicit ack, 30 s ack wait, max 20 deliveries); capped at 1 GiB, oldest records dropped first |

@@ -58,7 +58,7 @@ func TestStore(t *testing.T) {
 	}
 
 	key := newKey(t)
-	accounts := account.NewStore(queries, key)
+	accounts := account.NewStore(pool, key)
 	store := session.NewStore(queries, key)
 	if err := accounts.Save(ctx, userA, account.Credentials{Broker: "zerodha", APIKey: "key-a", APISecret: "s"}); err != nil {
 		t.Fatalf("save account: %v", err)

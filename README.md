@@ -214,14 +214,29 @@ that they stay up.
 
 Once per server. `<host>` is the server's SSH name (an entry in your
 `~/.ssh/config`, or `user@ip`, with sudo rights); `trade.example.com` stands
-for your domain. First point a DNS A record for the domain at the server's IP.
+for your domain. First:
+
+- **DNS**: point an A record for the domain at the server's IP.
+- **Cloud firewall**: most providers also filter traffic before it reaches the
+  server (security group, firewall rules), often allowing only SSH. Allow
+  inbound TCP 80 and 443 there. Without it the site just keeps loading and
+  Caddy cannot get its certificate.
+
 Then use option A, or option B to do the same by hand.
 
 #### Option A: make, from your machine
 
-Needs SSH access from your machine with a key and a user with sudo rights on
-the server. An entry in `~/.ssh/config` gives the server a short name to use
-as `host=`:
+Needs SSH login with your key and a user with sudo rights on the server.
+Once, from your machine:
+
+```bash
+ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519   # create a key if you have none
+ssh-copy-id ubuntu@203.0.113.10                     # adds it to the server's ~/.ssh/authorized_keys
+ssh ubuntu@203.0.113.10                             # should log in without the server password
+```
+
+`ssh-copy-id` asks for the server password one last time. Then an entry in
+`~/.ssh/config` gives the server a short name to use as `host=`:
 
 ```
 Host trading-test
@@ -278,7 +293,6 @@ file is kept, everything else is brought back to the state below.
    | `HTTP_ADDR`              | `127.0.0.1:8080` (only Caddy reaches it)                         |
    | `MARKETD_HEALTH_ADDR`    | `127.0.0.1:8081`                                                 |
    | `SECRETS_KEY`            | fresh key: `openssl rand -base64 32` (never reuse the dev one)   |
-   | `MARKETD_TICKER_USER_ID` | `0` for now (set under [Start candle building](#start-candle-building)) |
 
 4. **Postgres** (also rerun after `deploy/docker-compose.yml` changes; copy it again first):
 
@@ -334,10 +348,10 @@ are restored from Postgres).
    URL `https://trade.example.com/api/v1/broker-sessions/zerodha/callback`
    (one app per redirect URL, so use a separate app from your local one).
 2. In the UI: Settings → Brokers, save its API key and secret, then Connect.
-3. Find your user id with `sudo trader-cli user list`, set
-   `MARKETD_TICKER_USER_ID=<id>` in `/etc/trading/trading.env`, then
-   `sudo systemctl restart marketd`.
-4. Kite tokens expire daily at 06:00 IST: click Connect again each trading day
+   The first account saved in the app streams the live ticks (badge "Market
+   data"); with several users, "Use for market data" on another user's card
+   switches it at the ticker's next reconnect.
+3. Kite tokens expire daily at 06:00 IST: click Connect again each trading day
    before 09:10. marketd picks up the new session without a restart.
 
 Check it during market hours:

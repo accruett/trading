@@ -123,7 +123,8 @@ On shutdown the ticker stops first, then the snapshotter does a final flush
 
 ## Config
 
-- Ticks only arrive when the ticker runs (`MARKETD_TICKER_USER_ID`).
+- Ticks only arrive while the market-data account has a live Kite session
+  (see [ticker](ticker.md)).
 
 ## Gaps
 

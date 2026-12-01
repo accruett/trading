@@ -29,6 +29,7 @@ describe('BrokerAccountsService', () => {
         {
           broker: 'zerodha',
           api_key: 'k',
+          market_data: true,
           updated_at: '2026-11-02T04:30:00Z',
         },
       ],
@@ -53,6 +54,13 @@ describe('BrokerAccountsService', () => {
     svc.remove('zerodha').subscribe();
     const req = http.expectOne('/api/v1/broker-accounts/zerodha');
     expect(req.request.method).toBe('DELETE');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('useForMarketData puts to the market-data route', () => {
+    svc.useForMarketData('zerodha').subscribe();
+    const req = http.expectOne('/api/v1/broker-accounts/zerodha/market-data');
+    expect(req.request.method).toBe('PUT');
     req.flush(null, { status: 204, statusText: 'No Content' });
   });
 
