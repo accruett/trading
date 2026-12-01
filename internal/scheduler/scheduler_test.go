@@ -47,6 +47,28 @@ func TestEveryRunsRepeatedly(t *testing.T) {
 	s.Stop()
 }
 
+func TestOnceRunsOnceOnStart(t *testing.T) {
+	s := newScheduler(t)
+	var runs atomic.Int32
+	if err := s.Once("once", func(context.Context) error {
+		runs.Add(1)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if runs.Load() != 0 {
+		t.Fatal("ran before Start")
+	}
+	s.Start()
+	waitFor(t, 2*time.Second, func() bool { return runs.Load() == 1 })
+	time.Sleep(50 * time.Millisecond)
+	s.Stop()
+	if n := runs.Load(); n != 1 {
+		t.Errorf("runs = %d, want 1", n)
+	}
+}
+
 func TestStopCancelsJobContext(t *testing.T) {
 	s := newScheduler(t)
 	started := make(chan struct{})

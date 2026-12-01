@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -48,20 +49,29 @@ func newTicker(cfg config.Marketd, pool *pgxpool.Pool, nc *nats.Conn, tm *instru
 	return status, func(ctx context.Context) {
 		// Resolved once, after the first instruments sync (the ticker starts
 		// after scheduleJobs). Missing ones need a restart to be picked up.
-		ids, err := queries.InstrumentIDsByKey(ctx, db.InstrumentIDsByKeyParams{
-			Broker: zerodha.BrokerName,
-			Keys:   tickerInstruments,
-		})
+		ids, err := instrumentIDs(ctx, queries, tickerLog)
 		if err != nil {
-			tickerLog.Error("ticker: resolve instruments, not started", "err", err)
+			tickerLog.Error("ticker: not started", "err", err)
 			return
-		}
-		if len(ids) != len(tickerInstruments) {
-			tickerLog.Warn("ticker: some instruments not found",
-				"found", len(ids), "want", len(tickerInstruments))
 		}
 		ticker.Run(ctx, stream, ids, tm, nc, status, time.Minute, onTick, tickerLog)
 	}
+}
+
+// instrumentIDs resolves tickerInstruments to instrument ids, warning about
+// any not found. The ticker and the candle history sync both use it.
+func instrumentIDs(ctx context.Context, queries *db.Queries, log *slog.Logger) ([]int64, error) {
+	ids, err := queries.InstrumentIDsByKey(ctx, db.InstrumentIDsByKeyParams{
+		Broker: zerodha.BrokerName,
+		Keys:   tickerInstruments,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("resolve instruments: %w", err)
+	}
+	if len(ids) != len(tickerInstruments) {
+		log.Warn("some instruments not found", "found", len(ids), "want", len(tickerInstruments))
+	}
+	return ids, nil
 }
 
 // startTicker runs run in a goroutine and returns a stop func that cancels it

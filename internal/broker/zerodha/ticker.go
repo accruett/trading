@@ -34,7 +34,7 @@ func Ticker(accounts *account.Store, sessions *session.Store, log *slog.Logger) 
 		if err != nil {
 			return err
 		}
-		apiKey, accessToken, err := tickerCredentials(ctx, accounts, sessions)
+		apiKey, accessToken, err := marketDataCredentials(ctx, accounts, sessions)
 		if err != nil {
 			return err
 		}
@@ -126,29 +126,29 @@ func parseTokens(tokens []string) ([]uint32, error) {
 	return out, nil
 }
 
-// tickerCredentials returns the market-data account's API key and a live
-// access token.
-func tickerCredentials(ctx context.Context, accounts *account.Store, sessions *session.Store) (apiKey, accessToken string, err error) {
+// marketDataCredentials returns the market-data account's API key and a live
+// access token, for the ticker and the historical API.
+func marketDataCredentials(ctx context.Context, accounts *account.Store, sessions *session.Store) (apiKey, accessToken string, err error) {
 	userID, err := accounts.MarketDataUser(ctx, BrokerName)
 	if errors.Is(err, account.ErrNotFound) {
-		return "", "", errors.New("kite ticker: no market data account, choose one under Settings → Brokers")
+		return "", "", errors.New("kite market data: no market data account, choose one under Settings → Brokers")
 	}
 	if err != nil {
-		return "", "", fmt.Errorf("kite ticker: %w", err)
+		return "", "", fmt.Errorf("kite market data: %w", err)
 	}
 	creds, err := accounts.Get(ctx, userID, BrokerName)
 	if err != nil {
-		return "", "", fmt.Errorf("kite ticker credentials: %w", err)
+		return "", "", fmt.Errorf("kite market data credentials: %w", err)
 	}
 	sess, err := sessions.Get(ctx, userID, BrokerName)
 	if errors.Is(err, session.ErrNoSession) {
-		return "", "", errors.New("kite ticker: not connected, log in to Kite from the UI")
+		return "", "", errors.New("kite market data: not connected, log in to Kite from the UI")
 	}
 	if err != nil {
-		return "", "", fmt.Errorf("kite ticker session: %w", err)
+		return "", "", fmt.Errorf("kite market data session: %w", err)
 	}
 	if !time.Now().Before(sess.ExpiresAt) {
-		return "", "", fmt.Errorf("kite ticker: session expired at %s, log in to Kite from the UI",
+		return "", "", fmt.Errorf("kite market data: session expired at %s, log in to Kite from the UI",
 			sess.ExpiresAt.Format(time.RFC3339))
 	}
 	return creds.APIKey, sess.AccessToken, nil

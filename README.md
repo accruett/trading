@@ -100,7 +100,7 @@ internal/                features under <domain>/<feature>, shared infrastructur
   broker/                everything about broker connections
     account/             per-user broker API credentials (secret encrypted) + /api/v1/broker-accounts
     session/             broker login/callback, encrypted access token, connection status + /api/v1/broker-sessions
-    zerodha/             Kite Connect: login URL, callback, revoke, public instruments file (only gokiteconnect importer)
+    zerodha/             Kite Connect: login URL, callback, revoke, public instruments file, ticker, historical candles (only gokiteconnect importer)
   config/                typed env config per binary, IST location
   crypt/                 encrypts small secrets at rest with SECRETS_KEY
   db/                    everything Postgres:
@@ -112,7 +112,7 @@ internal/                features under <domain>/<feature>, shared infrastructur
   logger/                slog setup: stdout + NATS sink, LOGS JetStream stream (marketd)
   market/                everything about market data
     calendar/            NSE/BSE trading days and session times (IST)
-    candle/              OHLCV candles from live ticks, upserted every second (marketd)
+    candle/              OHLCV candles from live ticks, upserted every second; daily broker history sync (marketd)
     instrument/          platform instruments + broker token mappings, daily sync job (marketd)
     quote/               latest price per instrument in trader's memory + /api/v1/market/quotes
     ticker/              live ticks: broker websocket → NATS (marketd), Subscribe for consumers
@@ -157,7 +157,8 @@ The UI at `:8080` is whatever was last copied into `internal/ui/dist`; run
 registered route at startup.
 
 To connect Zerodha, create your own Kite Connect app (this repo ships no API
-keys) at <https://developers.kite.trade>
+keys) at <https://developers.kite.trade> on the paid Connect plan (the free
+Personal plan has no live or historical market data)
 with redirect URL `http://localhost:8080/api/v1/broker-sessions/zerodha/callback`
 (your host in production), save its API key and secret under Settings → Brokers,
 then click Connect. Kite access tokens expire daily at 06:00 IST.
@@ -344,7 +345,8 @@ are restored from Postgres).
 
 ### Start candle building
 
-1. Create a Kite Connect app at <https://developers.kite.trade> with redirect
+1. Create a Kite Connect app (paid Connect plan, for live and historical
+   data) at <https://developers.kite.trade> with redirect
    URL `https://trade.example.com/api/v1/broker-sessions/zerodha/callback`
    (one app per redirect URL, so use a separate app from your local one).
 2. In the UI: Settings → Brokers, save its API key and secret, then Connect.
@@ -353,6 +355,9 @@ are restored from Postgres).
    switches it at the ticker's next reconnect.
 3. Kite tokens expire daily at 06:00 IST: click Connect again each trading day
    before 09:10. marketd picks up the new session without a restart.
+4. Candle history (up to 10 years of 1d, 60 days of 1m) loads when marketd
+   starts with a live Kite session, else at the daily 16:00 IST sync, which
+   also replaces the day's tick-built candles with Kite's.
 
 Check it during market hours:
 

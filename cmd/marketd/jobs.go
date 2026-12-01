@@ -17,7 +17,7 @@ import (
 
 // scheduleJobs registers every marketd background job on sched. The caller
 // starts sched afterwards and defers its Stop.
-func scheduleJobs(ctx context.Context, sched *scheduler.Scheduler, pool *pgxpool.Pool, queries *db.Queries, tickerStatus *ticker.Status, tm *instrument.TokenMap, candleBuilder *candle.Builder, log *slog.Logger) error {
+func scheduleJobs(ctx context.Context, sched *scheduler.Scheduler, pool *pgxpool.Pool, queries *db.Queries, tickerStatus *ticker.Status, tm *instrument.TokenMap, candleBuilder *candle.Builder, history candle.HistoryFetcher, log *slog.Logger) error {
 	if err := heartbeat.Schedule(ctx, sched, queries, "marketd"); err != nil {
 		return err
 	}
@@ -28,6 +28,14 @@ func scheduleJobs(ctx context.Context, sched *scheduler.Scheduler, pool *pgxpool
 		return err
 	}
 	if err := candle.ScheduleSession(sched, candleBuilder, log); err != nil {
+		return err
+	}
+	// After the instruments sync, so the ids resolve and tm has their tokens.
+	ids, err := instrumentIDs(ctx, queries, log)
+	if err != nil {
+		return err
+	}
+	if err := candle.ScheduleHistory(sched, queries, history, tm, ids, log); err != nil {
 		return err
 	}
 	return nil

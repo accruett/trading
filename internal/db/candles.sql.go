@@ -10,6 +10,28 @@ import (
 	"time"
 )
 
+const latestCandleBefore = `-- name: LatestCandleBefore :one
+SELECT start_at FROM candles
+WHERE instrument_id = $1 AND timeframe = $2 AND start_at < $3
+ORDER BY start_at DESC
+LIMIT 1
+`
+
+type LatestCandleBeforeParams struct {
+	InstrumentID int64
+	Timeframe    string
+	Before       time.Time
+}
+
+// Start of the newest stored candle of one instrument and timeframe before
+// @before, where the history sync starts its next fetch.
+func (q *Queries) LatestCandleBefore(ctx context.Context, arg LatestCandleBeforeParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, latestCandleBefore, arg.InstrumentID, arg.Timeframe, arg.Before)
+	var start_at time.Time
+	err := row.Scan(&start_at)
+	return start_at, err
+}
+
 const listSessionCandles = `-- name: ListSessionCandles :many
 SELECT instrument_id, timeframe, start_at, open_paise, high_paise, low_paise, close_paise, volume FROM candles
 WHERE start_at >= $1 AND start_at < $2

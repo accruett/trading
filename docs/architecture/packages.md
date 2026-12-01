@@ -35,9 +35,11 @@ flowchart LR
   internal_broker_session --> internal_user_auth
   internal_broker_zerodha --> internal_broker_account
   internal_broker_zerodha --> internal_broker_session
+  internal_broker_zerodha --> internal_market_candle
   internal_broker_zerodha --> internal_market_instrument
   internal_broker_zerodha --> internal_market_ticker
   internal_market_candle --> internal_market_calendar
+  internal_market_candle --> internal_market_instrument
   internal_market_candle --> internal_market_ticker
   internal_market_quote --> internal_market_ticker
   internal_market_ticker --> internal_market_calendar
@@ -59,10 +61,10 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | **broker** | |
 | `broker/account` | Stores each user's broker API credentials, secret encrypted, and which account the app uses for market data. |
 | `broker/session` | Connects a user's broker account: login, encrypted access token, status and logout. |
-| `broker/zerodha` | Implements login, instruments and the live ticker for Kite Connect; it is the only package that imports gokiteconnect. |
+| `broker/zerodha` | Implements login, instruments, the live ticker and historical candles for Kite Connect; it is the only package that imports gokiteconnect. |
 | **market** | |
 | `market/calendar` | Knows NSE/BSE trading days and session times (IST), including holidays and special sessions such as Muhurat trading. |
-| `market/candle` | Builds OHLCV candles from live ticks and upserts them into the candles table every second. |
+| `market/candle` | Builds OHLCV candles from live ticks and upserts them into the candles table every second, and overwrites them with the broker's historical candles daily. |
 | `market/instrument` | Keeps the platform's instruments in Postgres: one row per contract with our own id, and each broker's token mapped onto it, synced daily from the broker's Fetcher. |
 | `market/quote` | Keeps each instrument's latest tick in trader's memory (not stored: empty after a restart). |
 | `market/ticker` | Streams live broker ticks onto NATS during trading sessions (marketd) and decodes them for consumers (Subscribe, trader). |

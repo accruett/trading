@@ -18,3 +18,11 @@ WHERE (candles.open_paise, candles.high_paise, candles.low_paise,
 -- Every stored candle of one session, so a restarted marketd can carry on its forming candles.
 SELECT * FROM candles
 WHERE start_at >= @open_at AND start_at < @close_at;
+
+-- name: LatestCandleBefore :one
+-- Start of the newest stored candle of one instrument and timeframe before
+-- @before, where the history sync starts its next fetch.
+SELECT start_at FROM candles
+WHERE instrument_id = @instrument_id AND timeframe = @timeframe AND start_at < @before
+ORDER BY start_at DESC
+LIMIT 1;

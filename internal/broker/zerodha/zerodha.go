@@ -1,5 +1,6 @@
-// Package zerodha implements login, instruments and the live ticker for Kite
-// Connect; it is the only package that imports gokiteconnect.
+// Package zerodha implements login, instruments, the live ticker and
+// historical candles for Kite Connect; it is the only package that imports
+// gokiteconnect.
 package zerodha
 
 import (

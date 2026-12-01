@@ -53,6 +53,12 @@ func (s *Scheduler) Every(name string, d time.Duration, fn JobFunc) error {
 	return s.add(name, gocron.DurationJob(d), fn)
 }
 
+// Once registers fn to run a single time, as soon as the scheduler starts.
+// Stop cancels and waits for it like any other job.
+func (s *Scheduler) Once(name string, fn JobFunc) error {
+	return s.add(name, gocron.OneTimeJob(gocron.OneTimeJobStartImmediately()), fn)
+}
+
 // Start begins running jobs. It does not block.
 func (s *Scheduler) Start() {
 	s.s.Start()

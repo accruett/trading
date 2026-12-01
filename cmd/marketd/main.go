@@ -15,6 +15,8 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/accruett/trading/internal/broker/account"
+	"github.com/accruett/trading/internal/broker/session"
 	"github.com/accruett/trading/internal/broker/zerodha"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
@@ -109,7 +111,9 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logSink *l
 		return err
 	}
 	defer sched.Stop()
-	if err := scheduleJobs(ctx, sched, pool, queries, tickerStatus, tm, candleBuilder, log); err != nil {
+	key := cfg.SecretsKey.Key()
+	history := zerodha.History(account.NewStore(pool, key), session.NewStore(queries, key))
+	if err := scheduleJobs(ctx, sched, pool, queries, tickerStatus, tm, candleBuilder, history, log); err != nil {
 		return err
 	}
 	sched.Start()
