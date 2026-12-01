@@ -185,54 +185,200 @@ Hard rules and code conventions are in [`CLAUDE.md`](CLAUDE.md).
 All settings are environment variables, documented in [`.env.example`](.env.example).
 In production they come from `/etc/trading/trading.env` (systemd).
 
-## Deployment (systemd)
+## Deployment
+
+One Ubuntu 24.04 server runs everything: the three binaries as systemd
+services, Postgres in Docker and Caddy in front for HTTPS. Releases are built
+on your machine (`make build`: static binaries, UI embedded in trader) and
+copied over SSH; the server needs no Go or Node.
+
+```
+your machine                         server
+make deploy host=… ──rsync──▶ ~/trading-release/ ──release.sh──▶ /opt/trading/bin/
+                                                                 /etc/systemd/system/*.service
+Caddy :443 ──▶ trader 127.0.0.1:8080        env: /etc/trading/trading.env (mode 600)
+Postgres (docker) 127.0.0.1:5432            data: /var/lib/trading (NATS), docker volume (Postgres)
+```
+
+Both automated steps run with `make` from your machine: `make server-setup` runs
+`deploy/setup.sh` once per server, and `make deploy` runs `deploy/release.sh`
+for every release. Each copies its script to the server with `rsync` and runs
+it with `sudo` over `ssh`.
+
+`deploy/release.sh` runs on the server as root: it applies migrations with
+the new trader (`trader migrate up`), installs the binaries of the services
+being restarted and the systemd units, restarts those services and checks
+that they stay up.
+
+### First-time server setup
+
+Once per server. `<host>` is the server's SSH name (an entry in your
+`~/.ssh/config`, or `user@ip`, with sudo rights); `trade.example.com` stands
+for your domain. First point a DNS A record for the domain at the server's IP.
+Then use option A, or option B to do the same by hand.
+
+#### Option A: make, from your machine
+
+Needs SSH access from your machine with a key and a user with sudo rights on
+the server. An entry in `~/.ssh/config` gives the server a short name to use
+as `host=`:
+
+```
+Host trading-test
+    HostName 203.0.113.10
+    User ubuntu
+```
 
 ```bash
-# once
-sudo useradd --system --home /var/lib/trading --shell /usr/sbin/nologin trading
-sudo mkdir -p /opt/trading/bin /etc/trading
-sudo install -m 600 -o root -g root .env.example /etc/trading/trading.env   # then edit it
-sudo cp deploy/systemd/*.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable natsd marketd trader
-
-# every release (outside market hours if natsd or marketd changes)
-make build
-sudo install -m 755 bin/natsd bin/marketd bin/trader /opt/trading/bin/
-# same user and env file as the services
-sudo systemd-run --uid=trading --gid=trading -p EnvironmentFile=/etc/trading/trading.env \
-  --pipe --wait /opt/trading/bin/trader migrate up
-sudo systemctl restart natsd      # rarely; every client drops and reconnects
-sudo systemctl restart marketd    # only when needed
-sudo systemctl restart trader
+make server-setup host=<host> domain=trade.example.com   # steps 1-6 below
+make deploy host=<host>                                  # step 7
+make server-user host=<host> email=you@example.com       # step 8
 ```
 
-Postgres runs from `deploy/docker-compose.yml` (or a managed instance; point `DB_URL` at it).
+`server-setup` copies `deploy/setup.sh` (and the files it needs) to the
+server and runs it with sudo. It generates `PG_PASSWORD` and `SECRETS_KEY` on
+the server, so they never leave it. Running it again is safe: an existing env
+file is kept, everything else is brought back to the state below.
 
-### Production checklist
+#### Option B: by hand, on the server
 
-The defaults are for local development. Before exposing a server:
+1. **Packages and firewall** (if SSH listens on another port, allow that port instead of 22):
 
-- **Secrets**: set a strong `PG_PASSWORD` (and the same in `DB_URL`), and a fresh
-  `SECRETS_KEY` (`openssl rand -base64 32`). Keep `/etc/trading/trading.env` mode 600.
-- **HTTPS is required**: in prod the session cookies are `Secure`, so login does
-  not work over plain HTTP. Put a reverse proxy (Caddy, nginx) with a TLS
-  certificate in front of the trader.
-- **Bind to localhost**: set `HTTP_ADDR=127.0.0.1:8080` and
-  `MARKETD_HEALTH_ADDR=127.0.0.1:8081` so only the proxy reaches the apps.
-  Postgres and NATS (client port and the `:8222` monitoring port) already
-  listen on `127.0.0.1` only.
-- **Firewall**: open only SSH (ideally limited to your IP), 80 and 443.
-- **Kite redirect URL**: `https://<your-host>/api/v1/broker-sessions/zerodha/callback`.
-- **Backups**: snapshot the Postgres volume or run `pg_dump` on a schedule.
+   ```bash
+   sudo apt update && sudo apt install -y docker.io docker-compose-v2 caddy rsync
+   sudo ufw allow 22/tcp && sudo ufw allow 80,443/tcp && sudo ufw enable
+   ```
 
-Minimal Caddy example (gets and renews the certificate automatically):
+2. **User and directories**:
 
+   ```bash
+   sudo useradd --system --home /var/lib/trading --shell /usr/sbin/nologin trading
+   sudo mkdir -p /opt/trading/bin /etc/trading
+   ```
+
+3. **Config**: from your machine,
+   `scp .env.example deploy/docker-compose.yml deploy/trader-cli <host>:`, then on the server:
+
+   ```bash
+   sudo install -m 600 .env.example /etc/trading/trading.env
+   sudo nano /etc/trading/trading.env
+   ```
+
+   Change these (the env file overrides the defaults in the systemd units):
+
+   | Setting                  | Server value                                                     |
+   | ------------------------ | ---------------------------------------------------------------- |
+   | `APP_ENV`                | `prod` (Secure cookies, so login needs HTTPS)                    |
+   | `LOG_LEVEL`              | `info`                                                           |
+   | `LOG_FORMAT`             | `json`                                                           |
+   | `PG_PASSWORD`            | strong password: `openssl rand -hex 24`                          |
+   | `PG_PORT`                | `5432`                                                           |
+   | `DB_URL`                 | `postgres://trading:<PG_PASSWORD>@localhost:5432/trading?sslmode=disable` |
+   | `NATS_STORE_DIR`         | `/var/lib/trading/nats`                                          |
+   | `HTTP_ADDR`              | `127.0.0.1:8080` (only Caddy reaches it)                         |
+   | `MARKETD_HEALTH_ADDR`    | `127.0.0.1:8081`                                                 |
+   | `SECRETS_KEY`            | fresh key: `openssl rand -base64 32` (never reuse the dev one)   |
+   | `MARKETD_TICKER_USER_ID` | `0` for now (set under [Start candle building](#start-candle-building)) |
+
+4. **Postgres** (also rerun after `deploy/docker-compose.yml` changes; copy it again first):
+
+   ```bash
+   sudo install -m 644 docker-compose.yml /opt/trading/docker-compose.yml
+   sudo docker compose --env-file /etc/trading/trading.env -f /opt/trading/docker-compose.yml up -d --wait
+   ```
+
+5. **Caddy**: replace `/etc/caddy/Caddyfile` with the lines below, then
+   `sudo systemctl reload caddy`. Caddy gets and renews the TLS certificate
+   on its own.
+
+   ```
+   trade.example.com {
+       reverse_proxy 127.0.0.1:8080
+   }
+   ```
+
+6. **Admin command helper**: `sudo install -m 755 trader-cli /usr/local/bin/`.
+   `sudo trader-cli <command>` runs a trader command as the `trading` user
+   with the service env (see `deploy/trader-cli`).
+
+7. **First release**: from your machine, `make deploy host=<host>` (see below).
+   It also enables the services to start on boot.
+
+8. **App user**: on the server, `sudo trader-cli user create --email you@example.com`
+   (asks for the password), then log in at `https://trade.example.com`.
+
+### Every release
+
+From your machine, on a clean checkout of what you want to ship:
+
+```bash
+make deploy host=<host>                     # all three services
+make deploy host=<host> services=trader     # UI/API only
+make deploy host=<host> services="marketd trader"
 ```
-trade.example.com {
-    reverse_proxy 127.0.0.1:8080
-}
+
+It asks for your sudo password once on the server. Migrations always run
+first; if they fail, nothing is installed. Then only the binaries of the
+services in `services` are installed and restarted, and each must still be
+running 15 s later, or the release reports failure.
+
+During market hours deploy only `services=trader`, and only when the release
+has no new migration: a migration changes the schema under the running
+marketd. Restart natsd and marketd outside market hours: a natsd restart drops
+every client for a moment and a marketd restart pauses ticks (forming candles
+are restored from Postgres).
+
+### Start candle building
+
+1. Create a Kite Connect app at <https://developers.kite.trade> with redirect
+   URL `https://trade.example.com/api/v1/broker-sessions/zerodha/callback`
+   (one app per redirect URL, so use a separate app from your local one).
+2. In the UI: Settings → Brokers, save its API key and secret, then Connect.
+3. Find your user id with `sudo trader-cli user list`, set
+   `MARKETD_TICKER_USER_ID=<id>` in `/etc/trading/trading.env`, then
+   `sudo systemctl restart marketd`.
+4. Kite tokens expire daily at 06:00 IST: click Connect again each trading day
+   before 09:10. marketd picks up the new session without a restart.
+
+Check it during market hours:
+
+```bash
+curl -s 127.0.0.1:8081/readyz                     # marketd ready
+journalctl -u marketd -f                          # ticker connect, errors
+sudo docker exec -it -e PGTZ=Asia/Kolkata trading-pg psql -U trading -d trading \
+  -c "select timeframe, count(*), max(start_at) from candles group by 1 order by 1"
 ```
+
+### Operating
+
+```bash
+systemctl status natsd marketd trader             # running? since when?
+journalctl -u trader -f                           # follow logs (also: natsd, marketd)
+journalctl -u marketd --since "09:00" -p warning  # warnings and errors only
+/opt/trading/bin/trader version                   # deployed version and commit
+sudo trader-cli migrate status
+sudo docker exec -it -e PGTZ=Asia/Kolkata trading-pg psql -U trading -d trading
+```
+
+Rollback: check out the previous commit and `make deploy` it.
+
+Reset the database (development phase, after a migration was edited in place;
+`migrate down` is refused when `APP_ENV=prod`). This deletes all data,
+including users and broker keys:
+
+```bash
+sudo systemctl stop trader marketd
+sudo docker compose --env-file /etc/trading/trading.env -f /opt/trading/docker-compose.yml down -v
+sudo docker compose --env-file /etc/trading/trading.env -f /opt/trading/docker-compose.yml up -d --wait
+# then from your machine: make deploy host=<host>, and redo step 8 and "Start candle building"
+```
+
+### Before real money
+
+The test server only builds ticks and candles. Before it trades:
+
+- **SSH**: key-only login (`PasswordAuthentication no`), ideally limited to your IP.
+- **Backups**: `pg_dump` on a schedule, copied off the server.
 
 ## Disclaimer
 

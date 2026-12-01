@@ -1,4 +1,4 @@
-# Install: see README "Deployment (systemd)".
+# Installed by deploy/release.sh (`make deploy`); see README "Deployment".
 # trader does not depend on natsd: it starts and serves the UI/API while
 # natsd is down and reconnects to NATS when it comes back.
 [Unit]

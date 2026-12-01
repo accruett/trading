@@ -1,4 +1,4 @@
-# Install: see README "Deployment (systemd)".
+# Installed by deploy/release.sh (`make deploy`); see README "Deployment".
 [Unit]
 Description=Accruett natsd (NATS server + JetStream)
 Wants=network-online.target

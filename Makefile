@@ -22,7 +22,7 @@ EMBED_DIR := internal/ui/dist
 
 .PHONY: help up down pgadmin db-shell migrate-up migrate-down migrate-status migration \
         sqlc sqlc-check arch arch-check web web-dev web-test build build-go dev run-natsd run-marketd run-trader debug-trader \
-        fmt lint test test-integration check security-check clean
+        server-setup deploy server-user fmt lint test test-integration check security-check clean
 
 help: ## list targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -105,6 +105,23 @@ run-trader: ## run trader from source
 
 debug-trader: ## run trader under the Delve debugger (set breakpoints at the (dlv) prompt)
 	$(DLV) debug ./cmd/trader
+
+# ---------- deploy ----------
+services ?= natsd marketd trader
+
+server-setup: ## first-time server setup over SSH: make server-setup host=<ssh-host> domain=<domain>
+	@test -n "$(host)" -a -n "$(domain)" || (echo 'usage: make server-setup host=<ssh-host> domain=<domain>'; exit 1)
+	rsync -az deploy/setup.sh deploy/trader-cli deploy/docker-compose.yml .env.example $(host):trading-setup/
+	ssh -t $(host) sudo sh trading-setup/setup.sh $(domain)
+
+deploy: build ## build, ship to a server, migrate, restart: make deploy host=<ssh-host> [services=trader]
+	@test -n "$(host)" || (echo 'usage: make deploy host=<ssh-host> [services="natsd marketd trader"]'; exit 1)
+	rsync -az --delete bin/natsd bin/marketd bin/trader deploy/release.sh deploy/systemd $(host):trading-release/
+	ssh -t $(host) sudo sh trading-release/release.sh $(services)
+
+server-user: ## create an app user on the server: make server-user host=<ssh-host> email=<email>
+	@test -n "$(host)" -a -n "$(email)" || (echo 'usage: make server-user host=<ssh-host> email=<email>'; exit 1)
+	ssh -t $(host) sudo trader-cli user create --email $(email)
 
 # ---------- quality ----------
 fmt: ## format code (gofmt + goimports grouping)

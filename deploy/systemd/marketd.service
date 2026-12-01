@@ -1,4 +1,4 @@
-# Install: see README "Deployment (systemd)".
+# Installed by deploy/release.sh (`make deploy`); see README "Deployment".
 [Unit]
 Description=Accruett marketd (market data)
 Wants=network-online.target natsd.service

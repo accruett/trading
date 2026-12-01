@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs a trader command on the server the way the services run: as the
+# trading user, with /etc/trading/trading.env. --pty lets it ask for input.
+# usage: sudo trader-cli user list
+exec systemd-run --uid=trading --gid=trading -p EnvironmentFile=/etc/trading/trading.env \
+  --pty --wait --quiet /opt/trading/bin/trader "$@"
