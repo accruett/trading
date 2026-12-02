@@ -3,5 +3,6 @@
 }
 
 .chart {
-  height: 480px;
+  // Shorter on phones, so the filters and the chart fit one screen.
+  height: clamp(280px, 60vh, 480px);
 }

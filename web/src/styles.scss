@@ -358,9 +358,10 @@ input:not(.mat-mdc-input-element) {
   }
 }
 
-// ---- buttons: <button> is primary; .secondary, .danger, .kill variants
+// ---- buttons: <button> is primary; .secondary, .danger, .kill variants.
+// Material's own buttons (mat-button, button toggles) keep their styles.
 
-button:not(.mat-mdc-button-base),
+button:not(.mat-mdc-button-base, .mat-button-toggle-button),
 a.button {
   display: inline-flex;
   align-items: center;

@@ -1,11 +1,17 @@
 :host {
   display: flex;
-  flex-wrap: wrap;
   min-height: 100vh;
 }
 .sidebar {
   flex: 0 0 248px;
   box-sizing: border-box;
+  // Stays in view while the page scrolls.
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--nav-active) transparent;
   background: var(--nav-bg);
   color: var(--nav-text);
   display: flex;
@@ -115,13 +121,64 @@ main {
   display: flex;
   flex-direction: column;
 }
+// Top bar and backdrop exist only for the drawer on narrow screens.
+.topbar,
+.backdrop {
+  display: none;
+}
 @media (max-width: 860px) {
-  .sidebar {
-    flex-basis: 100%;
+  :host {
+    flex-direction: column;
   }
-  .groups {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 12px 20px;
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding: 6px 12px 6px 6px;
+    background: var(--nav-bg);
+    color: var(--nav-text);
+  }
+  button.menu {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--nav-text);
+  }
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 20;
+    width: min(280px, 85vw);
+    height: auto;
+    transform: translateX(-100%);
+    // Hidden, not just off screen, so its links are not tabbable while closed.
+    visibility: hidden;
+    transition:
+      transform 0.2s ease,
+      visibility 0.2s;
+  }
+  .sidebar.open {
+    transform: none;
+    visibility: visible;
+  }
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    background: rgb(0 0 0 / 45%);
+  }
+  main {
+    flex: 1 1 auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
   }
 }
