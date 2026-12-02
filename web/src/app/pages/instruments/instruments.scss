@@ -1,0 +1,17 @@
+.pad {
+  padding: 12px 16px;
+}
+
+.search {
+  display: flex;
+  padding: 16px 16px 4px;
+
+  .grow {
+    flex: 1 1 320px;
+    max-width: 560px;
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}

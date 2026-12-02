@@ -30,12 +30,8 @@ func scheduleJobs(ctx context.Context, sched *scheduler.Scheduler, pool *pgxpool
 	if err := candle.ScheduleSession(sched, candleBuilder, log); err != nil {
 		return err
 	}
-	// After the instruments sync, so the ids resolve and tm has their tokens.
-	ids, err := instrumentIDs(ctx, queries, log)
-	if err != nil {
-		return err
-	}
-	if err := candle.ScheduleHistory(sched, queries, history, tm, ids, log); err != nil {
+	// After the instruments sync, so tm has the universe's tokens.
+	if err := candle.ScheduleHistory(sched, queries, history, tm, queries.UniverseIDs, log); err != nil {
 		return err
 	}
 	return nil

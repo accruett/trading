@@ -6,6 +6,7 @@ package ticker
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -43,13 +44,21 @@ type Tick struct {
 // the read goroutine: keep it fast.
 type Stream func(ctx context.Context, tokens []string, onTick func(token string, t Tick)) error
 
-// Run streams ticks for the instruments ids onto nc during each session
-// window (connectLead before pre-open to disconnectLag after the close) until
-// ctx is cancelled. tm translates between ids and the broker's tokens.
+// IDs returns the instruments to subscribe to, as platform ids. Run calls it
+// before every connect, so a changed list applies from the next one.
+type IDs func(ctx context.Context) ([]int64, error)
+
+// errNoInstruments is the status error while there is nothing to subscribe to.
+var errNoInstruments = errors.New("no instruments to subscribe to: the universe is empty or the broker lists none of them")
+
+// Run streams ticks for the instruments ids returns onto nc during each
+// session window (connectLead before pre-open to disconnectLag after the
+// close) until ctx is cancelled. tm translates between ids and the broker's
+// tokens.
 // onTick gets every mapped tick before it is published (marketd's candle
 // builder), in process, so it never depends on NATS. It runs on the stream's
 // read goroutine: keep it fast. Started mid-session, Run connects at once.
-func Run(ctx context.Context, stream Stream, ids []int64, tm *instrument.TokenMap, nc *nats.Conn, st *Status, retryDelay time.Duration, onTick func(Tick), log *slog.Logger) {
+func Run(ctx context.Context, stream Stream, ids IDs, tm *instrument.TokenMap, nc *nats.Conn, st *Status, retryDelay time.Duration, onTick func(Tick), log *slog.Logger) {
 	for {
 		start, end, ok := window(time.Now())
 		if !ok {
@@ -92,9 +101,11 @@ func window(now time.Time) (start, end time.Time, ok bool) {
 
 // streamSession calls stream until ctx (the session window) is done, waiting
 // retryDelay after each failure. Each attempt reconnects from scratch, so a
-// new broker login is picked up, and looks up the broker tokens again, so
-// the mappings of the latest instrument sync are used.
-func streamSession(ctx context.Context, stream Stream, ids []int64, tm *instrument.TokenMap, nc *nats.Conn, st *Status, retryDelay time.Duration, onTick func(Tick), log *slog.Logger) {
+// new broker login is picked up, and loads ids and their broker tokens again,
+// so the current universe and the latest instrument sync are used. With
+// nothing to subscribe to it does not connect, and checks again after
+// retryDelay.
+func streamSession(ctx context.Context, stream Stream, ids IDs, tm *instrument.TokenMap, nc *nats.Conn, st *Status, retryDelay time.Duration, onTick func(Tick), log *slog.Logger) {
 	publish := publisher(nc, log)
 	handle := func(token string, t Tick) {
 		id, ok := tm.ID(token)
@@ -106,21 +117,42 @@ func streamSession(ctx context.Context, stream Stream, ids []int64, tm *instrume
 		onTick(t)
 		publish(t)
 	}
+	loggedEmpty := false // errNoInstruments is logged once per session; the status shows it throughout
 	for {
-		st.streaming()
-		err := stream(ctx, brokerTokens(ids, tm, log), handle)
+		err := streamOnce(ctx, stream, ids, tm, st, handle, log)
 		if ctx.Err() != nil {
 			return
 		}
-		if err == nil {
-			err = errors.New("stream returned without an error")
-		}
 		st.retrying(err, time.Now())
-		log.Warn("ticker stopped, retrying", "err", err, "retry_in", retryDelay)
+		empty := errors.Is(err, errNoInstruments)
+		if !empty || !loggedEmpty {
+			log.Warn("ticker not streaming, retrying", "err", err, "retry_in", retryDelay)
+		}
+		loggedEmpty = loggedEmpty || empty
 		if !sleep(ctx, retryDelay) {
 			return
 		}
 	}
+}
+
+// streamOnce is one attempt of streamSession: it loads the tokens to
+// subscribe to and streams them until the stream returns. It always returns
+// an error unless ctx is done.
+func streamOnce(ctx context.Context, stream Stream, ids IDs, tm *instrument.TokenMap, st *Status, handle func(string, Tick), log *slog.Logger) error {
+	list, err := ids(ctx)
+	if err != nil {
+		return fmt.Errorf("load instruments: %w", err)
+	}
+	tokens := brokerTokens(list, tm, log)
+	if len(tokens) == 0 {
+		st.noInstruments()
+		return errNoInstruments
+	}
+	st.streaming(len(tokens))
+	if err := stream(ctx, tokens, handle); err != nil {
+		return err
+	}
+	return errors.New("stream returned without an error")
 }
 
 // brokerTokens returns the broker's token for each of ids; an id the broker

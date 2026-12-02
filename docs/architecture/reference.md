@@ -5,35 +5,38 @@ in the same commit as the change.
 
 ## API routes
 
-| Route                                                                                   | Auth                             | Package                 |
-| --------------------------------------------------------------------------------------- | -------------------------------- | ----------------------- |
-| `GET /healthz`, `GET /readyz`                                                           | public                           | `httpserver`            |
-| `POST /api/v1/auth/login`                                                               | public                           | `user/auth`             |
-| `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`                                       | session                          | `user/auth`             |
-| `GET /api/v1/system/status`                                                             | session                          | `system/heartbeat`      |
-| `GET /api/v1/system/logs?service=&level=&q=&before=&limit=` (newest first)              | session                          | `system/logs`           |
-| `GET /api/v1/market/quotes`                                                             | session                          | `market/quote`          |
-| `GET /api/v1/market/ticker`                                                             | session                          | `market/ticker`         |
-| `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`         | session                          | `broker/account`        |
-| `PUT /api/v1/broker-accounts/:broker/market-data` (app-wide choice, any user)           | session                          | `broker/account`        |
-| `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker`                 | session                          | `broker/session`        |
-| `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects) | session (redirects when missing) | `broker/session`        |
-| anything else `GET`                                                                     | public                           | `ui` (embedded Angular) |
+| Route                                                                                                       | Auth                             | Package                 |
+| ----------------------------------------------------------------------------------------------------------- | -------------------------------- | ----------------------- |
+| `GET /healthz`, `GET /readyz`                                                                               | public                           | `httpserver`            |
+| `POST /api/v1/auth/login`                                                                                   | public                           | `user/auth`             |
+| `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`                                                           | session                          | `user/auth`             |
+| `GET /api/v1/system/status`                                                                                 | session                          | `system/heartbeat`      |
+| `GET /api/v1/system/logs?service=&level=&q=&before=&limit=` (newest first)                                  | session                          | `system/logs`           |
+| `GET /api/v1/market/quotes`                                                                                 | session                          | `market/quote`          |
+| `GET /api/v1/market/ticker`                                                                                 | session                          | `market/ticker`         |
+| `GET /api/v1/market/universe`, `PUT` / `DELETE /api/v1/market/universe/:instrument_id` (app-wide, any user) | session                          | `market/universe`       |
+| `GET /api/v1/market/instruments/search?q=` (cash and index, 2+ characters, at most 50)                      | session                          | `market/universe`       |
+| `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`                             | session                          | `broker/account`        |
+| `PUT /api/v1/broker-accounts/:broker/market-data` (app-wide choice, any user)                               | session                          | `broker/account`        |
+| `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker`                                     | session                          | `broker/session`        |
+| `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects)                     | session (redirects when missing) | `broker/session`        |
+| anything else `GET`                                                                                         | public                           | `ui` (embedded Angular) |
 
 ## UI routes (`web/`)
 
 `/login` (public) and, behind `authGuard` inside the shell, one route per
 sidebar entry in [`layout/nav.ts`](../../web/src/app/layout/nav.ts):
 
-| Route                     | Page                                       |
-| ------------------------- | ------------------------------------------ |
-| `/`                       | `pages/overview`: health, ticker, sessions |
-| `/market/quotes`          | `pages/quotes`                             |
-| `/observability/logs`     | `pages/logs`: filter and read stored logs  |
-| `/observability/services` | `pages/services`                           |
-| `/settings/brokers`       | `pages/broker-accounts`                    |
+| Route                     | Page                                             |
+| ------------------------- | ------------------------------------------------ |
+| `/`                       | `pages/overview`: health, ticker, sessions       |
+| `/market/quotes`          | `pages/quotes`                                   |
+| `/market/instruments`     | `pages/instruments`: the universe, search to add |
+| `/observability/logs`     | `pages/logs`: filter and read stored logs        |
+| `/observability/services` | `pages/services`                                 |
+| `/settings/brokers`       | `pages/broker-accounts`                          |
 
-Every other entry (candles, instruments, strategies, orders, positions,
+Every other entry (candles, strategies, orders, positions,
 backtests, kill switch, traces) has no page yet and opens `ui/planned`.
 
 ## Tables (`internal/db/migrations`)
@@ -44,6 +47,7 @@ erDiagram
   users ||--o{ broker_accounts : "has (unique per broker)"
   broker_accounts ||--o| broker_sessions : "logged in as"
   instruments ||--o{ broker_instruments : "mapped by (one per broker)"
+  instruments ||--o| universe_instruments : "chosen into"
   service_heartbeats {
     text service PK
     text instance PK
@@ -66,10 +70,14 @@ erDiagram
     bigint instrument_id FK "unique per broker"
     text broker_symbol
   }
+  universe_instruments {
+    bigint instrument_id PK "FK instruments.id, cash or index"
+    timestamptz added_at
+  }
   ticker_status {
     text instance PK
     text state "disabled, idle, streaming, retrying"
-    integer tokens
+    integer tokens "subscribed on the last connect"
     timestamptz next_connect_at "NULL unless idle"
     text last_error
     timestamptz last_tick_at
@@ -107,6 +115,7 @@ erDiagram
 | `00008_candles`                     | `candles` keyed by `instruments.id` (hypertable, 7-day chunks; upserted by marketd)                                                                       |
 | `00009_logs`                        | `logs` (hypertable, 1-day chunks, retention policy drops chunks older than 7 days; inserted by trader)                                                    |
 | `00010_broker_accounts_market_data` | `broker_accounts.market_data`: the one account marketd streams ticks from (partial unique index: at most one row true; set on the oldest Zerodha account) |
+| `00011_universe`                    | `universe_instruments`: the universe, app-wide; marketd streams and syncs candles for it                                                                  |
 
 ## NATS subjects and streams
 

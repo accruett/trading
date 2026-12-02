@@ -104,6 +104,7 @@ const N = [
   ["m_cal","M",1,1,0,"done","box","market/calendar|NSE holidays|session phases"],
   ["s_bacc","S",1,0,1,"done","db","broker_accounts|secret encrypted"],
   ["s_bsess","S",1,0,4,"done","db","broker_sessions|access token encrypted"],
+  ["s_univ","S",1,0,2,"done","db","universe_instruments|cash + index · app-wide"],
   ["t_login","T",1,0,0,"done","ui","/login"],
   ["t_auth","T",1,0,1,"done","box","POST /auth/login"],
   ["t_users","T",1,0,2,"done","db","users|user_sessions"],
@@ -112,6 +113,7 @@ const N = [
   ["t_cli","T",1,0,5,"done","box","trader user CLI|create users"],
   ["t_brk","T",1,1,0,"done","ui","/settings/brokers"],
   ["t_put","T",1,1,1,"done","box","PUT /broker-accounts|crypt: encrypt secret"],
+  ["t_univ","T",1,1,2,"done","ui","/market/instruments|search · add · remove"],
   ["t_conn","T",1,1,3,"done","box","Connect|GET /broker-sessions/:broker/login"],
   ["t_cb","T",1,1,4,"done","box","callback|crypt: encrypt token"],
   ["t_disc","T",1,1,5,"done","box","status · disconnect|GET · DELETE"],
@@ -165,6 +167,7 @@ const E = [
   ["m_isync","m_kinst"],["m_kinst","m_instr"],
   ["t_login","t_auth"],["t_auth","t_users"],["t_users","t_cookie"],
   ["t_brk","t_put"],["t_put","s_bacc","writes"],
+  ["t_univ","s_univ","writes"],["s_univ","m_conn","every connect"],["s_univ","m_c1d","every run"],
   ["t_conn","t_kite","302"],["t_kite","t_cb"],["t_cb","s_bsess","writes"],["t_disc","s_bsess"],
 
   ["m_src","m_key"],["s_bsess","m_key","API key + token"],["m_key","m_kws","login"],["m_kws","m_conn","ticks"],["m_conn","m_pub"],["m_instr","m_pub","token map"],

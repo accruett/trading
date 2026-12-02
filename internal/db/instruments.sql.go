@@ -25,42 +25,6 @@ type InsertBrokerInstrumentsParams struct {
 	BrokerSymbol string
 }
 
-const instrumentIDsByKey = `-- name: InstrumentIDsByKey :many
-SELECT i.id FROM instruments i
-JOIN broker_instruments b ON b.instrument_id = i.id AND b.broker = $1
-WHERE i.expiry IS NULL AND i.segment || ':' || i.tradingsymbol = ANY($2::text[])
-ORDER BY i.id
-`
-
-type InstrumentIDsByKeyParams struct {
-	Broker string
-	Keys   []string
-}
-
-// Ids of cash and index instruments by "<segment>:<tradingsymbol>" keys,
-// e.g. NSE_EQ:RELIANCE, among those the broker lists today: rows are never
-// deleted, so an old row can share a reused symbol, but only the current one
-// has a broker_instruments mapping. Keys with no row are left out.
-func (q *Queries) InstrumentIDsByKey(ctx context.Context, arg InstrumentIDsByKeyParams) ([]int64, error) {
-	rows, err := q.db.Query(ctx, instrumentIDsByKey, arg.Broker, arg.Keys)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []int64{}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const instrumentSymbols = `-- name: InstrumentSymbols :many
 SELECT id, segment, tradingsymbol FROM instruments
 WHERE id = ANY($1::bigint[])

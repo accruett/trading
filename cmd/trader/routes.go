@@ -15,6 +15,7 @@ import (
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/market/quote"
 	"github.com/accruett/trading/internal/market/ticker"
+	"github.com/accruett/trading/internal/market/universe"
 	"github.com/accruett/trading/internal/system/heartbeat"
 	"github.com/accruett/trading/internal/system/logs"
 	"github.com/accruett/trading/internal/user/auth"
@@ -31,6 +32,7 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 	logs.RegisterRoutes(authed, queries)
 	quote.RegisterRoutes(authed, quotes, queries)
 	ticker.RegisterRoutes(authed, queries)
+	universe.RegisterRoutes(authed, queries, zerodha.BrokerName)
 	logins := brokerLogins()
 	accounts := account.NewStore(pool, cfg.SecretsKey.Key())
 	account.RegisterRoutes(authed, accounts, slices.Sorted(maps.Keys(logins)))

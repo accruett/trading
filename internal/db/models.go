@@ -87,6 +87,11 @@ type TickerStatus struct {
 	UpdatedAt     time.Time
 }
 
+type UniverseInstrument struct {
+	InstrumentID int64
+	AddedAt      time.Time
+}
+
 type User struct {
 	ID           int64
 	Email        string

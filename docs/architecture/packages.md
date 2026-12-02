@@ -21,6 +21,7 @@ flowchart LR
     internal_market_instrument["market/instrument"]
     internal_market_quote["market/quote"]
     internal_market_ticker["market/ticker"]
+    internal_market_universe["market/universe"]
   end
   subgraph system
     internal_system_buildinfo["system/buildinfo"]
@@ -68,6 +69,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `market/instrument` | Keeps the platform's instruments in Postgres: one row per contract with our own id, and each broker's token mapped onto it, synced daily from the broker's Fetcher. |
 | `market/quote` | Keeps each instrument's latest tick in trader's memory (not stored: empty after a restart). |
 | `market/ticker` | Streams live broker ticks onto NATS during trading sessions (marketd) and decodes them for consumers (Subscribe, trader). |
+| `market/universe` | Serves the API for the universe: the cash and index instruments the app works with, chosen by an admin. |
 | **system** | |
 | `system/buildinfo` | Holds version metadata injected at build time via -ldflags. |
 | `system/heartbeat` | Records in service_heartbeats that each binary is alive. |

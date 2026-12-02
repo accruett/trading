@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -50,12 +51,12 @@ func TestStreamSessionRetriesUntilCancelled(t *testing.T) {
 		return errors.New("connection lost")
 	}
 
-	st := NewStatus(1)
+	st := NewStatus()
 	var got []Tick // what onTick received; read after done, so no race
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		streamSession(ctx, stream, []int64{42, 43}, tm, nc, st, time.Millisecond, func(t Tick) { got = append(got, t) }, discard)
+		streamSession(ctx, stream, fixedIDs(42, 43), tm, nc, st, time.Millisecond, func(t Tick) { got = append(got, t) }, discard)
 	}()
 	select {
 	case <-done:
@@ -79,7 +80,7 @@ func TestStreamSessionRetriesUntilCancelled(t *testing.T) {
 	// Cancelled during the 3rd attempt: still streaming, one tick since it
 	// started, and the 2nd attempt's error kept.
 	snap := st.Snapshot()
-	if snap.State != StateStreaming || snap.SessionTicks != 1 || snap.LastError != "connection lost" ||
+	if snap.State != StateStreaming || snap.Tokens != 1 || snap.SessionTicks != 1 || snap.LastError != "connection lost" ||
 		snap.LastErrorAt.IsZero() || snap.LastTickAt.IsZero() {
 		t.Errorf("status = %+v, want streaming, 1 tick, last error \"connection lost\"", snap)
 	}
@@ -114,7 +115,7 @@ func TestStreamSessionStopsDuringRetryDelay(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		streamSession(ctx, stream, nil, testTokenMap(), nc, NewStatus(0), time.Hour, func(Tick) {}, discard)
+		streamSession(ctx, stream, fixedIDs(1), testTokenMap(db.ListBrokerInstrumentsRow{BrokerToken: "1", InstrumentID: 1}), nc, NewStatus(), time.Hour, func(Tick) {}, discard)
 	}()
 	select {
 	case <-done:
@@ -135,13 +136,82 @@ func TestStreamSessionStopsAtDeadline(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		streamSession(ctx, stream, nil, testTokenMap(), nc, NewStatus(0), time.Hour, func(Tick) {}, discard)
+		streamSession(ctx, stream, fixedIDs(1), testTokenMap(db.ListBrokerInstrumentsRow{BrokerToken: "1", InstrumentID: 1}), nc, NewStatus(), time.Hour, func(Tick) {}, discard)
 	}()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("streamSession did not return at the window's end")
 	}
+}
+
+// TestStreamSessionReloadsIDs: each attempt subscribes to what ids returns
+// then; with nothing to subscribe to, or a failed load, it does not connect
+// and the status says why.
+func TestStreamSessionReloadsIDs(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	tm := testTokenMap(
+		db.ListBrokerInstrumentsRow{BrokerToken: "7", InstrumentID: 42},
+		db.ListBrokerInstrumentsRow{BrokerToken: "8", InstrumentID: 43},
+	)
+
+	// What ids returns on each call: one instrument, a failed load, none, two.
+	lists := [][]int64{{42}, nil, nil, {42, 43}}
+	loads := 0
+	st := NewStatus()
+	var statuses []StatusSnapshot // status at each load, after the previous attempt
+	ids := func(context.Context) ([]int64, error) {
+		statuses = append(statuses, st.Snapshot())
+		loads++
+		if loads == 2 {
+			return nil, errors.New("db down")
+		}
+		return lists[loads-1], nil
+	}
+	var subscribed [][]string
+	stream := func(_ context.Context, tokens []string, _ func(string, Tick)) error {
+		subscribed = append(subscribed, tokens)
+		if len(subscribed) == 2 {
+			cancel()
+			return nil
+		}
+		return errors.New("connection lost")
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		streamSession(ctx, stream, ids, tm, testConn(t), st, time.Millisecond, func(Tick) {}, discard)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("streamSession did not return after ctx was cancelled")
+	}
+
+	if loads != 4 || len(subscribed) != 2 {
+		t.Fatalf("loads = %d, stream calls = %d, want 4 and 2", loads, len(subscribed))
+	}
+	if !slices.Equal(subscribed[0], []string{"7"}) || !slices.Equal(subscribed[1], []string{"7", "8"}) {
+		t.Errorf("subscribed = %v, want [[7] [7 8]]", subscribed)
+	}
+	// Before the 3rd and 4th loads: the failed load's error (last count kept),
+	// then the empty list's (count reset).
+	if s := statuses[2]; s.State != StateRetrying || s.Tokens != 1 || s.LastError != "load instruments: db down" {
+		t.Errorf("after a failed load: %+v, want retrying, 1 token, the load error", s)
+	}
+	if s := statuses[3]; s.State != StateRetrying || s.Tokens != 0 || s.LastError != errNoInstruments.Error() {
+		t.Errorf("after an empty list: %+v, want retrying, 0 tokens, %q", s, errNoInstruments)
+	}
+	if s := st.Snapshot(); s.State != StateStreaming || s.Tokens != 2 {
+		t.Errorf("final status = %+v, want streaming 2 tokens", s)
+	}
+}
+
+// fixedIDs returns an IDs that always returns ids.
+func fixedIDs(ids ...int64) IDs {
+	return func(context.Context) ([]int64, error) { return ids, nil }
 }
 
 func TestWindow(t *testing.T) {

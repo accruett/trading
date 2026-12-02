@@ -1,0 +1,104 @@
+<app-page-header group="Market" title="Instruments">
+  <span class="muted">
+    The universe: marketd streams ticks and syncs candles for these. Changes apply at the ticker's
+    next connect and the next history sync (16:00 IST, or a marketd restart).
+  </span>
+</app-page-header>
+<div class="page">
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  }
+  <section class="card flush">
+    <div class="search">
+      <mat-form-field subscriptSizing="dynamic" class="grow">
+        <mat-label>Add a stock or index</mat-label>
+        <input
+          matInput
+          name="q"
+          autocomplete="off"
+          placeholder="Symbol or name, e.g. RELIANCE"
+          [value]="query()"
+          (input)="query.set(value($event))"
+          [matAutocomplete]="auto"
+          [disabled]="busy()"
+        />
+        <mat-autocomplete
+          #auto="matAutocomplete"
+          [displayWith]="blank"
+          (optionSelected)="picked($event)"
+        >
+          @for (m of matches(); track m.instrument_id) {
+            <mat-option [value]="m" [disabled]="m.in_universe">
+              <strong>{{ m.tradingsymbol }}</strong>
+              <span class="mono muted"> {{ m.segment }}</span>
+              @if (m.name && m.name !== m.tradingsymbol) {
+                <span class="muted"> · {{ m.name }}</span>
+              }
+              @if (m.in_universe) {
+                <span class="muted"> · added</span>
+              }
+            </mat-option>
+          }
+        </mat-autocomplete>
+      </mat-form-field>
+    </div>
+    @if (searchError()) {
+      <p class="error pad">{{ searchError() }}</p>
+    }
+    <div class="card-head">
+      <h2>Universe</h2>
+      <span class="mono muted">{{ rows().length }}</span>
+    </div>
+    <div class="table-scroll">
+      <table mat-table [dataSource]="rows()" matSort (matSortChange)="sort.set($event)">
+        <ng-container matColumnDef="symbol">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>Instrument</th>
+          <td mat-cell *matCellDef="let r">
+            <strong>{{ r.symbol }}</strong>
+            @if (!r.listed) {
+              <span
+                class="pill warn"
+                title="The broker no longer lists this instrument, so marketd skips it. Remove it and add the current one."
+                >not listed</span
+              >
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="name">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>Name</th>
+          <td mat-cell *matCellDef="let r" class="muted">{{ r.name }}</td>
+        </ng-container>
+        <ng-container matColumnDef="segment">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>Segment</th>
+          <td mat-cell *matCellDef="let r" class="mono muted">{{ r.segment }}</td>
+        </ng-container>
+        <ng-container matColumnDef="type">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>Type</th>
+          <td mat-cell *matCellDef="let r" class="mono muted">{{ r.type }}</td>
+        </ng-container>
+        <ng-container matColumnDef="added">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>Added (IST)</th>
+          <td mat-cell *matCellDef="let r" class="mono muted nowrap">{{ r.added }}</td>
+        </ng-container>
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef></th>
+          <td mat-cell *matCellDef="let r" class="num">
+            <button type="button" class="danger" [disabled]="busy()" (click)="remove(r.id)">
+              Remove
+            </button>
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+        <tr class="no-data" *matNoDataRow>
+          <td [attr.colspan]="columns.length">
+            @if (loaded()) {
+              No instruments yet. marketd streams nothing until you add some.
+            }
+          </td>
+        </tr>
+      </table>
+    </div>
+  </section>
+</div>

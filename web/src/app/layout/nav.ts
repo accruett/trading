@@ -54,7 +54,7 @@ export const NAV: NavGroup[] = [
         label: 'Instruments',
         path: 'market/instruments',
         domain: 'market',
-        needs: 'an instruments API',
+        page: () => import('../pages/instruments/instruments').then((m) => m.Instruments),
       },
     ],
   },

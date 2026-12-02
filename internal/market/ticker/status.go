@@ -27,7 +27,7 @@ type Status struct {
 // LastError mean "not set".
 type StatusSnapshot struct {
 	State         State
-	Tokens        int       // how many instruments the ticker subscribes to
+	Tokens        int       // how many instruments the ticker subscribed to on its last connect
 	NextConnectAt time.Time // when the next session window opens; set only while idle
 	LastError     string    // the most recent stream error, kept after recovery
 	LastErrorAt   time.Time
@@ -35,10 +35,9 @@ type StatusSnapshot struct {
 	SessionTicks  int64     // ticks since the stream last started
 }
 
-// NewStatus returns a Status for tokens instruments, in StateDisabled until
-// Run starts.
-func NewStatus(tokens int) *Status {
-	return &Status{snap: StatusSnapshot{State: StateDisabled, Tokens: tokens}}
+// NewStatus returns a Status in StateDisabled until Run starts.
+func NewStatus() *Status {
+	return &Status{snap: StatusSnapshot{State: StateDisabled}}
 }
 
 // Snapshot returns a copy of the current status.
@@ -56,13 +55,22 @@ func (s *Status) idle(next time.Time) {
 	s.snap.NextConnectAt = next
 }
 
-// streaming records that a stream attempt starts; the tick count restarts.
-func (s *Status) streaming() {
+// streaming records that a stream attempt for tokens instruments starts; the
+// tick count restarts.
+func (s *Status) streaming(tokens int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.snap.State = StateStreaming
+	s.snap.Tokens = tokens
 	s.snap.NextConnectAt = time.Time{}
 	s.snap.SessionTicks = 0
+}
+
+// noInstruments records that an attempt found nothing to subscribe to.
+func (s *Status) noInstruments() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.snap.Tokens = 0
 }
 
 // retrying records err and that the ticker waits before the next attempt.

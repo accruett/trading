@@ -1,0 +1,159 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import {
+  MatAutocompleteModule,
+  MatAutocompleteSelectedEvent,
+} from '@angular/material/autocomplete';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSortModule, Sort } from '@angular/material/sort';
+import { MatTableModule } from '@angular/material/table';
+import {
+  Observable,
+  catchError,
+  debounceTime,
+  distinctUntilChanged,
+  map,
+  of,
+  switchMap,
+} from 'rxjs';
+
+import { apiError } from '../../ui/api-error';
+import { formatDateTimeIST } from '../../ui/format';
+import { PageHeader } from '../../ui/page-header';
+import { sortRows } from '../../ui/sort';
+import { InstrumentMatch, InstrumentsService, UniverseInstrument } from './instruments.service';
+
+/** Wait after the last keystroke before searching. */
+const SEARCH_DEBOUNCE_MS = 250;
+
+/** Shortest search text the API accepts. */
+const MIN_QUERY = 2;
+
+/** /market/instruments: the universe, and a search to add to it. */
+@Component({
+  selector: 'app-instruments',
+  imports: [
+    PageHeader,
+    MatAutocompleteModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSortModule,
+    MatTableModule,
+  ],
+  templateUrl: './instruments.html',
+  styleUrl: './instruments.scss',
+})
+export class Instruments implements OnInit {
+  private readonly svc = inject(InstrumentsService);
+
+  private readonly universe = signal<UniverseInstrument[] | undefined>(undefined);
+  protected readonly error = signal('');
+  protected readonly busy = signal(false);
+
+  /** What is typed in the search box. */
+  protected readonly query = signal('');
+  protected readonly searchError = signal('');
+  /** Matches for the latest query; empty below MIN_QUERY characters. */
+  protected readonly matches = toSignal(
+    toObservable(this.query).pipe(
+      map((q) => q.trim()),
+      debounceTime(SEARCH_DEBOUNCE_MS),
+      distinctUntilChanged(),
+      switchMap((q) => {
+        if (q.length < MIN_QUERY) {
+          this.searchError.set('');
+          return of<InstrumentMatch[]>([]);
+        }
+        return this.svc.search(q).pipe(
+          map((list) => {
+            this.searchError.set('');
+            return list;
+          }),
+          catchError((err: HttpErrorResponse) => {
+            this.searchError.set(apiError(err, 'Search failed'));
+            return of<InstrumentMatch[]>([]);
+          }),
+        );
+      }),
+    ),
+    { initialValue: [] },
+  );
+
+  protected readonly columns = ['symbol', 'name', 'segment', 'type', 'added', 'actions'];
+  protected readonly sort = signal<Sort>({ active: '', direction: '' });
+
+  protected readonly loaded = computed(() => this.universe() !== undefined);
+
+  protected readonly rows = computed(() => {
+    const rows = (this.universe() ?? []).map((u) => ({
+      id: u.instrument_id,
+      symbol: u.tradingsymbol,
+      name: u.name,
+      segment: u.segment,
+      type: u.instrument_type,
+      added: formatDateTimeIST(u.added_at),
+      listed: u.listed,
+      sortBy: {
+        symbol: u.tradingsymbol,
+        name: u.name,
+        segment: u.segment,
+        type: u.instrument_type,
+        added: Date.parse(u.added_at),
+      } as Record<string, string | number>,
+    }));
+    return sortRows(rows, this.sort(), (r, col) => r.sortBy[col] ?? '');
+  });
+
+  ngOnInit(): void {
+    this.load();
+  }
+
+  load(): void {
+    this.svc.universe().subscribe({
+      next: (list) => {
+        this.error.set('');
+        this.universe.set(list);
+      },
+      error: (err: HttpErrorResponse) =>
+        this.error.set(apiError(err, 'Failed to load the universe')),
+    });
+  }
+
+  /** Adds the picked match and clears the search. */
+  protected picked(e: MatAutocompleteSelectedEvent): void {
+    const m = e.option.value as InstrumentMatch;
+    this.query.set('');
+    if (m.in_universe) {
+      return;
+    }
+    this.change(this.svc.add(m.instrument_id), 'Failed to add the instrument');
+  }
+
+  protected remove(id: number): void {
+    this.change(this.svc.remove(id), 'Failed to remove the instrument');
+  }
+
+  /** The autocomplete writes this into the input on pick; the search is cleared instead. */
+  protected readonly blank = (): string => '';
+
+  /** An input's value, for (input) handlers. */
+  protected value(e: Event): string {
+    return (e.target as HTMLInputElement).value;
+  }
+
+  private change(req: Observable<void>, fallback: string): void {
+    this.busy.set(true);
+    req.subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.load();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.busy.set(false);
+        this.error.set(apiError(err, fallback));
+      },
+    });
+  }
+}
