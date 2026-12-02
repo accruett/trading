@@ -104,6 +104,12 @@ export const NAV: NavGroup[] = [
       },
       { label: 'Traces', path: 'observability/traces', domain: 'infra', needs: 'a traces API' },
       {
+        label: 'Jobs',
+        path: 'observability/jobs',
+        domain: 'infra',
+        page: () => import('../pages/jobs/jobs').then((m) => m.Jobs),
+      },
+      {
         label: 'Services',
         path: 'observability/services',
         domain: 'infra',

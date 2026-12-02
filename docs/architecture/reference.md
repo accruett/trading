@@ -5,25 +5,25 @@ in the same commit as the change.
 
 ## API routes
 
-| Route                                                                                                       | Auth                             | Package                 |
-| ----------------------------------------------------------------------------------------------------------- | -------------------------------- | ----------------------- |
-| `GET /healthz`, `GET /readyz`                                                                               | public                           | `httpserver`            |
-| `POST /api/v1/auth/login`                                                                                   | public                           | `user/auth`             |
-| `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`                                                           | session                          | `user/auth`             |
-| `GET /api/v1/system/status`                                                                                 | session                          | `system/heartbeat`      |
-| `GET /api/v1/system/logs?service=&level=&q=&before=&limit=` (newest first)                                  | session                          | `system/logs`           |
-| `GET /api/v1/system/jobs` (every binary's jobs; `reachable: false` when it does not answer in 2 s)            | session                          | `system/jobs`           |
+| Route                                                                                                           | Auth                             | Package                 |
+| --------------------------------------------------------------------------------------------------------------- | -------------------------------- | ----------------------- |
+| `GET /healthz`, `GET /readyz`                                                                                   | public                           | `httpserver`            |
+| `POST /api/v1/auth/login`                                                                                       | public                           | `user/auth`             |
+| `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`                                                               | session                          | `user/auth`             |
+| `GET /api/v1/system/status`                                                                                     | session                          | `system/heartbeat`      |
+| `GET /api/v1/system/logs?service=&level=&q=&before=&limit=` (newest first)                                      | session                          | `system/logs`           |
+| `GET /api/v1/system/jobs` (every binary's jobs; `reachable: false` when it does not answer in 2 s)              | session                          | `system/jobs`           |
 | `POST /api/v1/system/jobs/:service/:name/run` (202 started, no wait; 409 running; 404 unknown; 502 unreachable) | session                          | `system/jobs`           |
-| `GET /api/v1/market/quotes`                                                                                 | session                          | `market/quote`          |
-| `GET /api/v1/market/ticker`                                                                                 | session                          | `market/ticker`         |
-| `GET /api/v1/market/candles?instrument_id=&timeframe=&before=&limit=` (newest first)                        | session                          | `market/candle`         |
-| `GET /api/v1/market/universe`, `PUT` / `DELETE /api/v1/market/universe/:instrument_id` (app-wide, any user) | session                          | `market/universe`       |
-| `GET /api/v1/market/instruments/search?q=` (cash and index, 2+ characters, at most 50)                      | session                          | `market/universe`       |
-| `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`                             | session                          | `broker/account`        |
-| `PUT /api/v1/broker-accounts/:broker/market-data` (app-wide choice, any user)                               | session                          | `broker/account`        |
-| `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker`                                     | session                          | `broker/session`        |
-| `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects)                     | session (redirects when missing) | `broker/session`        |
-| anything else `GET`                                                                                         | public                           | `ui` (embedded Angular) |
+| `GET /api/v1/market/quotes`                                                                                     | session                          | `market/quote`          |
+| `GET /api/v1/market/ticker`                                                                                     | session                          | `market/ticker`         |
+| `GET /api/v1/market/candles?instrument_id=&timeframe=&before=&limit=` (newest first)                            | session                          | `market/candle`         |
+| `GET /api/v1/market/universe`, `PUT` / `DELETE /api/v1/market/universe/:instrument_id` (app-wide, any user)     | session                          | `market/universe`       |
+| `GET /api/v1/market/instruments/search?q=` (cash and index, 2+ characters, at most 50)                          | session                          | `market/universe`       |
+| `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`                                 | session                          | `broker/account`        |
+| `PUT /api/v1/broker-accounts/:broker/market-data` (app-wide choice, any user)                                   | session                          | `broker/account`        |
+| `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker`                                         | session                          | `broker/session`        |
+| `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects)                         | session (redirects when missing) | `broker/session`        |
+| anything else `GET`                                                                                             | public                           | `ui` (embedded Angular) |
 
 ## UI routes (`web/`)
 
@@ -37,6 +37,7 @@ sidebar entry in [`layout/nav.ts`](../../web/src/app/layout/nav.ts):
 | `/market/candles`         | `pages/candles`: one instrument's stored candles |
 | `/market/instruments`     | `pages/instruments`: the universe, search to add |
 | `/observability/logs`     | `pages/logs`: filter and read stored logs        |
+| `/observability/jobs`     | `pages/jobs`: every binary's jobs, run now       |
 | `/observability/services` | `pages/services`                                 |
 | `/settings/brokers`       | `pages/broker-accounts`                          |
 
@@ -130,12 +131,12 @@ files in `NATS_STORE_DIR`. Clients dial `NATS_URL`.
 Subjects follow `<domain>.v<N>.<type>[.<qualifier>]`; streams are created by
 `marketd` only.
 
-| Subject                                                           | Kind                   | Publisher                                                                                                      | Subscribers                                                                                              | Payload                                                                                                                                                       |
-| ----------------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `market.v1.tick.<id>` (`id`: `instruments.id`)                    | core NATS (not stored) | marketd ticker                                                                                                 | trader (`market/quote`), all instruments via `market.v1.tick.>`; marketd's builder gets ticks in process | `ticker.Tick` JSON: `instrument_id`, `ltp_paise`, `volume`, `oi`, `at` (UTC)                                                                                  |
-| `system.v1.log.<service>` (`service`: `natsd` `marketd` `trader`) | JetStream `LOGS`       | every binary, `logs.Publisher` (core publish, no ack; dropped when its queue or the reconnect buffer is full) | trader consumer `trader-log-store` (inserts into `logs`)                                                 | one slog JSON record, no trailing newline: `time` (IST, `+05:30`), `level`, `msg`, `service`, `version`, then the record's own keys (`component`, `err`, ...) |
-| `system.v1.jobs.<service>.list` (`service`: `marketd` `trader`)   | core NATS request-reply | trader (`system/jobs` handler)                                                                                 | each binary, `jobs.Serve` on its own scheduler                                                           | request empty; reply `{"jobs": [{"name", "schedule", "running", "last_run", "next_run"}]}` (UTC, omitted when unset)                                        |
-| `system.v1.jobs.<service>.run`                                    | core NATS request-reply | trader (`system/jobs` handler)                                                                                 | each binary, `jobs.Serve` (`scheduler.RunNow`)                                                           | request `{"name"}`; reply `{}` when started, `{"not_found": true}`, `{"running": true}` or `{"error"}`                                                                        |
+| Subject                                                           | Kind                    | Publisher                                                                                                     | Subscribers                                                                                              | Payload                                                                                                                                                       |
+| ----------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `market.v1.tick.<id>` (`id`: `instruments.id`)                    | core NATS (not stored)  | marketd ticker                                                                                                | trader (`market/quote`), all instruments via `market.v1.tick.>`; marketd's builder gets ticks in process | `ticker.Tick` JSON: `instrument_id`, `ltp_paise`, `volume`, `oi`, `at` (UTC)                                                                                  |
+| `system.v1.log.<service>` (`service`: `natsd` `marketd` `trader`) | JetStream `LOGS`        | every binary, `logs.Publisher` (core publish, no ack; dropped when its queue or the reconnect buffer is full) | trader consumer `trader-log-store` (inserts into `logs`)                                                 | one slog JSON record, no trailing newline: `time` (IST, `+05:30`), `level`, `msg`, `service`, `version`, then the record's own keys (`component`, `err`, ...) |
+| `system.v1.jobs.<service>.list` (`service`: `marketd` `trader`)   | core NATS request-reply | trader (`system/jobs` handler)                                                                                | each binary, `jobs.Serve` on its own scheduler                                                           | request empty; reply `{"jobs": [{"name", "schedule", "running", "last_run", "next_run"}]}` (UTC, omitted when unset)                                          |
+| `system.v1.jobs.<service>.run`                                    | core NATS request-reply | trader (`system/jobs` handler)                                                                                | each binary, `jobs.Serve` (`scheduler.RunNow`)                                                           | request `{"name"}`; reply `{}` when started, `{"not_found": true}`, `{"running": true}` or `{"error"}`                                                        |
 
 | Stream | Subjects          | Storage | Max age | Duplicate window   | Consumers                                                                                                                   |
 | ------ | ----------------- | ------- | ------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |

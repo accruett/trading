@@ -1,6 +1,6 @@
 # Scheduled jobs: list and run now
 
-**Trigger:** `GET /api/v1/system/jobs` and `POST /api/v1/system/jobs/:service/:name/run`. **Runs in:** trader (API), marketd and trader (answer for their own scheduler).
+**Trigger:** the Jobs page (`/observability/jobs`): `GET /api/v1/system/jobs` and `POST /api/v1/system/jobs/:service/:name/run`. **Runs in:** trader (API), marketd and trader (answer for their own scheduler).
 
 ## How it works
 
@@ -45,18 +45,24 @@ started again: the API returns 409 and nothing is queued. The list shows
 
 **marketd and trader (answer)**
 
-| #   | Function             | File                                                                    | What                                                                                     |
-| --- | -------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 1   | `serve()`            | [`marketd/main.go`](../../../cmd/marketd/main.go), [`trader/main.go`](../../../cmd/trader/main.go) | `jobs.Serve(nc, "<service>", sched, log)` right after `sched.Start()`.                    |
-| 2   | `Serve`              | [`jobs/jobs.go`](../../../internal/system/jobs/jobs.go)                 | Subscribes `system.v1.jobs.<service>.list` and `.run`; replies JSON.                    |
-| 3   | `Jobs`, `RunNow`     | [`scheduler/scheduler.go`](../../../internal/scheduler/scheduler.go)    | Lists gocron jobs (schedule text kept as the job's tag, running flag per name); starts one now unless running. |
+| #   | Function         | File                                                                                               | What                                                                                                           |
+| --- | ---------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 1   | `serve()`        | [`marketd/main.go`](../../../cmd/marketd/main.go), [`trader/main.go`](../../../cmd/trader/main.go) | `jobs.Serve(nc, "<service>", sched, log)` right after `sched.Start()`.                                         |
+| 2   | `Serve`          | [`jobs/jobs.go`](../../../internal/system/jobs/jobs.go)                                            | Subscribes `system.v1.jobs.<service>.list` and `.run`; replies JSON.                                           |
+| 3   | `Jobs`, `RunNow` | [`scheduler/scheduler.go`](../../../internal/scheduler/scheduler.go)                               | Lists gocron jobs (schedule text kept as the job's tag, running flag per name); starts one now unless running. |
 
 **trader (API)**
 
-| #   | Function           | File                                                              | What                                                                                 |
-| --- | ------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| 4   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)               | `jobs.RegisterRoutes(authed, nc)`.                                                   |
-| 5   | `list`, `run`      | [`jobs/handler.go`](../../../internal/system/jobs/handler.go)     | One request per service in `Services`, 2 s timeout; maps replies to 200/202/404/409/502. |
+| #   | Function           | File                                                          | What                                                                                     |
+| --- | ------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 4   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)           | `jobs.RegisterRoutes(authed, nc)`.                                                       |
+| 5   | `list`, `run`      | [`jobs/handler.go`](../../../internal/system/jobs/handler.go) | One request per service in `Services`, 2 s timeout; maps replies to 200/202/404/409/502. |
+
+**UI**
+
+| #   | Function      | File                                                                                                                                 | What                                                                                                                                                                                                                                      |
+| --- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 6   | `Jobs`, `run` | [`jobs/jobs.ts`](../../../web/src/app/pages/jobs/jobs.ts), [`jobs/jobs.service.ts`](../../../web/src/app/pages/jobs/jobs.service.ts) | One sortable table of every service's jobs, polled every 5 s (reloaded at once after a run); unreachable services named above it. Run now is disabled while the job runs and for 5 s after a start; a failed refresh keeps the last list. |
 
 ## Data
 
@@ -69,7 +75,6 @@ None.
 
 ## Gaps
 
-- No UI page yet.
 - `Services` is a hardcoded list; a new binary with a scheduler is added there.
 - While a binary shuts down it can briefly answer as reachable with no jobs
   (the scheduler stops before the NATS subscriptions drain).

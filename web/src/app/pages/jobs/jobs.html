@@ -1,0 +1,93 @@
+<app-page-header group="Observability" title="Jobs" />
+<div class="page">
+  @if (notice()) {
+    <p class="notice">{{ notice() }}</p>
+  }
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  }
+  <section class="card flush">
+    <div class="card-head"><h2>Scheduled jobs</h2></div>
+    @if (list()?.error; as e) {
+      <p class="error pad">{{ e }}</p>
+    }
+    @for (s of unreachable(); track s) {
+      <p class="error pad">{{ s }} is not reachable: its jobs are unknown.</p>
+    }
+    <div class="table-scroll">
+      <table
+        mat-table
+        [dataSource]="rows()"
+        [trackBy]="trackByKey"
+        matSort
+        (matSortChange)="sort.set($event)"
+      >
+        <ng-container matColumnDef="service">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>Service</th>
+          <td mat-cell *matCellDef="let r">{{ r.service }}</td>
+        </ng-container>
+        <ng-container matColumnDef="name">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>Job</th>
+          <td mat-cell *matCellDef="let r">
+            <strong>{{ r.name }}</strong>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="schedule">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>Schedule (IST)</th>
+          <td mat-cell *matCellDef="let r" class="mono">{{ r.schedule }}</td>
+        </ng-container>
+        <ng-container matColumnDef="state">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>State</th>
+          <td mat-cell *matCellDef="let r">
+            <span class="pill" [class.warn]="r.running">
+              <span class="dot"></span>{{ r.running ? 'running' : 'idle' }}
+            </span>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="last_run">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>Last run</th>
+          <td mat-cell *matCellDef="let r" class="mono nowrap">
+            {{ r.lastRun ? age(r.lastRun) + ' ago' : 'never' }}
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="next_run">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>Next run</th>
+          <td mat-cell *matCellDef="let r" class="mono muted nowrap">
+            {{ r.nextRun ? dateTime(r.nextRun) : '—' }}
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef></th>
+          <td mat-cell *matCellDef="let r" class="num">
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="r.running || pending().has(r.key)"
+              (click)="run(r)"
+            >
+              Run now
+            </button>
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+        <tr class="no-data" *matNoDataRow>
+          <td [attr.colspan]="columns.length">
+            @if (services() && allAnswered()) {
+              No scheduled jobs.
+            } @else if (services()) {
+              No jobs: no service answered.
+            } @else if (!list()?.error) {
+              <app-loading />
+            }
+          </td>
+        </tr>
+      </table>
+    </div>
+  </section>
+  <p class="muted">
+    Run now starts the job in the background and does not wait for it; a running job is not started
+    again. Failures show in <a routerLink="/observability/logs">Logs</a>.
+  </p>
+</div>
