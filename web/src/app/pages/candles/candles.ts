@@ -8,6 +8,7 @@ import { Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
 
 import { apiError } from '../../ui/api-error';
 import { formatCandleTimeIST, formatCount, formatPaise, istToRFC3339 } from '../../ui/format';
+import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
 import { Polled } from '../../ui/poll';
 import { InstrumentsService, UniverseInstrument } from '../instruments/instruments.service';
@@ -34,7 +35,14 @@ interface Row {
 /** /market/candles: one universe instrument's stored candles of one timeframe, newest first. */
 @Component({
   selector: 'app-candles',
-  imports: [PageHeader, MatTableModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [
+    PageHeader,
+    Loading,
+    MatTableModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+  ],
   templateUrl: './candles.html',
   styleUrl: './candles.scss',
 })

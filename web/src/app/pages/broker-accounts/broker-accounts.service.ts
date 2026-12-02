@@ -2,6 +2,8 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
+import { background } from '../../core/progress/progress';
+
 /** A saved broker account. The secret is never returned. */
 export interface BrokerAccount {
   broker: string;
@@ -59,8 +61,9 @@ export class BrokerAccountsService {
     return this.http.put<void>(`${this.base}/${encodeURIComponent(broker)}/market-data`, null);
   }
 
+  /** Polled by the overview, so a background() call: no progress bar. */
   sessions(): Observable<BrokerSessionList> {
-    return this.http.get<BrokerSessionList>(this.sessionsBase);
+    return this.http.get<BrokerSessionList>(this.sessionsBase, { context: background() });
   }
 
   disconnect(broker: string): Observable<void> {

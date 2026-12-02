@@ -51,6 +51,8 @@
           <td [attr.colspan]="columns.length">
             @if (quotes()?.data) {
               No ticks yet. Quotes appear once marketd streams during market hours.
+            } @else if (!quotes()?.error) {
+              <app-loading />
             }
           </td>
         </tr>

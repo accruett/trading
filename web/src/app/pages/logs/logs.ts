@@ -5,6 +5,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 
 import { formatLogTimeIST, istToRFC3339 } from '../../ui/format';
+import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
 import { Polled, pollWith } from '../../ui/poll';
 import { LEVELS, Level, LogFilters, LogRecord, LogsService } from './logs.service';
@@ -32,7 +33,14 @@ interface Row {
 /** /observability/logs: every binary's log records of the last 7 days, newest first. */
 @Component({
   selector: 'app-logs',
-  imports: [PageHeader, MatTableModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [
+    PageHeader,
+    Loading,
+    MatTableModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+  ],
   templateUrl: './logs.html',
   styleUrl: './logs.scss',
 })

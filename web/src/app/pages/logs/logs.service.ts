@@ -2,6 +2,8 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
+import { background } from '../../core/progress/progress';
+
 /** One stored log record, from GET /api/v1/system/logs. */
 export interface LogRecord {
   time: string;
@@ -32,6 +34,7 @@ export interface LogFilters {
 export class LogsService {
   private readonly http = inject(HttpClient);
 
+  /** Polled by the page, so a background() call: no progress bar. */
   list(f: LogFilters): Observable<LogRecord[]> {
     let params = new HttpParams().set('level', f.level).set('limit', f.limit);
     for (const [key, value] of [
@@ -44,7 +47,7 @@ export class LogsService {
       }
     }
     return this.http
-      .get<{ logs: LogRecord[] }>('/api/v1/system/logs', { params })
+      .get<{ logs: LogRecord[] }>('/api/v1/system/logs', { params, context: background() })
       .pipe(map((r) => r.logs));
   }
 }

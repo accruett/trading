@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { SystemService, TickerStatus } from '../../core/system/system.service';
 import { formatAge, formatCount, formatDateTimeIST, formatTimeIST } from '../../ui/format';
+import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
 import { poll } from '../../ui/poll';
 import { BrokerAccountsService } from '../broker-accounts/broker-accounts.service';
@@ -34,7 +35,7 @@ export function tickerPill(t: TickerStatus): { cls: string; label: string } {
 /** /: process health, the ticker and broker sessions at a glance. */
 @Component({
   selector: 'app-overview',
-  imports: [PageHeader, RouterLink],
+  imports: [PageHeader, Loading, RouterLink],
   templateUrl: './overview.html',
   styleUrl: './overview.scss',
 })

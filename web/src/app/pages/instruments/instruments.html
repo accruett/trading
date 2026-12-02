@@ -95,6 +95,8 @@
           <td [attr.colspan]="columns.length">
             @if (loaded()) {
               No instruments yet. marketd streams nothing until you add some.
+            } @else if (!error()) {
+              <app-loading />
             }
           </td>
         </tr>

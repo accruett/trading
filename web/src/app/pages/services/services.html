@@ -54,6 +54,8 @@
           <td [attr.colspan]="columns.length">
             @if (status()?.data) {
               No heartbeats yet.
+            } @else if (!status()?.error) {
+              <app-loading />
             }
           </td>
         </tr>

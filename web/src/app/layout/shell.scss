@@ -103,6 +103,12 @@ button.link {
   color: var(--nav-muted);
   font-size: 13px;
 }
+.progress {
+  // Over the top edge, so showing it never moves the page.
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 10;
+}
 main {
   flex: 999 1 560px;
   min-width: 0;

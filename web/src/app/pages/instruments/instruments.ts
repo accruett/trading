@@ -21,6 +21,7 @@ import {
 
 import { apiError } from '../../ui/api-error';
 import { formatDateTimeIST } from '../../ui/format';
+import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
 import { sortRows } from '../../ui/sort';
 import { InstrumentMatch, InstrumentsService, UniverseInstrument } from './instruments.service';
@@ -36,6 +37,7 @@ const MIN_QUERY = 2;
   selector: 'app-instruments',
   imports: [
     PageHeader,
+    Loading,
     MatAutocompleteModule,
     MatFormFieldModule,
     MatInputModule,

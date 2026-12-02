@@ -4,6 +4,7 @@ import { MatTableModule } from '@angular/material/table';
 
 import { ServiceStatus, SystemService } from '../../core/system/system.service';
 import { formatAge, formatDateTimeIST } from '../../ui/format';
+import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
 import { poll } from '../../ui/poll';
 import { sortRows } from '../../ui/sort';
@@ -11,7 +12,7 @@ import { sortRows } from '../../ui/sort';
 /** /observability/services: every process's heartbeat and trader's build. */
 @Component({
   selector: 'app-services',
-  imports: [PageHeader, MatTableModule, MatSortModule],
+  imports: [PageHeader, Loading, MatTableModule, MatSortModule],
   templateUrl: './services.html',
   styleUrl: './services.scss',
 })

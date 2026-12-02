@@ -89,6 +89,8 @@
               The universe is empty: add instruments on the Instruments page.
             } @else if (result()?.data) {
               No candles stored for this instrument and timeframe.
+            } @else if (!result()?.error && !universe()?.error) {
+              <app-loading />
             }
           </td>
         </tr>

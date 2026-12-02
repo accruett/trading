@@ -83,6 +83,8 @@
           <td [attr.colspan]="columns.length">
             @if (result()?.data) {
               No records match these filters.
+            } @else if (!result()?.error) {
+              <app-loading />
             }
           </td>
         </tr>

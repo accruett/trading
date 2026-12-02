@@ -4,7 +4,9 @@ import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { map } from 'rxjs';
 
+import { background } from '../../core/progress/progress';
 import { formatAge, formatCount, formatPaise } from '../../ui/format';
+import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
 import { poll } from '../../ui/poll';
 import { sortRows } from '../../ui/sort';
@@ -39,7 +41,7 @@ interface Row {
 /** /market/quotes: the latest tick of every subscribed instrument. */
 @Component({
   selector: 'app-quotes',
-  imports: [PageHeader, MatTableModule, MatSortModule],
+  imports: [PageHeader, Loading, MatTableModule, MatSortModule],
   templateUrl: './quotes.html',
   styleUrl: './quotes.scss',
 })
@@ -47,7 +49,10 @@ export class Quotes {
   private readonly http = inject(HttpClient);
 
   protected readonly quotes = poll(
-    () => this.http.get<{ quotes: Quote[] }>('/api/v1/market/quotes').pipe(map((r) => r.quotes)),
+    () =>
+      this.http
+        .get<{ quotes: Quote[] }>('/api/v1/market/quotes', { context: background() })
+        .pipe(map((r) => r.quotes)),
     REFRESH_MS,
   );
 

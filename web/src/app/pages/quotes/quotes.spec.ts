@@ -90,6 +90,17 @@ describe('Quotes', () => {
     expect(symbols()).toEqual(['LOW', 'MID', 'HIGH']);
   });
 
+  it('shows Loading… until the first poll answers', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/market/quotes', Quotes);
+    await new Promise((r) => setTimeout(r));
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.textContent).toContain('Loading…');
+    http.expectOne('/api/v1/market/quotes').flush({ quotes: [] });
+    harness.detectChanges();
+    expect(el.textContent).not.toContain('Loading…');
+  });
+
   it('says when there are no ticks yet', async () => {
     const el = await open([]);
     expect(el.textContent).toContain('No ticks yet');

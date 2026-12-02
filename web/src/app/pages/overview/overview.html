@@ -66,6 +66,8 @@
           <p class="muted small">Next connect {{ dateTime(t.next_connect_at) }}</p>
         }
         <a class="small" routerLink="/market/quotes">Quotes</a>
+      } @else if (!ticker()?.error) {
+        <app-loading />
       }
     </section>
 
@@ -99,6 +101,8 @@
       } @empty {
         @if (sessions()?.data) {
           <p class="muted">No broker accounts saved.</p>
+        } @else if (!sessions()?.error) {
+          <app-loading />
         }
       }
     </section>

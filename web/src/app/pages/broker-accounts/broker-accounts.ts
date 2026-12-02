@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
+import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
 import { apiError } from '../../ui/api-error';
 import { BrokerCard } from './broker-card';
@@ -18,7 +19,7 @@ const loginMessages: Record<string, { text: (broker: string) => string; error: b
 /** /settings/brokers: one card per supported broker. */
 @Component({
   selector: 'app-broker-accounts',
-  imports: [BrokerCard, PageHeader],
+  imports: [BrokerCard, Loading, PageHeader],
   templateUrl: './broker-accounts.html',
   styleUrl: './broker-accounts.scss',
 })
