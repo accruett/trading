@@ -57,10 +57,7 @@ func ScheduleHistory(sched *scheduler.Scheduler, q *db.Queries, fetch HistoryFet
 		return syncHistory(ctx, q, fetch, tm, list, time.Now(), log)
 	}
 
-	if err := sched.Once(historyJob, job); err != nil {
-		return err
-	}
-	return sched.Cron(historyJob, historyCron, job)
+	return sched.CronOnStart(historyJob, historyCron, job)
 }
 
 // syncHistory overwrites each instrument's stored candles with the broker's,

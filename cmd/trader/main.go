@@ -25,6 +25,7 @@ import (
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
 	"github.com/accruett/trading/internal/system/buildinfo"
+	"github.com/accruett/trading/internal/system/jobs"
 	"github.com/accruett/trading/internal/system/logs"
 	"github.com/accruett/trading/internal/ui"
 )
@@ -128,6 +129,10 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger, logPublishe
 		return err
 	}
 	sched.Start()
+	// Answer the jobs page: list jobs and run one on request.
+	if err := jobs.Serve(nc, "trader", sched, log); err != nil {
+		return err
+	}
 
 	// 4. HTTP: every unmatched GET serves the embedded Angular UI.
 	uiHandler, uiBuilt := ui.Handler()
@@ -138,7 +143,7 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger, logPublishe
 		httpserver.PostgresCheck(pool), httpserver.NATSCheck(nc))
 
 	// 5. API routes (routes.go).
-	registerRoutes(router, cfg, pool, queries, quotes)
+	registerRoutes(router, cfg, pool, queries, nc, quotes)
 
 	log.Info("trader starting", "addr", cfg.HTTPAddr, "ui_embedded", uiBuilt)
 	err = httpserver.Run(ctx, cfg.HTTPAddr, router) // blocks until shutdown

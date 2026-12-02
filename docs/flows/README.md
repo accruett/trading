@@ -19,7 +19,8 @@ no README. Trigger and binary are in each file's header, not repeated here.
   (`market/universe`)
 - **system/**: [heartbeat and system status](system/heartbeat.md)
   (`system/heartbeat`), [logs: publish, store and read](system/logs.md)
-  (`system/logs`)
+  (`system/logs`), [scheduled jobs: list and run now](system/jobs.md)
+  (`system/jobs`)
 
 ## Template for a new flow file
 

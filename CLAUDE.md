@@ -116,7 +116,10 @@ Run `make fmt lint test` after Go changes; `make sqlc-check` if SQL changed.
   included (`:copyfrom`, `:batchone`). Only what sqlc can't express (dynamic
   tables, Timescale functions) is hand-written pgx in the owning feature
   package, on the same pool.
-- **Jobs**: register through `scheduler.Cron/Every`; honour the job `ctx`.
+- **Jobs**: register through `scheduler.Cron/CronOnStart/Every/Once`; honour the job `ctx`.
+  Job names are unique within each binary (one name, one job): the UI runs a
+  job by service + name, and the scheduler refuses a name registered twice.
+  A job that also runs on start uses `CronOnStart`, not a second job.
 - **NATS subjects**: `<domain>.v<N>.<type>[.<qualifier>...]`; incompatible
   changes get a new version side by side *(after order management; until
   then change v1 in place)*.

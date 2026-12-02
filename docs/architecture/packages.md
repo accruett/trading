@@ -26,6 +26,7 @@ flowchart LR
   subgraph system
     internal_system_buildinfo["system/buildinfo"]
     internal_system_heartbeat["system/heartbeat"]
+    internal_system_jobs["system/jobs"]
     internal_system_logs["system/logs"]
   end
   subgraph user
@@ -73,6 +74,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | **system** | |
 | `system/buildinfo` | Holds version metadata injected at build time via -ldflags. |
 | `system/heartbeat` | Records in service_heartbeats that each binary is alive. |
+| `system/jobs` | Lists every binary's scheduled jobs and runs one on demand. |
 | `system/logs` | Carries every binary's log records end to end: each binary publishes them to the LOGS stream (publish.go), trader stores them in the logs table, where they are kept 7 days (consume.go), and serves them to the UI (handler.go). |
 | **user** | |
 | `user/auth` | Handles user login, server-side sessions and the RequireUser middleware. |

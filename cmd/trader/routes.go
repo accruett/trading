@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
 
 	"github.com/accruett/trading/internal/broker/account"
 	"github.com/accruett/trading/internal/broker/session"
@@ -18,18 +19,20 @@ import (
 	"github.com/accruett/trading/internal/market/ticker"
 	"github.com/accruett/trading/internal/market/universe"
 	"github.com/accruett/trading/internal/system/heartbeat"
+	"github.com/accruett/trading/internal/system/jobs"
 	"github.com/accruett/trading/internal/system/logs"
 	"github.com/accruett/trading/internal/user/auth"
 )
 
 // registerRoutes mounts every feature's API under /api/v1, one line per
 // feature. /healthz and /readyz live on router itself, so they stay public.
-func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, queries *db.Queries, quotes *quote.Cache) {
+func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, queries *db.Queries, nc *nats.Conn, quotes *quote.Cache) {
 	api := router.Group("/api/v1", auth.CrossOrigin())
 	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
 
 	authed := api.Group("", auth.RequireUser(queries)) // everything below needs a login
 	heartbeat.RegisterRoutes(authed, queries)
+	jobs.RegisterRoutes(authed, nc)
 	logs.RegisterRoutes(authed, queries)
 	candle.RegisterRoutes(authed, queries)
 	quote.RegisterRoutes(authed, quotes, queries)

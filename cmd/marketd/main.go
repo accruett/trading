@@ -27,6 +27,7 @@ import (
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
 	"github.com/accruett/trading/internal/system/buildinfo"
+	"github.com/accruett/trading/internal/system/jobs"
 	"github.com/accruett/trading/internal/system/logs"
 )
 
@@ -119,6 +120,10 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logPublish
 		return err
 	}
 	sched.Start()
+	// Answer the jobs page: list jobs and run one on request.
+	if err := jobs.Serve(nc, "marketd", sched, log); err != nil {
+		return err
+	}
 
 	// Carry on the candles a previous marketd was forming. Needs the session
 	// (set by step 4) and must run before the first tick (step 5); a failure
