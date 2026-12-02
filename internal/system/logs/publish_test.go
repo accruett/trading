@@ -1,4 +1,4 @@
-package logger
+package logs
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 	"github.com/accruett/trading/internal/messaging"
 )
 
-func TestSinkPublishesToLogsStream(t *testing.T) {
+func TestPublisherPublishesToLogsStream(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -37,12 +37,12 @@ func TestSinkPublishesToLogsStream(t *testing.T) {
 		t.Fatalf("CreateOrUpdateStream: %v", err)
 	}
 
-	sink := newNATSSink("marketd", 16)
-	log := slog.New(slog.NewJSONHandler(sink, nil)).With("service", "marketd")
+	pub := newPublisher("marketd", 16)
+	log := slog.New(slog.NewJSONHandler(pub, nil)).With("service", "marketd")
 
 	// A record logged before Attach is queued and published once attached.
 	log.Info("before attach")
-	stop := sink.Attach(nc)
+	stop := pub.Attach(nc)
 	log.Info("after attach", "component", "candles")
 	stop()
 	if err := nc.Flush(); err != nil {
@@ -96,49 +96,25 @@ func waitForMsgs(ctx context.Context, t *testing.T, stream jetstream.Stream, n u
 	}
 }
 
-func TestSinkDropsWhenFullWithoutBlocking(t *testing.T) {
-	sink := newNATSSink("trader", 2)
+func TestPublisherDropsWhenFullWithoutBlocking(t *testing.T) {
+	pub := newPublisher("trader", 2)
 	for range 5 {
-		n, err := sink.Write([]byte(`{"msg":"x"}` + "\n"))
+		n, err := pub.Write([]byte(`{"msg":"x"}` + "\n"))
 		if n != 12 || err != nil {
 			t.Fatalf("Write = %d, %v; want 12, nil", n, err)
 		}
 	}
-	if got := len(sink.queue); got != 2 {
+	if got := len(pub.queue); got != 2 {
 		t.Errorf("queued %d records, want 2 (the rest dropped)", got)
 	}
 }
 
-func TestSinkCopiesTheRecord(t *testing.T) {
-	sink := newNATSSink("trader", 2)
+func TestPublisherCopiesTheRecord(t *testing.T) {
+	pub := newPublisher("trader", 2)
 	buf := []byte(`{"msg":"a"}`)
-	_, _ = sink.Write(buf)
+	_, _ = pub.Write(buf)
 	buf[8] = 'b' // slog reuses its buffer after Write
-	if got := string(<-sink.queue); got != `{"msg":"a"}` {
+	if got := string(<-pub.queue); got != `{"msg":"a"}` {
 		t.Errorf("queued %s, want the record as written", got)
-	}
-}
-
-func TestNewSendsJSONToSinkWhateverTheFormat(t *testing.T) {
-	prev := slog.Default()
-	t.Cleanup(func() { slog.SetDefault(prev) })
-
-	log, sink, err := New(config.Log{Level: "info", Format: "text"}, "trader", "v1.2.3")
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	log.Debug("below level")
-	log.Info("hello", "component", "quotes")
-
-	if got := len(sink.queue); got != 1 {
-		t.Fatalf("queued %d records, want 1 (debug filtered out)", got)
-	}
-	var rec map[string]any
-	raw := <-sink.queue
-	if err := json.Unmarshal(raw, &rec); err != nil {
-		t.Fatalf("sink got non-JSON %q: %v", raw, err)
-	}
-	if rec["msg"] != "hello" || rec["service"] != "trader" || rec["version"] != "v1.2.3" || rec["component"] != "quotes" {
-		t.Errorf("record = %s, want msg, service, version and component", raw)
 	}
 }

@@ -16,7 +16,6 @@ import (
 
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
-	"github.com/accruett/trading/internal/logger"
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/system/logs"
 )
@@ -55,7 +54,7 @@ func TestStartStoresRecords(t *testing.T) {
 	if err != nil {
 		t.Fatalf("jetstream.New: %v", err)
 	}
-	if err := logger.CreateOrUpdateStream(ctx, js); err != nil {
+	if err := logs.CreateOrUpdateStream(ctx, js); err != nil {
 		t.Fatalf("CreateOrUpdateStream: %v", err)
 	}
 

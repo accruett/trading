@@ -50,8 +50,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	// migrate and user never attach the sink: their logs stay on stdout.
-	log, logSink, err := logger.New(cfg.Log, "trader", buildinfo.Version)
+	// migrate and user never attach the publisher: their logs stay on stdout.
+	logPublisher := logs.NewPublisher("trader")
+	log, err := logger.New(cfg.Log, "trader", buildinfo.Version, logPublisher)
 	if err != nil {
 		return err
 	}
@@ -62,7 +63,7 @@ func run() error {
 
 	switch cmd {
 	case "serve":
-		return serve(ctx, cfg, log, logSink)
+		return serve(ctx, cfg, log, logPublisher)
 	case "migrate":
 		return runMigrate(ctx, cfg, log, os.Args[2:])
 	case "user":
@@ -77,7 +78,7 @@ func run() error {
 // Each component's cleanup is deferred right after it starts. Go runs defers
 // in reverse order, so on shutdown the HTTP server stops first and the
 // database last; nothing is stopped while something still uses it.
-func serve(ctx context.Context, cfg config.Trader, log *slog.Logger, logSink *logger.NATSSink) error {
+func serve(ctx context.Context, cfg config.Trader, log *slog.Logger, logPublisher *logs.Publisher) error {
 	// 1. Postgres. Migrations are never applied here; run `trader migrate up`.
 	pool, err := db.Connect(ctx, cfg.DB, "trader")
 	if err != nil {
@@ -97,7 +98,7 @@ func serve(ctx context.Context, cfg config.Trader, log *slog.Logger, logSink *lo
 	}
 	defer messaging.Close(nc)
 	// Log records go to NATS too (LOGS stream); stop runs before Close drains.
-	stopLogs := logSink.Attach(nc)
+	stopLogs := logPublisher.Attach(nc)
 	defer stopLogs()
 
 	// Live prices: the latest tick per instrument, in memory only (empty after

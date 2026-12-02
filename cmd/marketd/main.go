@@ -27,6 +27,7 @@ import (
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
 	"github.com/accruett/trading/internal/system/buildinfo"
+	"github.com/accruett/trading/internal/system/logs"
 )
 
 func main() {
@@ -46,7 +47,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	log, logSink, err := logger.New(cfg.Log, "marketd", buildinfo.Version)
+	logPublisher := logs.NewPublisher("marketd")
+	log, err := logger.New(cfg.Log, "marketd", buildinfo.Version, logPublisher)
 	if err != nil {
 		return err
 	}
@@ -55,12 +57,12 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	return serve(ctx, cfg, log, logSink)
+	return serve(ctx, cfg, log, logPublisher)
 }
 
 // serve starts every component in dependency order and blocks until shutdown.
 // Each cleanup is deferred right after its start; defers run in reverse order.
-func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logSink *logger.NATSSink) error {
+func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logPublisher *logs.Publisher) error {
 	// 1. Postgres. The schema is owned by trader; marketd only checks it is current.
 	pool, err := db.Connect(ctx, cfg.DB, "marketd")
 	if err != nil {
@@ -79,7 +81,7 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logSink *l
 	}
 	defer messaging.Close(nc)
 	// Log records go to NATS too (LOGS stream); stop runs before Close drains.
-	stopLogs := logSink.Attach(nc)
+	stopLogs := logPublisher.Attach(nc)
 	defer stopLogs()
 
 	// Fed in process by the ticker (step 3), not from NATS. Its session is
@@ -95,7 +97,7 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logSink *l
 	if err != nil {
 		return fmt.Errorf("jetstream: %w", err)
 	}
-	if err := logger.CreateOrUpdateStream(ctx, js); err != nil {
+	if err := logs.CreateOrUpdateStream(ctx, js); err != nil {
 		return err
 	}
 

@@ -1,5 +1,7 @@
-// Package logs stores every binary's log records from the LOGS stream in the
-// logs table (trader), where they are kept 7 days, and serves them to the UI.
+// Package logs carries every binary's log records end to end: each binary
+// publishes them to the LOGS stream (publish.go), trader stores them in the
+// logs table, where they are kept 7 days (consume.go), and serves them to the
+// UI (handler.go).
 package logs
 
 import (
@@ -12,7 +14,6 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/accruett/trading/internal/db"
-	"github.com/accruett/trading/internal/logger"
 )
 
 // ConsumerName is trader's durable consumer on the LOGS stream.
@@ -57,9 +58,9 @@ func Start(ctx context.Context, js jetstream.JetStream, q *db.Queries, log *slog
 
 // run creates (or finds) the consumer and stores batches until a fetch fails.
 func run(ctx context.Context, js jetstream.JetStream, q *db.Queries, log *slog.Logger) error {
-	cons, err := js.CreateOrUpdateConsumer(ctx, logger.StreamName, jetstream.ConsumerConfig{
+	cons, err := js.CreateOrUpdateConsumer(ctx, StreamName, jetstream.ConsumerConfig{
 		Durable:       ConsumerName,
-		FilterSubject: logger.SubjectAll,
+		FilterSubject: SubjectAll,
 		AckPolicy:     jetstream.AckExplicitPolicy,
 		AckWait:       30 * time.Second,
 		MaxDeliver:    20,

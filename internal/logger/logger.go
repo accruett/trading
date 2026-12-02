@@ -1,9 +1,10 @@
 // Package logger builds the process-wide slog logger: every record goes to
-// stdout and, once a NATS connection is attached, to the LOGS stream.
+// stdout and, as JSON, to a second writer (logs.Publisher).
 package logger
 
 import (
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 
@@ -13,12 +14,12 @@ import (
 // New creates the logger, sets it as slog's default and tags every record
 // with the service name and build version.
 //
-// Records go to stdout in cfg.Format, and to the returned NATSSink always as
-// JSON (the format trader reads). The sink buffers records until Attach.
-func New(cfg config.Log, service string, version string) (*slog.Logger, *NATSSink, error) {
+// Records go to stdout in cfg.Format, and to jsonOut always as JSON (the format
+// trader stores), one record per Write.
+func New(cfg config.Log, service string, version string, jsonOut io.Writer) (*slog.Logger, error) {
 	var level slog.Level
 	if err := level.UnmarshalText([]byte(cfg.Level)); err != nil {
-		return nil, nil, fmt.Errorf("invalid LOG_LEVEL %q: %w", cfg.Level, err)
+		return nil, fmt.Errorf("invalid LOG_LEVEL %q: %w", cfg.Level, err)
 	}
 
 	opts := &slog.HandlerOptions{Level: level, ReplaceAttr: timeInIST}
@@ -30,15 +31,14 @@ func New(cfg config.Log, service string, version string) (*slog.Logger, *NATSSin
 	case "text":
 		stdout = slog.NewTextHandler(os.Stdout, opts)
 	default:
-		return nil, nil, fmt.Errorf("invalid LOG_FORMAT %q", cfg.Format)
+		return nil, fmt.Errorf("invalid LOG_FORMAT %q", cfg.Format)
 	}
 
-	sink := newNATSSink(service, sinkBuffer)
-	h := slog.NewMultiHandler(stdout, slog.NewJSONHandler(sink, opts))
+	h := slog.NewMultiHandler(stdout, slog.NewJSONHandler(jsonOut, opts))
 
 	l := slog.New(h).With("service", service, "version", version)
 	slog.SetDefault(l)
-	return l, sink, nil
+	return l, nil
 }
 
 // timeInIST prints each record's timestamp in IST so logs read in exchange

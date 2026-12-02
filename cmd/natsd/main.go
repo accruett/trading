@@ -21,6 +21,7 @@ import (
 	"github.com/accruett/trading/internal/logger"
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/system/buildinfo"
+	"github.com/accruett/trading/internal/system/logs"
 )
 
 func main() {
@@ -41,7 +42,8 @@ func run() error {
 		return err
 	}
 
-	log, logSink, err := logger.New(cfg.Log, "natsd", buildinfo.Version)
+	logPublisher := logs.NewPublisher("natsd")
+	log, err := logger.New(cfg.Log, "natsd", buildinfo.Version, logPublisher)
 	if err != nil {
 		return err
 	}
@@ -56,14 +58,14 @@ func run() error {
 	defer messaging.StopServer(srv)
 
 	// natsd's own log records go to NATS too, over an in-process connection
-	// to itself. The sink publishes from its own goroutine, so the server
+	// to itself. The publisher sends from its own goroutine, so the server
 	// logging never waits on its own connection.
 	nc, err := messaging.ConnectInProcess("natsd", srv, log)
 	if err != nil {
 		return err
 	}
 	defer messaging.Close(nc)
-	stopLogs := logSink.Attach(nc)
+	stopLogs := logPublisher.Attach(nc)
 	defer stopLogs()
 
 	stopped := make(chan struct{})

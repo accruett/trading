@@ -11,8 +11,8 @@ sequenceDiagram
   participant C as code (log.Info ...)
   participant H as slog MultiHandler
   participant O as stdout / journald
-  participant Q as NATSSink queue
-  participant G as sink goroutine
+  participant Q as logs.Publisher queue
+  participant G as publisher goroutine
   participant J as JetStream LOGS
   C->>H: record
   H->>O: LOG_FORMAT (text or JSON)
@@ -27,13 +27,14 @@ sequenceDiagram
   S->>S: Ack each (insert failed: no ack, redelivered after 30 s)
 ```
 
-`logger.New` builds two handlers behind one `slog.MultiHandler`: stdout in
-`LOG_FORMAT`, and a JSON handler writing into the `NATSSink`. The NATS side
+Each binary creates its `logs.Publisher` and passes it to `logger.New`, which
+builds two handlers behind one `slog.MultiHandler`: stdout in `LOG_FORMAT`,
+and a JSON handler writing into the publisher. The NATS side
 is always JSON, whatever `LOG_FORMAT` is, because that is what will be stored.
 Both use the same level and IST timestamps, and both carry `service` and
 `version`.
 
-The logger exists before NATS is connected, so the sink starts as a queue
+The logger exists before NATS is connected, so the publisher starts as a queue
 (4096 records). Records logged before `Attach` wait there and are published
 once the binary connects. `Write` never blocks and never fails: a full queue
 drops the record, which is still on stdout.
@@ -93,27 +94,27 @@ Records come newest first; the page shows times in IST and attrs as
 
 | #   | Function               | File                                                                                                                                                       | What                                                                                                  |
 | --- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 1   | `run()`                | [`natsd/main.go`](../../../cmd/natsd/main.go), [`marketd/main.go`](../../../cmd/marketd/main.go), [`trader/main.go`](../../../cmd/trader/main.go)          | `logger.New(cfg.Log, "<service>", version)` returns the logger and its sink.                         |
-| 2   | `New`                  | [`logger/logger.go`](../../../internal/logger/logger.go)                                                                                                   | stdout handler + JSON handler on the sink, in one `slog.MultiHandler`.                                |
-| 3   | `NATSSink.Write`       | [`logger/nats.go`](../../../internal/logger/nats.go)                                                                                                       | Copies the record (no trailing newline) into the queue, or drops it.                                  |
-| 4   | `run()` / `serve()`    | [`natsd/main.go`](../../../cmd/natsd/main.go) (in-process client), [`marketd/main.go`](../../../cmd/marketd/main.go), [`trader/main.go`](../../../cmd/trader/main.go) | `logSink.Attach(nc)` right after connecting; `defer stopLogs()`. trader's `migrate` and `user` never attach. |
-| 5   | `NATSSink.Attach`      | [`logger/nats.go`](../../../internal/logger/nats.go)                                                                                                       | Goroutine: `nc.Publish(system.v1.log.<service>, record)`; stop drains the queue.                      |
+| 1   | `run()`                | [`natsd/main.go`](../../../cmd/natsd/main.go), [`marketd/main.go`](../../../cmd/marketd/main.go), [`trader/main.go`](../../../cmd/trader/main.go)          | `logs.NewPublisher("<service>")`, then `logger.New(cfg.Log, "<service>", version, publisher)`.                 |
+| 2   | `New`                  | [`logger/logger.go`](../../../internal/logger/logger.go)                                                                                                   | stdout handler + JSON handler on the publisher, in one `slog.MultiHandler`.                                |
+| 3   | `Publisher.Write`      | [`logs/publish.go`](../../../internal/system/logs/publish.go)                                                                                                     | Copies the record (no trailing newline) into the queue, or drops it.                                  |
+| 4   | `run()` / `serve()`    | [`natsd/main.go`](../../../cmd/natsd/main.go) (in-process client), [`marketd/main.go`](../../../cmd/marketd/main.go), [`trader/main.go`](../../../cmd/trader/main.go) | `logPublisher.Attach(nc)` right after connecting; `defer stopLogs()`. trader's `migrate` and `user` never attach. |
+| 5   | `Publisher.Attach`     | [`logs/publish.go`](../../../internal/system/logs/publish.go)                                                                                                     | Goroutine: `nc.Publish(system.v1.log.<service>, record)`; stop drains the queue.                      |
 
 **marketd**
 
 | #   | Function               | File                                                     | What                                       |
 | --- | ---------------------- | -------------------------------------------------------- | ------------------------------------------ |
-| 6   | `serve()` step 2       | [`marketd/main.go`](../../../cmd/marketd/main.go)        | `logger.CreateOrUpdateStream`.               |
-| 7   | `CreateOrUpdateStream` | [`logger/nats.go`](../../../internal/logger/nats.go)     | The `LOGS` stream config.                  |
+| 6   | `serve()` step 2       | [`marketd/main.go`](../../../cmd/marketd/main.go)        | `logs.CreateOrUpdateStream`.                 |
+| 7   | `CreateOrUpdateStream` | [`logs/publish.go`](../../../internal/system/logs/publish.go) | The `LOGS` stream config.                  |
 
 **trader (store)**
 
 | #   | Function     | File                                                             | What                                                                                 |
 | --- | ------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | 8   | `serve()`    | [`trader/main.go`](../../../cmd/trader/main.go)                  | `logs.Start(ctx, js, queries, log)` after NATS; `defer stopLogStore()`.              |
-| 9   | `Start`      | [`logs/store.go`](../../../internal/system/logs/store.go)        | Background loop: `run`, and on error a warning and a 10 s wait.                      |
-| 10  | `run`        | [`logs/store.go`](../../../internal/system/logs/store.go)        | Creates the consumer, then fetches batches until a fetch fails.                      |
-| 11  | `storeBatch` | [`logs/store.go`](../../../internal/system/logs/store.go)        | `decode` each record, `InsertLogs` (`queries/logs.sql`, `:copyfrom`), ack.           |
+| 9   | `Start`      | [`logs/consume.go`](../../../internal/system/logs/consume.go)    | Background loop: `run`, and on error a warning and a 10 s wait.                      |
+| 10  | `run`        | [`logs/consume.go`](../../../internal/system/logs/consume.go)    | Creates the consumer, then fetches batches until a fetch fails.                      |
+| 11  | `storeBatch` | [`logs/consume.go`](../../../internal/system/logs/consume.go)    | `decode` each record, `InsertLogs` (`queries/logs.sql`, `:copyfrom`), ack.           |
 
 **trader (read) and UI**
 

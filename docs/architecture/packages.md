@@ -73,7 +73,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | **system** | |
 | `system/buildinfo` | Holds version metadata injected at build time via -ldflags. |
 | `system/heartbeat` | Records in service_heartbeats that each binary is alive. |
-| `system/logs` | Stores every binary's log records from the LOGS stream in the logs table (trader), where they are kept 7 days, and serves them to the UI. |
+| `system/logs` | Carries every binary's log records end to end: each binary publishes them to the LOGS stream (publish.go), trader stores them in the logs table, where they are kept 7 days (consume.go), and serves them to the UI (handler.go). |
 | **user** | |
 | `user/auth` | Handles user login, server-side sessions and the RequireUser middleware. |
 | **Infrastructure** | |
@@ -81,7 +81,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `crypt` | Encrypts small secrets at rest with a 32-byte key (secretbox; stored as nonce \|\| ciphertext). |
 | `db` | Everything Postgres: pool, migrations and sqlc queries. |
 | `httpserver` | Builds the Gin router both binaries use (middleware, /healthz, /readyz, UI fallback) and runs it with graceful shutdown. |
-| `logger` | Builds the process-wide slog logger: every record goes to stdout and, once a NATS connection is attached, to the LOGS stream. |
+| `logger` | Builds the process-wide slog logger: every record goes to stdout and, as JSON, to a second writer (logs.Publisher). |
 | `messaging` | Wraps NATS: the server and the client connection used by all binaries. |
 | `scheduler` | Wraps gocron v2: IST, no overlapping runs, logging and panic recovery. |
 | `ui` | Serves the Angular build that `make web` copies into dist/. |
