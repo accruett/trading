@@ -136,7 +136,10 @@ whether it is `forming`: its bucket belongs to today's session (from
 `calendar.SessionOn`) and has not ended, with the same bucket ends as the
 builder (the last 1h and the 1d candle end at the close). The page picks an
 instrument from the universe and a timeframe, loads 500 candles once per
-change (no refresh), and shows each close's change against the older candle.
+change (no refresh), and shows them as a chart (the default: candlesticks
+with volume, drawn with TradingView Lightweight Charts, times in IST) or as a
+table with each close's change against the older candle. The chart closes
+time gaps: a missing candle shows only as a skipped time label.
 
 ## Code path
 

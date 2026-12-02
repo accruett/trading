@@ -15,6 +15,18 @@
   .grow {
     flex: 1 1 240px;
   }
+
+  .timeframe {
+    flex-basis: 120px;
+  }
+
+  .time {
+    flex-basis: 130px;
+  }
+
+  .latest {
+    align-self: center;
+  }
 }
 
 .nowrap {
