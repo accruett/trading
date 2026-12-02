@@ -161,12 +161,18 @@ func (b *Builder) bucketStart(tickAt time.Time, tf TimeFrame) time.Time {
 // bucketEnd is when the bucket starting at start ends; never after the session close,
 // so the 15:15 1h candle and the 1d candle both end at 15:30.
 func (b *Builder) bucketEnd(start time.Time, tf TimeFrame) time.Time {
+	return bucketEnd(b.session, start, tf)
+}
+
+// bucketEnd is when the bucket of session s starting at start ends; never
+// after the session close.
+func bucketEnd(s calendar.Session, start time.Time, tf TimeFrame) time.Time {
 	if tf == TF1d {
-		return b.session.CloseAt
+		return s.CloseAt
 	}
 	end := start.Add(durations[tf])
-	if end.After(b.session.CloseAt) {
-		return b.session.CloseAt
+	if end.After(s.CloseAt) {
+		return s.CloseAt
 	}
 	return end
 }

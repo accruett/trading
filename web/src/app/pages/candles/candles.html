@@ -1,0 +1,98 @@
+<app-page-header group="Market" title="Candles">
+  <span class="muted">Stored candles of the universe · loads when a filter changes</span>
+</app-page-header>
+<div class="page">
+  @if (universe()?.error; as e) {
+    <p class="error">{{ e }}</p>
+  }
+  <section class="card flush">
+    <div class="filters">
+      <mat-form-field subscriptSizing="dynamic" class="grow">
+        <mat-label>Instrument</mat-label>
+        <mat-select [value]="instrumentId()" (valueChange)="instrumentId.set($event)">
+          @for (i of instruments(); track i.instrument_id) {
+            <mat-option [value]="i.instrument_id">
+              {{ i.tradingsymbol }} <span class="mono muted">{{ i.segment }}</span>
+            </mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>Timeframe</mat-label>
+        <mat-select [value]="timeframe()" (valueChange)="timeframe.set($event)">
+          @for (tf of timeframes; track tf) {
+            <mat-option [value]="tf">{{ tf }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>Up to (IST)</mat-label>
+        <input
+          matInput
+          name="before"
+          type="datetime-local"
+          [value]="before()"
+          (change)="before.set(value($event))"
+        />
+      </mat-form-field>
+    </div>
+    <div class="card-head">
+      <h2>Candles</h2>
+      <span class="mono muted">
+        {{ rows().length }}{{ rows().length === limit ? ' newest' : '' }}
+      </span>
+    </div>
+    @if (result()?.error; as e) {
+      <p class="error pad">{{ e }}</p>
+    }
+    <div class="table-scroll">
+      <table mat-table [dataSource]="rows()">
+        <ng-container matColumnDef="time">
+          <th mat-header-cell *matHeaderCellDef>Start (IST)</th>
+          <td mat-cell *matCellDef="let r" class="mono nowrap">
+            {{ r.time }}
+            @if (r.forming) {
+              <span class="pill ok">forming</span>
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="open">
+          <th mat-header-cell *matHeaderCellDef class="num">Open</th>
+          <td mat-cell *matCellDef="let r" class="num">{{ r.open }}</td>
+        </ng-container>
+        <ng-container matColumnDef="high">
+          <th mat-header-cell *matHeaderCellDef class="num">High</th>
+          <td mat-cell *matCellDef="let r" class="num">{{ r.high }}</td>
+        </ng-container>
+        <ng-container matColumnDef="low">
+          <th mat-header-cell *matHeaderCellDef class="num">Low</th>
+          <td mat-cell *matCellDef="let r" class="num">{{ r.low }}</td>
+        </ng-container>
+        <ng-container matColumnDef="close">
+          <th mat-header-cell *matHeaderCellDef class="num">Close</th>
+          <td mat-cell *matCellDef="let r" class="num">{{ r.close }}</td>
+        </ng-container>
+        <ng-container matColumnDef="change">
+          <th mat-header-cell *matHeaderCellDef class="num">Change</th>
+          <td mat-cell *matCellDef="let r" class="num" [class]="r.tone">{{ r.change }}</td>
+        </ng-container>
+        <ng-container matColumnDef="volume">
+          <th mat-header-cell *matHeaderCellDef class="num">Volume</th>
+          <td mat-cell *matCellDef="let r" class="num">{{ r.volume }}</td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+        <tr class="no-data" *matNoDataRow>
+          <td [attr.colspan]="columns.length">
+            @if (universe()?.data?.length === 0) {
+              The universe is empty: add instruments on the Instruments page.
+            } @else if (result()?.data) {
+              No candles stored for this instrument and timeframe.
+            }
+          </td>
+        </tr>
+      </table>
+    </div>
+  </section>
+</div>

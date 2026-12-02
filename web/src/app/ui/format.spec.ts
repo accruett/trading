@@ -4,7 +4,9 @@ import {
   formatDateTimeIST,
   formatLogTimeIST,
   formatPaise,
+  formatCandleTimeIST,
   formatTimeIST,
+  istToRFC3339,
 } from './format';
 
 describe('format', () => {
@@ -32,5 +34,16 @@ describe('format', () => {
     expect(ago(3 * 3600)).toBe('3 h');
     expect(ago(2 * 86400)).toBe('2 d');
     expect(ago(-5)).toBe('0.0 s'); // clock skew: never negative
+  });
+
+  it('shows a candle start in IST, without the time for a day candle', () => {
+    expect(formatCandleTimeIST('2026-11-25T03:45:00Z', false)).toBe('25 Nov 2026, 09:15');
+    expect(formatCandleTimeIST('2026-11-24T18:30:00Z', true)).toBe('25 Nov 2026');
+  });
+
+  it('reads a datetime-local value as IST, including the whole second', () => {
+    expect(istToRFC3339('')).toBe('');
+    expect(istToRFC3339('2026-11-28T10:15')).toBe('2026-11-28T04:45:01.000Z');
+    expect(istToRFC3339('2026-11-28T10:15:59')).toBe('2026-11-28T04:46:00.000Z');
   });
 });

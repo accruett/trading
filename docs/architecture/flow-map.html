@@ -145,6 +145,7 @@ const N = [
   ["t_bt","T",3,0,0,"plan","box","Backtesting"],
   ["t_ops","T",3,1,0,"plan","box","Operations"],
   ["t_jobs","T",3,0,1,"plan","box","Job monitor"],
+  ["t_candles","T",3,0,2,"done","ui","/market/candles|GET /market/candles · table"],
   ["t_logs","T",3,1,1,"done","ui","/observability/logs|GET /system/logs · filters"],
   ["t_lstore","T",3,1,2,"done","box","log store|durable · batch COPY"],
   ["s_logtbl","S",3,0,3,"done","db","logs|7 days · 1-day chunks"],
@@ -174,7 +175,7 @@ const E = [
   ["m_cal","m_conn","session window"],
   ["m_tstat","s_tstat","writes"],["m_hb","s_hb"],["m_pub","s_tick","publish"],
   ["s_tstat","t_tapi","reads"],["s_hb","t_sapi","reads"],["t_hb","s_hb"],
-  ["s_tick","t_quote"],["m_conn","m_cbuild","ticks, in process"],["m_cbuild","m_csnap","snapshot, in process"],["m_csnap","s_candles","batch upsert"],["m_cal","m_csess"],["m_csess","m_cbuild","SetSession"],["s_candles","m_cbuild","restore on start"],["m_c1d","s_candles","overwrite from broker"],["t_quote","t_qapi"],
+  ["s_tick","t_quote"],["m_conn","m_cbuild","ticks, in process"],["m_cbuild","m_csnap","snapshot, in process"],["m_csnap","s_candles","batch upsert"],["m_cal","m_csess"],["m_csess","m_cbuild","SetSession"],["s_candles","m_cbuild","restore on start"],["m_c1d","s_candles","overwrite from broker"],["s_candles","t_candles","reads"],["t_quote","t_qapi"],
   ["t_tapi","t_home"],["t_sapi","t_home"],["t_qapi","t_home"],
 ];
 

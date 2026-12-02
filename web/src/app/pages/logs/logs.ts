@@ -4,7 +4,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 
-import { formatLogTimeIST } from '../../ui/format';
+import { formatLogTimeIST, istToRFC3339 } from '../../ui/format';
 import { PageHeader } from '../../ui/page-header';
 import { Polled, pollWith } from '../../ui/poll';
 import { LEVELS, Level, LogFilters, LogRecord, LogsService } from './logs.service';
@@ -88,20 +88,6 @@ export class Logs {
   protected value(e: Event): string {
     return (e.target as HTMLInputElement).value;
   }
-}
-
-/**
- * "2026-11-28T10:15:30" (or without seconds) in IST → the next second in UTC,
- * "2026-11-28T04:45:31.000Z"; '' stays ''. The API's before is exclusive, so
- * this includes the whole second typed: setting it to the oldest time shown
- * (which has milliseconds) repeats a few records rather than skipping any.
- */
-export function istToRFC3339(local: string): string {
-  if (!local) {
-    return '';
-  }
-  const t = new Date(`${local.length === 16 ? `${local}:00` : local}+05:30`);
-  return new Date(t.getTime() + 1000).toISOString();
 }
 
 /** {"component":"quotes","n":3} → "component=quotes n=3", without version. */

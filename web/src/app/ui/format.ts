@@ -32,6 +32,22 @@ const istLogTime = new Intl.DateTimeFormat('en-IN', {
   hourCycle: 'h23',
 });
 
+const istDate = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+});
+const istDateMinute = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
 /** 245012345 → "24,50,123.45" (paise to rupees, Indian digit grouping). */
 export function formatPaise(paise: number): string {
   return rupees.format(paise / 100);
@@ -73,4 +89,25 @@ export function formatAge(iso: string, now: number = Date.now()): string {
     return `${Math.floor(s / 3600)} h`;
   }
   return `${Math.floor(s / 86400)} d`;
+}
+
+/**
+ * A candle's start in IST (the column says IST): "25 Nov 2026" for a day
+ * candle, "25 Nov 2026, 09:15" otherwise.
+ */
+export function formatCandleTimeIST(iso: string, daily: boolean): string {
+  return (daily ? istDate : istDateMinute).format(new Date(iso));
+}
+
+/**
+ * "2026-11-28T10:15:30" (or without seconds) in IST → the next second in UTC,
+ * "2026-11-28T04:45:31.000Z"; '' stays ''. For a datetime-local input sent as
+ * an exclusive before: the whole second typed is included.
+ */
+export function istToRFC3339(local: string): string {
+  if (!local) {
+    return '';
+  }
+  const t = new Date(`${local.length === 16 ? `${local}:00` : local}+05:30`);
+  return new Date(t.getTime() + 1000).toISOString();
 }

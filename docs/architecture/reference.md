@@ -14,6 +14,7 @@ in the same commit as the change.
 | `GET /api/v1/system/logs?service=&level=&q=&before=&limit=` (newest first)                                  | session                          | `system/logs`           |
 | `GET /api/v1/market/quotes`                                                                                 | session                          | `market/quote`          |
 | `GET /api/v1/market/ticker`                                                                                 | session                          | `market/ticker`         |
+| `GET /api/v1/market/candles?instrument_id=&timeframe=&before=&limit=` (newest first)                        | session                          | `market/candle`         |
 | `GET /api/v1/market/universe`, `PUT` / `DELETE /api/v1/market/universe/:instrument_id` (app-wide, any user) | session                          | `market/universe`       |
 | `GET /api/v1/market/instruments/search?q=` (cash and index, 2+ characters, at most 50)                      | session                          | `market/universe`       |
 | `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`                             | session                          | `broker/account`        |
@@ -31,12 +32,13 @@ sidebar entry in [`layout/nav.ts`](../../web/src/app/layout/nav.ts):
 | ------------------------- | ------------------------------------------------ |
 | `/`                       | `pages/overview`: health, ticker, sessions       |
 | `/market/quotes`          | `pages/quotes`                                   |
+| `/market/candles`         | `pages/candles`: one instrument's stored candles |
 | `/market/instruments`     | `pages/instruments`: the universe, search to add |
 | `/observability/logs`     | `pages/logs`: filter and read stored logs        |
 | `/observability/services` | `pages/services`                                 |
 | `/settings/brokers`       | `pages/broker-accounts`                          |
 
-Every other entry (candles, strategies, orders, positions,
+Every other entry (strategies, orders, positions,
 backtests, kill switch, traces) has no page yet and opens `ui/planned`.
 
 ## Tables (`internal/db/migrations`)

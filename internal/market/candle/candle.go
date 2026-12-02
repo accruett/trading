@@ -1,5 +1,5 @@
 // Package candle builds OHLCV candles from live ticks and upserts them into the candles table every second,
-// and overwrites them with the broker's historical candles daily.
+// overwrites them with the broker's historical candles daily, and serves the stored ones to the UI.
 package candle
 
 import (

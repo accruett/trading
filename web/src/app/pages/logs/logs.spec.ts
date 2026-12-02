@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
-import { Logs, formatAttrs, istToRFC3339 } from './logs';
+import { Logs, formatAttrs } from './logs';
 import { LogRecord } from './logs.service';
 
 describe('Logs', () => {
@@ -101,12 +101,6 @@ describe('Logs', () => {
     expect((harness.routeNativeElement as HTMLElement).textContent).toContain(
       'No records match these filters.',
     );
-  });
-
-  it('reads Up to as IST, including the whole second', () => {
-    expect(istToRFC3339('')).toBe('');
-    expect(istToRFC3339('2026-11-28T10:15')).toBe('2026-11-28T04:45:01.000Z');
-    expect(istToRFC3339('2026-11-28T10:15:59')).toBe('2026-11-28T04:46:00.000Z');
   });
 
   it('keeps the last records when a refresh fails', async () => {

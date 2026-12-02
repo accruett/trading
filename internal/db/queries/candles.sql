@@ -26,3 +26,13 @@ SELECT start_at FROM candles
 WHERE instrument_id = @instrument_id AND timeframe = @timeframe AND start_at < @before
 ORDER BY start_at DESC
 LIMIT 1;
+
+-- name: ListCandles :many
+-- One instrument's candles of one timeframe, newest first, for the UI;
+-- before is optional (NULL: up to the newest).
+SELECT start_at, open_paise, high_paise, low_paise, close_paise, volume
+FROM candles
+WHERE instrument_id = @instrument_id AND timeframe = @timeframe
+  AND (sqlc.narg('before')::timestamptz IS NULL OR start_at < sqlc.narg('before'))
+ORDER BY start_at DESC
+LIMIT @row_limit;

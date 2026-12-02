@@ -3,8 +3,9 @@
 **Trigger:** every tick the marketd ticker receives, in process (builder);
 every second (snapshotter); on start and daily at 08:00 IST (session job);
 once on start, before the ticker (restore); once in the background on start
-and daily at 16:00 IST (history sync).
-**Runs in:** marketd.
+and daily at 16:00 IST (history sync); a `GET /api/v1/market/candles`
+(reading).
+**Runs in:** marketd; reading in trader.
 
 ## How it works
 
@@ -125,6 +126,18 @@ so the next run starts after what was stored.
 On shutdown the ticker stops first, then the snapshotter does a final flush
 (5 s timeout), then the pool closes.
 
+### Reading
+
+trader serves the stored candles of one instrument and timeframe, newest
+first, to the Candles page (`/market/candles`): `before` pages back, `limit`
+caps the rows (default 200, at most 1000). It reads only Postgres, so it
+shows what marketd last flushed, at most a second behind. Each candle says
+whether it is `forming`: its bucket belongs to today's session (from
+`calendar.SessionOn`) and has not ended, with the same bucket ends as the
+builder (the last 1h and the 1d candle end at the close). The page picks an
+instrument from the universe and a timeframe, loads 500 candles once per
+change (no refresh), and shows each close's change against the older candle.
+
 ## Code path
 
 **marketd**
@@ -146,6 +159,15 @@ On shutdown the ticker stops first, then the snapshotter does a final flush
 | 13  | `History`, `historyFetcher`, `chunks`           | [`zerodha/history.go`](../../../internal/broker/zerodha/history.go) | `candle.HistoryFetcher` over `GetHistoricalData` with `marketDataCredentials`: IST request times, ranges split per Kite's limit, requests 350 ms apart, rupees to paise; `InputException` wrapped as `candle.ErrHistoryRejected`.                 |
 | 14  | `Set`, `Last`                                   | [`candle/candle.go`](../../../internal/market/candle/candle.go)     | `candle.Cache`: not used by marketd (the builder gets nil).                                                                                                                                                                                       |
 
+**trader**
+
+| #   | Function                    | File                                                              | What                                                                                                                            |
+| --- | --------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `registerRoutes()`          | [`trader/routes.go`](../../../cmd/trader/routes.go)               | Calls `candle.RegisterRoutes` on the logged-in group.                                                                           |
+| 2   | `list`, `parseParams`       | [`candle/handler.go`](../../../internal/market/candle/handler.go) | Validates the query, `ListCandles` (`queries/candles.sql`), maps rows to the response.                                          |
+| 3   | `forming`, `bucketEnd`      | [`candle/handler.go`](../../../internal/market/candle/handler.go) | Today's session from `calendar.SessionOn`, then the builder's bucket end.                                                       |
+| 4   | `Candles`, `CandlesService` | [`pages/candles`](../../../web/src/app/pages/candles/candles.ts)  | Universe picker (`GET /market/universe`), timeframe, Up to (IST); one request per change; `toRows` formats and adds the change. |
+
 ## Data
 
 - Builder: no NATS subscription; fed in process by the ticker, memory only.
@@ -160,7 +182,12 @@ On shutdown the ticker stops first, then the snapshotter does a final flush
 
 ## Gaps
 
-- Candles are not published: nothing but Postgres sees them yet.
+- Candles are not published on NATS: only Postgres (and through it the
+  Candles page) sees them.
+- The Candles page loads once per filter change: a forming candle does not
+  move until the filters change or the page reloads. A candle marketd
+  stopped updating (marketd down mid-bucket) still shows as forming until
+  its bucket ends.
 - Ticks missed while marketd is down are lost: a restored candle lacks their
   price extremes and volume, a bucket that ends during the downtime keeps its
   last flushed row, and a bucket entirely inside the downtime has no row.

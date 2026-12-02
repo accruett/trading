@@ -1,0 +1,22 @@
+.pad {
+  padding: 12px 16px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 16px 4px;
+
+  mat-form-field {
+    flex: 0 1 180px;
+  }
+
+  .grow {
+    flex: 1 1 240px;
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}

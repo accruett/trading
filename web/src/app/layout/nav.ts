@@ -49,7 +49,12 @@ export const NAV: NavGroup[] = [
         domain: 'market',
         page: () => import('../pages/quotes/quotes').then((m) => m.Quotes),
       },
-      { label: 'Candles', path: 'market/candles', domain: 'market', needs: 'a candles API' },
+      {
+        label: 'Candles',
+        path: 'market/candles',
+        domain: 'market',
+        page: () => import('../pages/candles/candles').then((m) => m.Candles),
+      },
       {
         label: 'Instruments',
         path: 'market/instruments',

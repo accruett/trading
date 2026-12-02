@@ -32,6 +32,65 @@ func (q *Queries) LatestCandleBefore(ctx context.Context, arg LatestCandleBefore
 	return start_at, err
 }
 
+const listCandles = `-- name: ListCandles :many
+SELECT start_at, open_paise, high_paise, low_paise, close_paise, volume
+FROM candles
+WHERE instrument_id = $1 AND timeframe = $2
+  AND ($3::timestamptz IS NULL OR start_at < $3)
+ORDER BY start_at DESC
+LIMIT $4
+`
+
+type ListCandlesParams struct {
+	InstrumentID int64
+	Timeframe    string
+	Before       *time.Time
+	RowLimit     int32
+}
+
+type ListCandlesRow struct {
+	StartAt    time.Time
+	OpenPaise  int64
+	HighPaise  int64
+	LowPaise   int64
+	ClosePaise int64
+	Volume     int64
+}
+
+// One instrument's candles of one timeframe, newest first, for the UI;
+// before is optional (NULL: up to the newest).
+func (q *Queries) ListCandles(ctx context.Context, arg ListCandlesParams) ([]ListCandlesRow, error) {
+	rows, err := q.db.Query(ctx, listCandles,
+		arg.InstrumentID,
+		arg.Timeframe,
+		arg.Before,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCandlesRow{}
+	for rows.Next() {
+		var i ListCandlesRow
+		if err := rows.Scan(
+			&i.StartAt,
+			&i.OpenPaise,
+			&i.HighPaise,
+			&i.LowPaise,
+			&i.ClosePaise,
+			&i.Volume,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessionCandles = `-- name: ListSessionCandles :many
 SELECT instrument_id, timeframe, start_at, open_paise, high_paise, low_paise, close_paise, volume FROM candles
 WHERE start_at >= $1 AND start_at < $2

@@ -13,6 +13,7 @@ import (
 	"github.com/accruett/trading/internal/broker/zerodha"
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/candle"
 	"github.com/accruett/trading/internal/market/quote"
 	"github.com/accruett/trading/internal/market/ticker"
 	"github.com/accruett/trading/internal/market/universe"
@@ -30,6 +31,7 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 	authed := api.Group("", auth.RequireUser(queries)) // everything below needs a login
 	heartbeat.RegisterRoutes(authed, queries)
 	logs.RegisterRoutes(authed, queries)
+	candle.RegisterRoutes(authed, queries)
 	quote.RegisterRoutes(authed, quotes, queries)
 	ticker.RegisterRoutes(authed, queries)
 	universe.RegisterRoutes(authed, queries, zerodha.BrokerName)
