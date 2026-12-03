@@ -54,7 +54,7 @@
             <span class="value">{{ t.tokens }}</span>
           </div>
         </div>
-        @if (t.last_error) {
+        @if (t.state === 'retrying' && t.last_error) {
           <p class="error small">
             {{ t.last_error }}
             @if (t.last_error_at) {

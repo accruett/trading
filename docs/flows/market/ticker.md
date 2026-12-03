@@ -99,7 +99,8 @@ kept after recovery). Each tick only updates `last_tick_at` (receive time) and
 marketd job `ticker.ScheduleStatus` saves a snapshot on start and every 15 s;
 trader serves the latest row at `GET /api/v1/market/ticker` (404 before marketd
 has run), with `alive` false once the row is older than 45 s. The overview
-shows it, so a missing Kite login is visible before the session opens.
+shows it, so a missing Kite login is visible before the session opens; it
+shows `last_error` only while `retrying`.
 `streaming` with an old `last_tick_at` means Kite is reconnecting inside the
 stream.
 
