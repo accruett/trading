@@ -42,11 +42,10 @@ var ErrHistoryRejected = errors.New("broker rejected the history request")
 type HistoryFetcher func(ctx context.Context, token string, tf TimeFrame, from, to time.Time) ([]Candle, error)
 
 // ScheduleHistory syncs the broker's candles of the instruments ids returns
-// (loaded at every run, so a changed universe applies from the next) once as
-// soon as sched starts, in the background so marketd's boot never waits on
-// the broker, and then daily at historyCron. A failed run is logged by the
-// scheduler: marketd still starts without a Kite session, and the next run
-// catches up.
+// (loaded at every run, so a changed universe applies from the next) daily
+// at historyCron. It does not run on start, so a restart never re-syncs; run
+// it from the jobs page to catch up sooner. A failed run is logged by the
+// scheduler, and the next run catches up.
 func ScheduleHistory(sched *scheduler.Scheduler, q *db.Queries, fetch HistoryFetcher, tm *instrument.TokenMap, ids func(context.Context) ([]int64, error), log *slog.Logger) error {
 	log = log.With("job", historyJob)
 	job := func(ctx context.Context) error {
@@ -57,7 +56,7 @@ func ScheduleHistory(sched *scheduler.Scheduler, q *db.Queries, fetch HistoryFet
 		return syncHistory(ctx, q, fetch, tm, list, time.Now(), log)
 	}
 
-	return sched.CronOnStart(historyJob, historyCron, job)
+	return sched.Cron(historyJob, historyCron, job)
 }
 
 // syncHistory overwrites each instrument's stored candles with the broker's,

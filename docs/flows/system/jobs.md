@@ -30,9 +30,9 @@ A service that does not answer (down, or NATS down) is listed with
 `reachable: false` and no jobs.
 
 A job is identified by service + name; names are unique, and the scheduler
-refuses a name registered twice. A job that also runs on start
-(`candle-history`) is one job registered with `CronOnStart`, so its start-up
-run and later runs never overlap.
+refuses a name registered twice. A job that also runs on start is one job
+registered with `CronOnStart`, so its start-up run and later runs never
+overlap.
 
 "Run now" is gocron's `RunNow`: the run starts on the scheduler's own
 goroutine with the scheduler's context, the API returns 202 without waiting,
