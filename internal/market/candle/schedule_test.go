@@ -27,7 +27,7 @@ func TestSetSession(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			b := NewBuilder(nil)
+			b := NewBuilder()
 			b.SetSession(thursday)
 
 			setSession(b, tt.now, log)
@@ -43,7 +43,7 @@ func TestSetSession(t *testing.T) {
 // moves it to today.
 func TestSetSessionBuildsTheNextDay(t *testing.T) {
 	thursday, _ := calendar.SessionOn(time.Date(2026, 11, 26, 12, 0, 0, 0, config.IST))
-	b := NewBuilder(nil)
+	b := NewBuilder()
 	b.SetSession(thursday)
 	tk := tick(10000, time.Date(2026, 11, 27, 9, 20, 0, 0, config.IST))
 

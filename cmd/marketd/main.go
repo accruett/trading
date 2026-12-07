@@ -87,7 +87,7 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logPublish
 
 	// Fed in process by the ticker (step 3), not from NATS. Its session is
 	// set by the candle-session job (step 4), before the ticker starts.
-	candleBuilder := candle.NewBuilder(nil)
+	candleBuilder := candle.NewBuilder()
 	// Writes the builder's candles to Postgres every second, without NATS. Its
 	// stop is deferred before the ticker's, so it runs after the ticker stops:
 	// the final flush sees the last ticks, and the pool is still open.

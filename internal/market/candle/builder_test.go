@@ -23,12 +23,24 @@ func session(day int) calendar.Session {
 	}
 }
 
-func newBuilder(t *testing.T) (*candle.Builder, *candle.Cache) {
-	t.Helper()
-	cache := candle.NewCache()
-	b := candle.NewBuilder(cache)
+// newBuilder returns a Builder with session(0) set.
+func newBuilder() *candle.Builder {
+	b := candle.NewBuilder()
 	b.SetSession(session(0))
-	return b, cache
+	return b
+}
+
+// builtCandles is every candle b has built, by timeframe and instrument id, oldest
+// first. It snapshots at the open, so no candle is closed by time; call it once per test.
+func builtCandles(b *candle.Builder) map[candle.TimeFrame]map[int64][]candle.Candle {
+	built := make(map[candle.TimeFrame]map[int64][]candle.Candle)
+	for _, m := range b.SnapshotMessages(ist(9, 15, 0)) {
+		if built[m.TimeFrame] == nil {
+			built[m.TimeFrame] = make(map[int64][]candle.Candle)
+		}
+		built[m.TimeFrame][m.InstrumentID] = append(built[m.TimeFrame][m.InstrumentID], m.Candle)
+	}
+	return built
 }
 
 // checkCandles fails unless got equals want, candle by candle.
@@ -48,7 +60,7 @@ func checkCandles(t *testing.T, name string, got, want []candle.Candle) {
 }
 
 func TestBuildFromTick(t *testing.T) {
-	b, cache := newBuilder(t)
+	b := newBuilder()
 
 	for _, tk := range []ticker.Tick{
 		{InstrumentID: 1, LTPPaise: 999, Volume: 1, At: ist(9, 14, 59)},  // before open: dropped
@@ -63,7 +75,8 @@ func TestBuildFromTick(t *testing.T) {
 		b.BuildFromTick(tk)
 	}
 
-	checkCandles(t, "1m", cache.Last(candle.TF1m, 1, 10), []candle.Candle{
+	built := builtCandles(b)
+	checkCandles(t, "1m", built[candle.TF1m][1], []candle.Candle{
 		{InstrumentID: 1, StartAt: ist(9, 15, 0), OpenPaise: 100, HighPaise: 120, LowPaise: 90, ClosePaise: 90, Volume: 8},
 		{InstrumentID: 1, StartAt: ist(9, 16, 0), OpenPaise: 110, HighPaise: 110, LowPaise: 110, ClosePaise: 110, Volume: 2},
 	})
@@ -75,12 +88,12 @@ func TestBuildFromTick(t *testing.T) {
 		name string
 		tf   candle.TimeFrame
 	}{{"5m", candle.TF5m}, {"15m", candle.TF15m}, {"1h", candle.TF1h}} {
-		checkCandles(t, tf.name, cache.Last(tf.tf, 1, 10), sameBar)
+		checkCandles(t, tf.name, built[tf.tf][1], sameBar)
 	}
 	day := sameBar[0]
 	day.StartAt = ist(0, 0, 0) // 1d starts at 00:00 IST
-	checkCandles(t, "1d", cache.Last(candle.TF1d, 1, 10), []candle.Candle{day})
-	checkCandles(t, "instrument 2 1m", cache.Last(candle.TF1m, 2, 10), []candle.Candle{
+	checkCandles(t, "1d", built[candle.TF1d][1], []candle.Candle{day})
+	checkCandles(t, "instrument 2 1m", built[candle.TF1m][2], []candle.Candle{
 		{InstrumentID: 2, StartAt: ist(9, 15, 0), OpenPaise: 500, HighPaise: 500, LowPaise: 500, ClosePaise: 500},
 	})
 }
@@ -102,10 +115,10 @@ func TestBuildFromTickBuckets(t *testing.T) {
 		{ist(15, 29, 59), candle.TF1d, ist(0, 0, 0)},   // 1d starts at 00:00 IST, like Kite's day candles
 	}
 	for _, tt := range tests {
-		b, cache := newBuilder(t)
+		b := newBuilder()
 		b.BuildFromTick(ticker.Tick{InstrumentID: 1, LTPPaise: 100, At: tt.at})
 
-		got := cache.Last(tt.tf, 1, 1)
+		got := builtCandles(b)[tt.tf][1]
 		if len(got) != 1 || !got[0].StartAt.Equal(tt.want) {
 			t.Errorf("tick at %s, timeframe %d: candles %+v, want one starting %s",
 				tt.at.Format(time.TimeOnly), tt.tf, got, tt.want.Format(time.TimeOnly))
@@ -116,7 +129,7 @@ func TestBuildFromTickBuckets(t *testing.T) {
 // TestBuildFromTickLateVolume: a late tick carries an older, lower day total.
 // It must not lower the baseline, or the next tick counts volume twice.
 func TestBuildFromTickLateVolume(t *testing.T) {
-	b, cache := newBuilder(t)
+	b := newBuilder()
 	for _, tk := range []ticker.Tick{
 		{InstrumentID: 1, LTPPaise: 100, Volume: 10, At: ist(9, 16, 0)}, // baseline 10
 		{InstrumentID: 1, LTPPaise: 100, Volume: 20, At: ist(9, 16, 5)}, // +10
@@ -126,25 +139,24 @@ func TestBuildFromTickLateVolume(t *testing.T) {
 		b.BuildFromTick(tk)
 	}
 
-	got := cache.Last(candle.TF1m, 1, 1)
+	got := builtCandles(b)[candle.TF1m][1]
 	if len(got) != 1 || got[0].Volume != 12 {
 		t.Errorf("1m candles %+v, want one with volume 12", got)
 	}
 }
 
 func TestBuildFromTickNoSession(t *testing.T) {
-	cache := candle.NewCache()
-	b := candle.NewBuilder(cache) // SetSession never called
+	b := candle.NewBuilder() // SetSession never called
 
 	b.BuildFromTick(ticker.Tick{InstrumentID: 1, LTPPaise: 100, At: ist(10, 0, 0)})
 
-	if got := cache.Last(candle.TF1m, 1, 10); len(got) != 0 {
+	if got := builtCandles(b); len(got) != 0 {
 		t.Errorf("candles without a session = %+v, want none", got)
 	}
 }
 
 func TestBuildFromTickNextSession(t *testing.T) {
-	b, cache := newBuilder(t)
+	b := newBuilder()
 	b.BuildFromTick(ticker.Tick{InstrumentID: 1, LTPPaise: 100, Volume: 5000, At: ist(15, 0, 0)})
 	b.BuildFromTick(ticker.Tick{InstrumentID: 1, LTPPaise: 110, Volume: 6000, At: ist(15, 1, 0)})
 
@@ -153,7 +165,7 @@ func TestBuildFromTickNextSession(t *testing.T) {
 	b.BuildFromTick(ticker.Tick{InstrumentID: 1, LTPPaise: 120, Volume: 40, At: next}) // day total restarted
 	b.BuildFromTick(ticker.Tick{InstrumentID: 1, LTPPaise: 130, Volume: 70, At: next.Add(time.Second)})
 
-	checkCandles(t, "1d", cache.Last(candle.TF1d, 1, 10), []candle.Candle{
+	checkCandles(t, "1d", builtCandles(b)[candle.TF1d][1], []candle.Candle{
 		{InstrumentID: 1, StartAt: ist(0, 0, 0), OpenPaise: 100, HighPaise: 110, LowPaise: 100, ClosePaise: 110, Volume: 1000},
 		{InstrumentID: 1, StartAt: ist(0, 0, 0).AddDate(0, 0, 1), OpenPaise: 120, HighPaise: 130, LowPaise: 120, ClosePaise: 130, Volume: 30},
 	})

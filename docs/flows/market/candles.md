@@ -51,8 +51,8 @@ The `candle-session` job sets the session from `calendar.SessionOn` on
 marketd start (before the ticker starts) and daily at 08:00 IST, before any
 session's pre-open, so a marketd that runs for days builds every day's
 candles. On a day with no session (weekend, holiday) the builder keeps the
-previous one, whose window has passed, so every tick is dropped. marketd passes no
-`candle.Cache` to the builder (nil); strategies will run in engine against
+previous one, whose window has passed, so every tick is dropped. The builder
+keeps no candle cache; strategies will run in engine against
 engine's own candle cache (planned, see
 [`overview.md`](../../architecture/overview.md#planned-engine-candle-cache)).
 
@@ -147,7 +147,7 @@ time gaps: a missing candle shows only as a skipped time label.
 
 | #   | Function                                        | File                                                                | What                                                                                                                                                                                                                                              |
 | --- | ----------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `serve()` step 2–3                              | [`marketd/main.go`](../../../cmd/marketd/main.go)                   | Creates the Builder (no cache), starts the snapshotter (stop deferred before the ticker's), passes `BuildFromTick` to `newTicker` as `onTick`.                                                                                                    |
+| 1   | `serve()` step 2–3                              | [`marketd/main.go`](../../../cmd/marketd/main.go)                   | Creates the Builder, starts the snapshotter (stop deferred before the ticker's), passes `BuildFromTick` to `newTicker` as `onTick`.                                                                                                    |
 | 2   | `scheduleJobs()`                                | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go)                   | Calls `candle.ScheduleSession(sched, candleBuilder, log)`, then `candle.ScheduleHistory` with `zerodha.History` and `queries.UniverseIDs`.                                                                                                        |
 | 3   | `ScheduleSession`, `setSession`                 | [`candle/schedule.go`](../../../internal/market/candle/schedule.go) | Sets today's session now, then registers `candle-session` at 08:00 IST; keeps the previous session on a day without one.                                                                                                                          |
 | 4   | `serve()` after step 4                          | [`marketd/main.go`](../../../cmd/marketd/main.go)                   | Calls `candleBuilder.Restore` once the session is set, before the ticker starts; an error stops the boot.                                                                                                                                         |
@@ -160,7 +160,7 @@ time gaps: a missing candle shows only as a skipped time label.
 | 11  | `upsertAll`                                     | [`candle/store.go`](../../../internal/market/candle/store.go)       | `UpsertCandles` (`queries/candles.sql`, `:batchexec`): inserts each bar or overwrites it, skipping bars whose values are unchanged.                                                                                                               |
 | 12  | `ScheduleHistory`, `syncHistory`, `historyFrom` | [`candle/history.go`](../../../internal/market/candle/history.go)   | Registers `candle-history` with `sched.Cron` at 16:00 IST (not on start); loads the universe ids, then per instrument and timeframe: `LatestCandleBefore` (`queries/candles.sql`), fetch (skip on `ErrHistoryRejected`), `upsertAll`. |
 | 13  | `History`, `historyFetcher`, `chunks`           | [`zerodha/history.go`](../../../internal/broker/zerodha/history.go) | `candle.HistoryFetcher` over `GetHistoricalData` with `marketDataCredentials`: IST request times, ranges split per Kite's limit, requests 350 ms apart, rupees to paise; `InputException` wrapped as `candle.ErrHistoryRejected`.                 |
-| 14  | `Set`, `Last`                                   | [`candle/candle.go`](../../../internal/market/candle/candle.go)     | `candle.Cache`: not used by marketd (the builder gets nil).                                                                                                                                                                                       |
+| 14  | `Set`, `Last`                                   | [`candle/cache.go`](../../../internal/market/candle/cache.go)       | `candle.Cache`: for engine (planned); nothing uses it yet.                                                                                                                                                                                         |
 
 **trader**
 

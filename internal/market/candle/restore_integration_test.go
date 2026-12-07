@@ -53,7 +53,7 @@ func TestRestoreThenFlushNeverWorsensStoredCandles(t *testing.T) {
 		t.Fatalf("ListSessionCandles = %d rows %+v, want the session's 3", len(got), got)
 	}
 
-	b, _ := newBuilder(t)
+	b := newBuilder()
 	if err := b.Restore(ctx, q, ist(9, 20, 30)); err != nil {
 		t.Fatalf("Restore: %v", err)
 	}

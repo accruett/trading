@@ -27,7 +27,6 @@ type snapshot struct {
 
 // Builder turns ticks inside the current session into candles of every TimeFrame.
 type Builder struct {
-	cache      *Cache
 	mu         sync.Mutex
 	session    calendar.Session
 	closed     []Message // closed candles not yet handed to a snapshot
@@ -36,9 +35,9 @@ type Builder struct {
 	lastVolume map[int64]int64
 }
 
-// NewBuilder returns a Builder that writes to cache; it drops every tick until SetSession.
-func NewBuilder(cache *Cache) *Builder {
-	b := &Builder{cache: cache, lastVolume: make(map[int64]int64)}
+// NewBuilder returns a Builder that drops every tick until SetSession.
+func NewBuilder() *Builder {
+	b := &Builder{lastVolume: make(map[int64]int64)}
 	for i := range b.candles {
 		b.candles[i] = make(map[int64]*Candle)
 	}
@@ -86,10 +85,6 @@ func (b *Builder) BuildFromTick(t ticker.Tick) {
 			c.ClosePaise = t.LTPPaise
 		}
 		c.Volume += vol
-
-		if b.cache != nil {
-			b.cache.Set(*c, tf)
-		}
 	}
 }
 

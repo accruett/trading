@@ -36,7 +36,7 @@ func TestRunSnapshotterFlushesOnShutdown(t *testing.T) {
 		t.Fatalf("insert stale candle: %v", err)
 	}
 
-	b, _ := newBuilder(t)
+	b := newBuilder()
 	b.BuildFromTick(ticker.Tick{InstrumentID: id, LTPPaise: 100, Volume: 10, At: ist(9, 20, 10)})
 	b.BuildFromTick(ticker.Tick{InstrumentID: id, LTPPaise: 120, Volume: 15, At: ist(9, 20, 40)})
 

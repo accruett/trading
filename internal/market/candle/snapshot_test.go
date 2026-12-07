@@ -14,9 +14,9 @@ func snapAt(h, m, s int) time.Time {
 	return time.Date(2026, 11, 24, h, m, s, 0, config.IST)
 }
 
-// snapBuilder returns a Builder for the 09:15–15:30 session of 2026-11-24, without a cache.
+// snapBuilder returns a Builder for the 09:15–15:30 session of 2026-11-24.
 func snapBuilder() *Builder {
-	b := NewBuilder(nil)
+	b := NewBuilder()
 	b.SetSession(calendar.Session{OpenAt: snapAt(9, 15, 0), CloseAt: snapAt(15, 30, 0)})
 	return b
 }
