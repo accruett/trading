@@ -131,21 +131,6 @@ func TestSnapshotRollover(t *testing.T) {
 	checkMessages(t, "closed on the next snapshot", s.closedCandles)
 }
 
-// TestSnapshotRequeueClosed: closed candles from a failed flush come back on the
-// next snapshot, before any closed since.
-func TestSnapshotRequeueClosed(t *testing.T) {
-	b := snapBuilder()
-	b.BuildFromTick(tick(100, snapAt(9, 20, 10)))
-	b.BuildFromTick(tick(110, snapAt(9, 21, 5))) // closes 09:20
-
-	failed := b.snapshot(snapAt(9, 21, 10)).closedCandles
-	b.BuildFromTick(tick(120, snapAt(9, 22, 5))) // closes 09:21 while the flush runs
-	b.requeueClosed(failed)
-
-	s := b.snapshot(snapAt(9, 22, 10))
-	checkMessages(t, "closed", s.closedCandles, msg(TF1m, snapAt(9, 20, 0)), msg(TF1m, snapAt(9, 21, 0)))
-}
-
 // TestSnapshotSessionClose: at the close every candle ends, the short 15:15 hour and the day included.
 func TestSnapshotSessionClose(t *testing.T) {
 	b := snapBuilder()

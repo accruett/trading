@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/accruett/trading/internal/broker/account"
@@ -85,15 +86,6 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logPublish
 	stopLogs := logPublisher.Attach(nc)
 	defer stopLogs()
 
-	// Fed in process by the ticker (step 3), not from NATS. Its session is
-	// set by the candle-session job (step 4), before the ticker starts.
-	candleBuilder := candle.NewBuilder()
-	// Writes the builder's candles to Postgres every second, without NATS. Its
-	// stop is deferred before the ticker's, so it runs after the ticker stops:
-	// the final flush sees the last ticks, and the pool is still open.
-	stopSnapshotter := startSnapshotter(ctx, candleBuilder, queries, log.With("component", "candle-snapshotter"))
-	defer stopSnapshotter()
-
 	js, err := jetstream.New(nc)
 	if err != nil {
 		return fmt.Errorf("jetstream: %w", err)
@@ -101,6 +93,19 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logPublish
 	if err := logs.CreateOrUpdateStream(ctx, js); err != nil {
 		return err
 	}
+	if err := candle.CreateOrUpdateSnapshotStream(ctx, js); err != nil {
+		return err
+	}
+
+	// Fed in process by the ticker (step 3), not from NATS. Its session is
+	// set by the candle-session job (step 4), before the ticker starts.
+	candleBuilder := candle.NewBuilder()
+	// Publishes the builder's candles every 100 ms and writes them to Postgres
+	// every second. Its stop is deferred before the ticker's, so it runs after
+	// the ticker stops: the final flush sees the last ticks, and the pool and
+	// NATS are still open.
+	stopSnapshotter := startSnapshotter(ctx, candleBuilder, queries, nc, log.With("component", "candle-snapshotter"))
+	defer stopSnapshotter()
 
 	tm := instrument.NewTokenMap(queries, zerodha.BrokerName)
 
@@ -152,12 +157,12 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logPublish
 // func that cancels it and waits for its final flush. Its context ignores
 // shutdown on purpose: only stop ends it, so the order of the deferred stops
 // decides when the final flush runs.
-func startSnapshotter(ctx context.Context, b *candle.Builder, q *db.Queries, log *slog.Logger) (stop func()) {
+func startSnapshotter(ctx context.Context, b *candle.Builder, q *db.Queries, nc *nats.Conn, log *slog.Logger) (stop func()) {
 	snapCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		candle.RunSnapshotter(snapCtx, b, q, log)
+		candle.RunSnapshotter(snapCtx, b, q, nc, log)
 	}()
 	return func() {
 		cancel()

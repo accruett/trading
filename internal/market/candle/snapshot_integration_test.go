@@ -41,8 +41,9 @@ func TestRunSnapshotterFlushesOnShutdown(t *testing.T) {
 	b.BuildFromTick(ticker.Tick{InstrumentID: id, LTPPaise: 120, Volume: 15, At: ist(9, 20, 40)})
 
 	runCtx, stop := context.WithCancel(ctx)
-	stop() // already done: RunSnapshotter only does the final flush
-	candle.RunSnapshotter(runCtx, b, q, log)
+	stop() // already done: RunSnapshotter only does the final publish and save
+	nc, _ := candle.TestStream(ctx, t)
+	candle.RunSnapshotter(runCtx, b, q, nc, log)
 
 	rows, err := pool.Query(ctx, `SELECT timeframe, start_at, open_paise, high_paise, low_paise, close_paise, volume
 		FROM candles WHERE instrument_id = $1`, id)

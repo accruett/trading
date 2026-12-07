@@ -115,19 +115,6 @@ func (b *Builder) snapshot(now time.Time) snapshot {
 	return s
 }
 
-// requeueClosed puts closed candles a failed flush could not save back in front of
-// any closed since, so the next snapshot retries them.
-func (b *Builder) requeueClosed(msgs []Message) {
-	if len(msgs) == 0 {
-		return
-	}
-
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	b.closed = append(msgs, b.closed...)
-}
-
 func (b *Builder) volumeDelta(t ticker.Tick) int64 {
 	prev, seen := b.lastVolume[t.InstrumentID]
 	if seen && t.Volume < prev { // late tick: keep the baseline

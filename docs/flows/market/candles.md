@@ -1,7 +1,7 @@
 # Live candles
 
 **Trigger:** every tick the marketd ticker receives, in process (builder);
-every second (snapshotter); on start and daily at 08:00 IST (session job);
+every 100 ms (snapshotter: publish; save every second); on start and daily at 08:00 IST (session job);
 once on start, before the ticker (restore); daily at 16:00 IST or "Run now"
 on the jobs page (history sync); a `GET /api/v1/market/candles`
 (reading).
@@ -13,7 +13,7 @@ on the jobs page (history sync); a `GET /api/v1/market/candles`
 sequenceDiagram
   participant R as ticker.streamSession (marketd)
   participant B as candle.Builder
-  participant N as NATS (core)
+  participant N as NATS
   participant S as candle.RunSnapshotter
   participant D as Postgres candles
   D->>B: on start: Restore(now), the session's forming candles
@@ -22,12 +22,16 @@ sequenceDiagram
   B->>B: new bucket: move the previous candle to closed
   B->>B: update the forming candle for 1m, 5m, 15m, 1h, 1d
   R->>N: then publish market.v1.tick.#lt;id#gt;
-  loop every 1 s
+  loop every 100 ms
     S->>B: snapshot(now)
     B->>B: close candles whose bucket ended 2 s or more ago
     B-->>S: closed (each once) + forming (copies)
-    S->>D: UpsertCandles, one batch (tf, instrument_id, start_at)
-    S->>B: failed: requeueClosed(closed)
+    S->>N: publish market.v1.candle.#lt;tf#gt;.#lt;id#gt; (stream SNAPSHOT)
+    S->>S: add closed to pending
+    opt every 10th snapshot (1 s)
+      S->>D: UpsertCandles, pending + forming in one batch
+      S->>S: saved: clear pending
+    end
   end
 ```
 
@@ -73,17 +77,33 @@ arrive a little after the fact: a tick stamped 09:15:59 that arrives at
 the builder drops any later tick for it in that timeframe instead of starting
 a new one-tick candle.
 
+### Publishing
+
+`RunSnapshotter` runs in its own goroutine. Every 100 ms it takes a snapshot:
+the candles closed since the last one (each handed out once) and copies of
+the forming ones. It publishes each as a full candle, closed ones first, on
+its timeframe and instrument's subject. A closed candle and the next forming
+one share a subject, so the `SNAPSHOT` stream keeps the last 5 messages of
+each: a subscriber has about 400 ms to read a closed candle before newer
+forming ones push it out. One that is further behind (slow or disconnected)
+can miss it and keep an older version; Postgres has the final one.
+
+Publishing does not wait for acks. While NATS is down nothing is published
+or buffered, and the first snapshot after the reconnect carries the current
+candles; saving goes on.
+
+`SubscribeSnapshots` gives a subscriber the last candle of every subject,
+then each update. Nothing calls it yet.
+
 ### Storing
 
-`RunSnapshotter` runs in its own goroutine. Every second it takes a snapshot:
-the candles closed since the last one (each handed out once) and copies of
-the forming ones. It upserts both into `candles` in one batch, keyed by
-instrument id, timeframe and bar start, so a forming candle overwrites its
-row each second until it closes; a row whose values have not changed is left
-untouched (no new row version). Postgres runs the batch as one transaction.
-If it fails, the error is logged and the closed candles go back to the front
-of the builder's closed list for the next second; forming candles are read
-again anyway. Neither NATS nor natsd is involved.
+Every 10th snapshot (once a second) the snapshotter upserts the closed
+candles not saved yet (`pending`) and the current forming ones into `candles`
+in one batch, keyed by instrument id, timeframe and bar start, so a forming
+candle overwrites its row each second until it closes; a row whose values
+have not changed is left untouched (no new row version). Postgres runs the
+batch as one transaction. If it fails or takes over 2 s, the error is logged
+and `pending` is kept for the next save. Publishing waits while a save runs.
 
 ### Restoring after a restart
 
@@ -123,8 +143,8 @@ for) is logged and skipped. Any other failure (no Kite session, no
 historical plan) stops the run, and the scheduler logs it. Each instrument and timeframe is written as soon as it is fetched,
 so the next run starts after what was stored.
 
-On shutdown the ticker stops first, then the snapshotter does a final flush
-(5 s timeout), then the pool closes.
+On shutdown the ticker stops first, then the snapshotter publishes and saves
+once more (5 s timeout), then NATS and the pool close.
 
 ### Reading
 
@@ -147,7 +167,7 @@ time gaps: a missing candle shows only as a skipped time label.
 
 | #   | Function                                        | File                                                                | What                                                                                                                                                                                                                                              |
 | --- | ----------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `serve()` step 2–3                              | [`marketd/main.go`](../../../cmd/marketd/main.go)                   | Creates the Builder, starts the snapshotter (stop deferred before the ticker's), passes `BuildFromTick` to `newTicker` as `onTick`.                                                                                                    |
+| 1   | `serve()` step 2–3                              | [`marketd/main.go`](../../../cmd/marketd/main.go)                   | Creates the `SNAPSHOT` stream and the Builder, starts the snapshotter (stop deferred before the ticker's), passes `BuildFromTick` to `newTicker` as `onTick`.                                                                                                    |
 | 2   | `scheduleJobs()`                                | [`marketd/jobs.go`](../../../cmd/marketd/jobs.go)                   | Calls `candle.ScheduleSession(sched, candleBuilder, log)`, then `candle.ScheduleHistory` with `zerodha.History` and `queries.UniverseIDs`.                                                                                                        |
 | 3   | `ScheduleSession`, `setSession`                 | [`candle/schedule.go`](../../../internal/market/candle/schedule.go) | Sets today's session now, then registers `candle-session` at 08:00 IST; keeps the previous session on a day without one.                                                                                                                          |
 | 4   | `serve()` after step 4                          | [`marketd/main.go`](../../../cmd/marketd/main.go)                   | Calls `candleBuilder.Restore` once the session is set, before the ticker starts; an error stops the boot.                                                                                                                                         |
@@ -155,12 +175,13 @@ time gaps: a missing candle shows only as a skipped time label.
 | 6   | `startSnapshotter`                              | [`marketd/main.go`](../../../cmd/marketd/main.go)                   | Runs `RunSnapshotter` in a goroutine on a context that ignores shutdown; stop cancels it and waits for the final flush.                                                                                                                           |
 | 7   | `streamSession`                                 | [`ticker/ticker.go`](../../../internal/market/ticker/ticker.go)     | Maps the broker token to the instrument id, calls `onTick`, then publishes.                                                                                                                                                                       |
 | 8   | `BuildFromTick`                                 | [`candle/builder.go`](../../../internal/market/candle/builder.go)   | Session check, volume delta, bucket per timeframe, drops ticks for closed buckets, closes on rollover, updates OHLC.                                                                                                                              |
-| 9   | `snapshot`, `requeueClosed`                     | [`candle/builder.go`](../../../internal/market/candle/builder.go)   | Closes candles by time, hands out closed + forming; puts back closed candles of a failed flush.                                                                                                                                                   |
-| 10  | `RunSnapshotter`                                | [`candle/snapshot.go`](../../../internal/market/candle/snapshot.go) | 1 s loop: snapshot, upsert, requeue on failure; final flush when its context ends.                                                                                                                                                                |
+| 9   | `snapshot`                                      | [`candle/builder.go`](../../../internal/market/candle/builder.go)   | Closes candles by time, hands out closed (once) + forming.                                                                                                                                                   |
+| 10  | `RunSnapshotter`                                | [`candle/snapshot.go`](../../../internal/market/candle/snapshot.go) | 100 ms loop: snapshot, publish; every 10th also saves; both once more when its context ends.                                                                                                                                                                |
 | 11  | `upsertAll`                                     | [`candle/store.go`](../../../internal/market/candle/store.go)       | `UpsertCandles` (`queries/candles.sql`, `:batchexec`): inserts each bar or overwrites it, skipping bars whose values are unchanged.                                                                                                               |
 | 12  | `ScheduleHistory`, `syncHistory`, `historyFrom` | [`candle/history.go`](../../../internal/market/candle/history.go)   | Registers `candle-history` with `sched.Cron` at 16:00 IST (not on start); loads the universe ids, then per instrument and timeframe: `LatestCandleBefore` (`queries/candles.sql`), fetch (skip on `ErrHistoryRejected`), `upsertAll`. |
 | 13  | `History`, `historyFetcher`, `chunks`           | [`zerodha/history.go`](../../../internal/broker/zerodha/history.go) | `candle.HistoryFetcher` over `GetHistoricalData` with `marketDataCredentials`: IST request times, ranges split per Kite's limit, requests 350 ms apart, rupees to paise; `InputException` wrapped as `candle.ErrHistoryRejected`.                 |
 | 14  | `Set`, `Last`                                   | [`candle/cache.go`](../../../internal/market/candle/cache.go)       | `candle.Cache`: for engine (planned); nothing uses it yet.                                                                                                                                                                                         |
+| 15  | `publishSnapshot`, `SubscribeSnapshots` | [`candle/stream.go`](../../../internal/market/candle/stream.go) | The `SNAPSHOT` stream: its declaration, publisher and subscriber. |
 
 **trader**
 
@@ -174,6 +195,7 @@ time gaps: a missing candle shows only as a skipped time label.
 ## Data
 
 - Builder: no NATS subscription; fed in process by the ticker, memory only.
+- Stream `SNAPSHOT`, published by the snapshotter.
 - Table `candles`, written by the snapshotter and the history sync (see
   [`reference.md`](../../architecture/reference.md)).
 
@@ -185,8 +207,9 @@ time gaps: a missing candle shows only as a skipped time label.
 
 ## Gaps
 
-- Candles are not published on NATS: only Postgres (and through it the
-  Candles page) sees them.
+- Nothing reads the `SNAPSHOT` stream yet.
+- Every snapshot publishes every forming candle, changed or not.
+- Candles that close while NATS is down are never published, only saved.
 - The Candles page loads once per filter change: a forming candle does not
   move until the filters change or the page reloads. A candle marketd
   stopped updating (marketd down mid-bucket) still shows as forming until

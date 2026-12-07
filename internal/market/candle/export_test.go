@@ -7,3 +7,6 @@ func (b *Builder) SnapshotMessages(now time.Time) []Message {
 	s := b.snapshot(now)
 	return append(s.closedCandles, s.formingCandles...)
 }
+
+// TestStream lets candle_test use testStream.
+var TestStream = testStream

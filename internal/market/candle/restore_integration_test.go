@@ -61,8 +61,9 @@ func TestRestoreThenFlushNeverWorsensStoredCandles(t *testing.T) {
 	b.BuildFromTick(ticker.Tick{InstrumentID: id, LTPPaise: 80, Volume: 70010, At: ist(9, 20, 50)})
 
 	runCtx, stop := context.WithCancel(ctx)
-	stop() // already done: RunSnapshotter only does the final flush
-	candle.RunSnapshotter(runCtx, b, q, log)
+	stop() // already done: RunSnapshotter only does the final publish and save
+	nc, _ := candle.TestStream(ctx, t)
+	candle.RunSnapshotter(runCtx, b, q, nc, log)
 
 	for _, want := range []stored{
 		{"1m", ist(9, 19, 0), 1, 1, 1, 1, 1},

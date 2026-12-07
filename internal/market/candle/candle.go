@@ -1,5 +1,5 @@
-// Package candle builds OHLCV candles from live ticks and upserts them into the candles table every second,
-// overwrites them with the broker's historical candles daily, and serves the stored ones to the UI.
+// Package candle builds OHLCV candles from live ticks, publishes them to the SNAPSHOT stream every 100 ms
+// and upserts them into the candles table every second, overwrites them with the broker's historical candles daily, and serves the stored ones to the UI.
 package candle
 
 import (
