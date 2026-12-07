@@ -12,10 +12,13 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/nats-io/nats.go/jetstream"
+
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
 	"github.com/accruett/trading/internal/logger"
+	"github.com/accruett/trading/internal/market/candle"
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
 	"github.com/accruett/trading/internal/system/buildinfo"
@@ -77,7 +80,20 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 	stopLogs := logPublisher.Attach(nc)
 	defer stopLogs()
 
-	// 3. Background jobs (jobs.go).
+	// 3. Candle cache: the latest candles from marketd's SNAPSHOT stream, then
+	// every update. Fails if the stream does not exist (marketd never ran).
+	js, err := jetstream.New(nc)
+	if err != nil {
+		return fmt.Errorf("jetstream: %w", err)
+	}
+	candles := candle.NewCache()
+	stopCandles, err := candle.SubscribeSnapshots(ctx, js, candles.Set, log.With("component", "candle-cache"))
+	if err != nil {
+		return err
+	}
+	defer stopCandles()
+
+	// 4. Background jobs (jobs.go).
 	sched, err := scheduler.New(log)
 	if err != nil {
 		return err
@@ -92,7 +108,7 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 		return err
 	}
 
-	// 4. HTTP: health endpoints only (no UI, no API).
+	// 5. HTTP: health endpoints only (no UI, no API).
 	router := httpserver.New(log, cfg.IsProd(), nil,
 		httpserver.PostgresCheck(pool), httpserver.NATSCheck(nc))
 

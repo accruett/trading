@@ -13,7 +13,7 @@ Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles.
   health is the server's own `/healthz` on `:8222`. No app logic.
 - `cmd/marketd`: owns market data. Health on `:8081`.
 - `cmd/engine`: will own strategies, orders, risk and reconciliation; so far
-  start-up only. Health on `:8082`.
+  only its live candle cache. Health on `:8082`.
 - `cmd/trader`: Gin API (`/api/v1`) + embedded Angular UI on `:8080`, owns
   migrations (`trader migrate up|down|status`); backtests will run here.
 - Planned, not built: `cmd/guardian` (kill switch, emergency exits). Trading

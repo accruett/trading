@@ -5,7 +5,7 @@ every 100 ms (snapshotter: publish; save every second); on start and daily at 08
 once on start, before the ticker (restore); daily at 16:00 IST or "Run now"
 on the jobs page (history sync); a `GET /api/v1/market/candles`
 (reading).
-**Runs in:** marketd; reading in trader.
+**Runs in:** marketd; cache in engine; reading in trader.
 
 ## How it works
 
@@ -56,9 +56,7 @@ marketd start (before the ticker starts) and daily at 08:00 IST, before any
 session's pre-open, so a marketd that runs for days builds every day's
 candles. On a day with no session (weekend, holiday) the builder keeps the
 previous one, whose window has passed, so every tick is dropped. The builder
-keeps no candle cache; strategies will run in engine against
-engine's own candle cache (planned, see
-[`overview.md`](../../architecture/overview.md#planned-engine-candle-cache)).
+keeps no candle cache; engine has its own (see [Caching](#caching-engine)).
 
 ### Closing
 
@@ -93,7 +91,17 @@ or buffered, and the first snapshot after the reconnect carries the current
 candles; saving goes on.
 
 `SubscribeSnapshots` gives a subscriber the last candle of every subject,
-then each update. Nothing calls it yet.
+then updates as they come.
+
+### Caching (engine)
+
+On start engine subscribes with `SubscribeSnapshots` and puts every candle
+into its `candle.Cache`, in memory: per timeframe and instrument, oldest
+first. A candle with the same start as the last one replaces it, a newer one
+is appended, an older one is ignored. So the cache starts with the latest
+candle of each and grows while engine runs. If the stream does not exist
+(marketd never ran) or NATS is down, engine refuses to start; after a
+reconnect it carries on by itself.
 
 ### Storing
 
@@ -180,7 +188,7 @@ time gaps: a missing candle shows only as a skipped time label.
 | 11  | `upsertAll`                                     | [`candle/store.go`](../../../internal/market/candle/store.go)       | `UpsertCandles` (`queries/candles.sql`, `:batchexec`): inserts each bar or overwrites it, skipping bars whose values are unchanged.                                                                                                               |
 | 12  | `ScheduleHistory`, `syncHistory`, `historyFrom` | [`candle/history.go`](../../../internal/market/candle/history.go)   | Registers `candle-history` with `sched.Cron` at 16:00 IST (not on start); loads the universe ids, then per instrument and timeframe: `LatestCandleBefore` (`queries/candles.sql`), fetch (skip on `ErrHistoryRejected`), `upsertAll`. |
 | 13  | `History`, `historyFetcher`, `chunks`           | [`zerodha/history.go`](../../../internal/broker/zerodha/history.go) | `candle.HistoryFetcher` over `GetHistoricalData` with `marketDataCredentials`: IST request times, ranges split per Kite's limit, requests 350 ms apart, rupees to paise; `InputException` wrapped as `candle.ErrHistoryRejected`.                 |
-| 14  | `Set`, `Last`                                   | [`candle/cache.go`](../../../internal/market/candle/cache.go)       | `candle.Cache`: for engine (planned); nothing uses it yet.                                                                                                                                                                                         |
+| 14  | `Set`, `Last`                                   | [`candle/cache.go`](../../../internal/market/candle/cache.go)       | `candle.Cache`, filled in `serve()` step 3 of [`engine/main.go`](../../../cmd/engine/main.go).                                                                                                                                                                                         |
 | 15  | `publishSnapshot`, `SubscribeSnapshots` | [`candle/stream.go`](../../../internal/market/candle/stream.go) | The `SNAPSHOT` stream: its declaration, publisher and subscriber. |
 
 **trader**
@@ -207,7 +215,11 @@ time gaps: a missing candle shows only as a skipped time label.
 
 ## Gaps
 
-- Nothing reads the `SNAPSHOT` stream yet.
+- Nothing reads engine's cache yet.
+- engine's cache has no history: a restart leaves only the latest candle of
+  each timeframe and instrument, and bars that close while it is disconnected
+  stay incomplete or missing. The 16:00 history sync does not reach it.
+- engine's cache is never trimmed; it grows until engine restarts.
 - Every snapshot publishes every forming candle, changed or not.
 - Candles that close while NATS is down are never published, only saved.
 - The Candles page loads once per filter change: a forming candle does not

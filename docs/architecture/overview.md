@@ -1,8 +1,7 @@
 # Overview
 
 Four Go binaries today, `natsd`, `marketd`, `engine` and `trader`, with
-`guardian` planned. `engine` runs only its start-up so far (Postgres, NATS,
-heartbeat, jobs, health). `natsd` hosts NATS + JetStream; the others are clients of
+`guardian` planned. `engine` so far only keeps its live candle cache. `natsd` hosts NATS + JetStream; the others are clients of
 it. They never call each other directly and share only Postgres and NATS.
 Packages: [`packages.md`](packages.md). Tables, subjects and routes:
 [`reference.md`](reference.md). Each flow: [`../flows/`](../flows/README.md).
@@ -16,18 +15,19 @@ Start-up order (marketd, engine and trader, cleanup runs in reverse): Postgres �
 check (refuses to start with pending migrations) → NATS → the binary's own
 components → scheduler → ticker (marketd) → HTTP. What each binary creates,
 in order, is its `serve()`; each flow file says where its part is wired.
-Only `marketd` creates JetStream streams (so it needs natsd up to boot; trader
-does not). Only `trader` migrates.
+Only `marketd` creates JetStream streams (so it needs natsd up to boot; engine
+needs natsd and the `SNAPSHOT` stream; trader needs neither). Only `trader` migrates.
 
-## Planned: engine candle cache
+## Engine candle cache
 
-Not built; the direction only. engine keeps the candles its strategies read
+engine keeps the candles its strategies read
 in memory and never builds them: marketd stays the only candle builder.
 engine does not ask marketd for a snapshot. It reads the latest candle per
 instrument and timeframe, then every update, from the `SNAPSHOT` stream, which
-marketd already publishes (see [live candles](../flows/market/candles.md)). Older closed bars come from Postgres. When NATS is down, engine
-falls back to Postgres for the latest candles, a few seconds behind; how it
-handles that delay is open.
+marketd publishes (see [live candles](../flows/market/candles.md)).
+
+Planned, not built: older closed bars from Postgres, and Postgres as the
+fallback for the latest candles when NATS is down.
 
 ## Where dependencies are wired
 

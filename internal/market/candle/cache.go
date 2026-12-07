@@ -18,18 +18,24 @@ func NewCache() *Cache {
 	return c
 }
 
-// Set replaces the last candle if it has c's StartAt (still forming), else appends c.
-func (cs *Cache) Set(c Candle, timeframe TimeFrame) {
+// Set replaces the last candle if it has m's StartAt (still forming) and appends
+// m if it is newer; an older m is ignored, so the list stays in order.
+func (cs *Cache) Set(m Message) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 
-	list := cs.candles[timeframe][c.InstrumentID]
-	if n := len(list); n > 0 && list[n-1].StartAt.Equal(c.StartAt) {
-		list[n-1] = c
-		return
+	list := cs.candles[m.TimeFrame][m.InstrumentID]
+	if n := len(list); n > 0 {
+		switch last := list[n-1].StartAt; {
+		case m.StartAt.Equal(last):
+			list[n-1] = m.Candle
+			return
+		case m.StartAt.Before(last):
+			return
+		}
 	}
 
-	cs.candles[timeframe][c.InstrumentID] = append(list, c)
+	cs.candles[m.TimeFrame][m.InstrumentID] = append(list, m.Candle)
 }
 
 // Last returns a copy of up to n newest candles, oldest first; the last may still be forming.

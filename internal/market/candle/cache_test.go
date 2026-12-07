@@ -10,10 +10,11 @@ import (
 
 func TestCacheSet(t *testing.T) {
 	c := candle.NewCache()
-	c.Set(candle.Candle{InstrumentID: 1, StartAt: ist(9, 15, 0), ClosePaise: 100}, candle.TF1m)
-	c.Set(candle.Candle{InstrumentID: 1, StartAt: ist(9, 15, 0), ClosePaise: 110}, candle.TF1m) // same start: replaces
-	c.Set(candle.Candle{InstrumentID: 1, StartAt: ist(9, 16, 0), ClosePaise: 120}, candle.TF1m) // new start: appends
-	c.Set(candle.Candle{InstrumentID: 1, StartAt: ist(9, 15, 0), ClosePaise: 999}, candle.TF5m) // other timeframe
+	c.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{InstrumentID: 1, StartAt: ist(9, 15, 0), ClosePaise: 100}})
+	c.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{InstrumentID: 1, StartAt: ist(9, 15, 0), ClosePaise: 110}}) // same start: replaces
+	c.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{InstrumentID: 1, StartAt: ist(9, 16, 0), ClosePaise: 120}}) // new start: appends
+	c.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{InstrumentID: 1, StartAt: ist(9, 15, 0), ClosePaise: 130}}) // older: ignored
+	c.Set(candle.Message{TimeFrame: candle.TF5m, Candle: candle.Candle{InstrumentID: 1, StartAt: ist(9, 15, 0), ClosePaise: 999}}) // other timeframe
 
 	checkCandles(t, "1m", c.Last(candle.TF1m, 1, 10), []candle.Candle{
 		{InstrumentID: 1, StartAt: ist(9, 15, 0), ClosePaise: 110},
@@ -24,7 +25,7 @@ func TestCacheSet(t *testing.T) {
 func TestCacheLast(t *testing.T) {
 	c := candle.NewCache()
 	for i := range 3 {
-		c.Set(candle.Candle{InstrumentID: 1, StartAt: ist(9, 15+i, 0), ClosePaise: int64(i)}, candle.TF1m)
+		c.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{InstrumentID: 1, StartAt: ist(9, 15+i, 0), ClosePaise: int64(i)}})
 	}
 
 	tests := []struct {
@@ -67,7 +68,7 @@ func TestCacheConcurrent(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		for i := range 1000 {
-			c.Set(candle.Candle{InstrumentID: 1, StartAt: ist(9, 15, 0).Add(time.Duration(i) * time.Minute)}, candle.TF1m)
+			c.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{InstrumentID: 1, StartAt: ist(9, 15, 0).Add(time.Duration(i) * time.Minute)}})
 		}
 	})
 	wg.Go(func() {

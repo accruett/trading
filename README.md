@@ -5,7 +5,7 @@ options later; paper and live trading; backtesting on historical candles.
 
 Built so far: infrastructure, broker login, live ticks and live candles (published on NATS, stored in Postgres).
 Next: strategies, orders and risk (in the `engine` binary, so far only its
-start-up) and backtesting (in trader).
+live candle cache) and backtesting (in trader).
 
 **Development phase:** until order management is built, the app runs only
 locally and on a test server (tick and candle building tests, from 30 Nov
@@ -54,8 +54,8 @@ Four Go binaries from one repo, plus Postgres/TimescaleDB:
   is down, and reconnects to NATS when it comes back (`/readyz` shows 503 meanwhile).
 - **engine** will run strategies (against its own in-memory candle cache),
   orders, risk and reconciliation, apart from trader so a trader deploy never
-  interrupts live trading. So far it only starts up: Postgres, NATS, heartbeat
-  and `/healthz` `/readyz` on `:8082`.
+  interrupts live trading. So far it only fills that cache from marketd's
+  `SNAPSHOT` stream; it does not start until marketd has created the stream.
 - The binaries communicate **only through NATS subjects and Postgres**, never directly.
 - **Planned:** `guardian` (kill switch, emergency exits), as a separate binary.
 
