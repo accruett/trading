@@ -99,7 +99,7 @@ const N = [
 
   ["e_pool","E",0,0,0,"done","box","Postgres pool|+ schema check"],
   ["e_natsc","E",0,0,1,"done","box","NATS client|reconnects"],
-  ["e_sched","E",0,0,2,"done","job","scheduler|heartbeat"],
+  ["e_sched","E",0,0,2,"done","job","scheduler|heartbeat · cache refresh"],
   ["e_http","E",0,0,3,"done","box","health HTTP|/healthz · /readyz"],
   ["e_logs","E",0,0,4,"done","box","log sink|stdout + NATS JSON"],
 
@@ -156,7 +156,7 @@ const N = [
   ["t_logs","T",3,1,1,"done","ui","/observability/logs|GET /system/logs · filters"],
   ["t_lstore","T",3,1,2,"done","box","log store|durable · batch COPY"],
   ["s_logtbl","S",3,0,3,"done","db","logs|7 days · 1-day chunks"],
-  ["e_cache","E",3,0,0,"done","box","candle cache|live candles · in memory"],
+  ["e_cache","E",3,0,0,"done","box","candle cache|live candles · in memory|cleared 08:00 IST"],
   ["e_strat","E",3,0,1,"plan","box","Strategies"],
   ["e_paper","E",3,0,2,"plan","box","Paper trading"],
   ["e_risk","E",3,0,3,"plan","box","Risk controls"],

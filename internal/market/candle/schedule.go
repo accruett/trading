@@ -14,6 +14,10 @@ const (
 	sessionJob = "candle-session"
 	// sessionCron is 08:00 IST daily, before any session's pre-open.
 	sessionCron = "0 8 * * *"
+
+	cacheRefreshJob = "candle-cache-refresh"
+	// cacheRefreshCron is 08:00 IST daily, before any session's pre-open.
+	cacheRefreshCron = "0 8 * * *"
 )
 
 // ScheduleSession sets b's session to today's now and then daily at
@@ -42,4 +46,15 @@ func setSession(b *Builder, now time.Time, log *slog.Logger) {
 	b.SetSession(s)
 	log.Info("candle session set", "name", s.Name,
 		"open", s.OpenAt.In(config.IST), "close", s.CloseAt.In(config.IST))
+}
+
+// ScheduleCacheRefresh readies c for the day's session daily at
+// cacheRefreshCron: it clears the previous session's candles.
+func ScheduleCacheRefresh(sched *scheduler.Scheduler, c *Cache, log *slog.Logger) error {
+	log = log.With("job", cacheRefreshJob)
+	return sched.Cron(cacheRefreshJob, cacheRefreshCron, func(context.Context) error {
+		c.Clear()
+		log.Info("candle cache cleared")
+		return nil
+	})
 }

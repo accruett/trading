@@ -82,3 +82,18 @@ func TestCacheConcurrent(t *testing.T) {
 		t.Errorf("got %d candles, want 1000", len(got))
 	}
 }
+
+func TestCacheClear(t *testing.T) {
+	c := candle.NewCache()
+	m := candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{InstrumentID: 1, StartAt: ist(9, 15, 0), ClosePaise: 100}}
+	day := candle.Message{TimeFrame: candle.TF1d, Candle: candle.Candle{InstrumentID: 2, StartAt: ist(0, 0, 0)}}
+	c.Set(m)
+	c.Set(day)
+
+	c.Clear()
+	checkCandles(t, "1m after Clear", c.Last(candle.TF1m, 1, 10), nil)
+	checkCandles(t, "1d after Clear", c.Last(candle.TF1d, 2, 10), nil)
+
+	c.Set(m) // still usable
+	checkCandles(t, "1m set again", c.Last(candle.TF1m, 1, 10), []candle.Candle{m.Candle})
+}

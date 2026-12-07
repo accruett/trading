@@ -47,3 +47,13 @@ func (cs *Cache) Last(tf TimeFrame, instrumentID int64, n int) []Candle {
 	n = max(0, min(n, len(list)))
 	return append([]Candle(nil), list[len(list)-n:]...)
 }
+
+// Clear removes every candle.
+func (cs *Cache) Clear() {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+
+	for i := range cs.candles {
+		clear(cs.candles[i])
+	}
+}

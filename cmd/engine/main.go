@@ -86,8 +86,8 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 	if err != nil {
 		return fmt.Errorf("jetstream: %w", err)
 	}
-	candles := candle.NewCache()
-	stopCandles, err := candle.SubscribeSnapshots(ctx, js, candles.Set, log.With("component", "candle-cache"))
+	candlesCache := candle.NewCache()
+	stopCandles, err := candle.SubscribeSnapshots(ctx, js, candlesCache.Set, log.With("component", "candle-cache"))
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 		return err
 	}
 	defer sched.Stop()
-	if err := scheduleJobs(ctx, sched, queries); err != nil {
+	if err := scheduleJobs(ctx, sched, queries, candlesCache, log); err != nil {
 		return err
 	}
 	sched.Start()
