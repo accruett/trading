@@ -21,7 +21,7 @@ WEB_OUT   := web/dist/web/browser
 EMBED_DIR := internal/ui/dist
 
 .PHONY: help up down pgadmin db-shell migrate-up migrate-down migrate-status migration \
-        sqlc sqlc-check arch arch-check web web-dev web-test build build-go dev run-natsd run-marketd run-trader debug-trader \
+        sqlc sqlc-check arch arch-check web web-dev web-test build build-go dev run-natsd run-marketd run-engine run-trader debug-trader \
         server-setup deploy server-user fmt lint test test-integration check security-check clean
 
 help: ## list targets
@@ -89,9 +89,10 @@ build: web build-go ## full build: UI + all binaries into bin/
 build-go: ## build all binaries (trader embeds whatever UI is in internal/ui/dist)
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/natsd ./cmd/natsd
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/marketd ./cmd/marketd
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/engine ./cmd/engine
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/trader ./cmd/trader
 
-dev: up ## postgres + natsd, marketd, trader from source; subset: make dev procs="natsd marketd"
+dev: up ## postgres + natsd, marketd, engine, trader from source; subset: make dev procs="natsd marketd"
 	$(GOREMAN) -set-ports=false start $(procs)
 
 run-natsd: ## run natsd from source
@@ -100,6 +101,9 @@ run-natsd: ## run natsd from source
 run-marketd: ## run marketd from source
 	go run ./cmd/marketd
 
+run-engine: ## run engine from source
+	go run ./cmd/engine
+
 run-trader: ## run trader from source
 	go run ./cmd/trader
 
@@ -107,7 +111,7 @@ debug-trader: ## run trader under the Delve debugger (set breakpoints at the (dl
 	$(DLV) debug ./cmd/trader
 
 # ---------- deploy ----------
-services ?= natsd marketd trader
+services ?= natsd marketd engine trader
 
 server-setup: ## first-time server setup over SSH: make server-setup host=<ssh-host> domain=<domain>
 	@test -n "$(host)" -a -n "$(domain)" || (echo 'usage: make server-setup host=<ssh-host> domain=<domain>'; exit 1)
@@ -115,8 +119,8 @@ server-setup: ## first-time server setup over SSH: make server-setup host=<ssh-h
 	ssh -t $(host) sudo sh trading-setup/setup.sh $(domain)
 
 deploy: build ## build, ship to a server, migrate, restart: make deploy host=<ssh-host> [services=trader]
-	@test -n "$(host)" || (echo 'usage: make deploy host=<ssh-host> [services="natsd marketd trader"]'; exit 1)
-	rsync -az --delete bin/natsd bin/marketd bin/trader deploy/release.sh deploy/systemd $(host):trading-release/
+	@test -n "$(host)" || (echo 'usage: make deploy host=<ssh-host> [services="natsd marketd engine trader"]'; exit 1)
+	rsync -az --delete bin/natsd bin/marketd bin/engine bin/trader deploy/release.sh deploy/systemd $(host):trading-release/
 	ssh -t $(host) sudo sh trading-release/release.sh $(services)
 
 server-user: ## create an app user on the server: make server-user host=<ssh-host> email=<email>

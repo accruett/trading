@@ -56,7 +56,7 @@ svg { display: block; margin: 0 auto; font-family: var(--sans); }
 .legend-text { fill: var(--fg); font-size: 12.5px; }
 </style>
 
-<div class="wrap"><svg id="map" role="img" aria-label="Flow map: marketd and trader side by side with shared NATS (natsd) and Postgres in the middle, then the planned engine and guardian"></svg></div>
+<div class="wrap"><svg id="map" role="img" aria-label="Flow map: marketd and trader side by side with shared NATS (natsd) and Postgres in the middle, then engine and the planned guardian"></svg></div>
 
 <script>
 const W = 210, ROW = 84, BAND_HEAD = 34, BAND_PAD = 14, TOP = 180;
@@ -65,11 +65,11 @@ const LANES = [
   { id: "M", x: 20, w: 510, title: "cmd/marketd", sub: "market data · health :8081" },
   { id: "S", x: 590, w: 280, title: "SHARED", sub: "cmd/natsd + Postgres only" },
   { id: "T", x: 910, w: 510, title: "cmd/trader", sub: "API + UI :8080 · backtests · migrations" },
-  { id: "E", x: 1480, w: 250, title: "cmd/engine", sub: "planned" },
+  { id: "E", x: 1480, w: 250, title: "cmd/engine", sub: "health :8082" },
   { id: "G", x: 1770, w: 250, title: "cmd/guardian", sub: "planned" },
 ];
 const BANDS = [
-  ["START-UP", "START-UP"],
+  ["START-UP", "START-UP", "START-UP"],
   ["REFERENCE DATA", "LOGIN · BROKER SETUP"],
   ["LIVE TICKS", "DASHBOARD · LIVE STATUS"],
   ["CANDLES", "BACKTESTING · OPERATIONS", "TRADING", "SAFETY"],
@@ -96,6 +96,12 @@ const N = [
   ["t_http","T",0,1,2,"done","box","HTTP :8080|API + embedded UI"],
   ["t_mig","T",0,0,3,"done","box","trader migrate|up · down · status"],
   ["t_logsink","T",0,1,3,"done","box","log sink|stdout + NATS JSON"],
+
+  ["e_pool","E",0,0,0,"done","box","Postgres pool|+ schema check"],
+  ["e_natsc","E",0,0,1,"done","box","NATS client|reconnects"],
+  ["e_sched","E",0,0,2,"done","job","scheduler|heartbeat"],
+  ["e_http","E",0,0,3,"done","box","health HTTP|/healthz · /readyz"],
+  ["e_logs","E",0,0,4,"done","box","log sink|stdout + NATS JSON"],
 
   // ---- band 1 reference data | login + broker
   ["m_isync","M",1,0,0,"done","job","instruments-sync|on start + 08:30 IST"],
@@ -127,7 +133,7 @@ const N = [
   ["m_tstat","M",2,1,0,"done","job","ticker-status|every 15 s"],
   ["m_hb","M",2,1,1,"done","job","heartbeat|every 15 s"],
   ["s_tstat","S",2,0,0,"done","db","ticker_status|state · last tick · count"],
-  ["s_hb","S",2,0,1,"done","db","service_heartbeats|both binaries"],
+  ["s_hb","S",2,0,1,"done","db","service_heartbeats|every app binary"],
   ["s_tick","S",2,0,4,"done","stream","market.v1.tick.<id>|core NATS · JSON"],
   ["t_tapi","T",2,1,0,"done","box","GET /market/ticker"],
   ["t_sapi","T",2,0,1,"done","box","GET /system/status"],
@@ -163,6 +169,8 @@ const E = [
   ["m_pool","s_pg"],["m_nats","s_nats","connects"],
   ["t_pool","t_schema"],["t_schema","t_natsc"],["t_natsc","t_sub"],["t_sub","t_sched"],["t_sched","t_http"],
   ["t_pool","s_pg"],["t_natsc","s_nats","connects"],["t_mig","s_pg","migrations"],
+  ["e_pool","e_natsc"],["e_natsc","e_sched"],["e_sched","e_http"],
+  ["e_pool","s_pg"],["e_natsc","s_nats"],["e_logs","s_logs"],["e_sched","s_hb"],
   ["m_logs","s_logs","publish"],["t_logsink","s_logs","publish"],["s_nats","s_logs","own logs"],["s_logs","t_lstore"],["t_lstore","s_logtbl","inserts"],["s_logtbl","t_logs"],
 
   ["m_isync","m_kinst"],["m_kinst","m_instr"],
@@ -176,14 +184,14 @@ const E = [
   ["m_tstat","s_tstat","writes"],["m_hb","s_hb"],["m_pub","s_tick","publish"],
   ["s_tstat","t_tapi","reads"],["s_hb","t_sapi","reads"],["t_hb","s_hb"],
   ["s_tick","t_quote"],["m_conn","m_cbuild","ticks, in process"],["m_cbuild","m_csnap","snapshot, in process"],["m_csnap","s_candles","batch upsert"],["m_cal","m_csess"],["m_csess","m_cbuild","SetSession"],["s_candles","m_cbuild","restore on start"],["m_c1d","s_candles","overwrite from broker"],["s_candles","t_candles","reads"],["t_quote","t_qapi"],
-  ["t_jobs","m_sched","list · run now"],["t_jobs","t_sched","list · run now"],
+  ["t_jobs","m_sched","list · run now"],["t_jobs","t_sched","list · run now"],["t_jobs","e_sched","list · run now"],
   ["t_tapi","t_home"],["t_sapi","t_home"],["t_qapi","t_home"],
 ];
 
 // Color group for boxes that are not tables, streams, UI pages or jobs by shape.
 const GROUP = {
-  pg: ["m_pool", "m_schema", "t_pool", "t_schema", "t_mig"],
-  nats: ["m_nats", "t_natsc", "t_sub", "m_pub", "m_logs", "t_logsink"],
+  pg: ["e_pool", "m_pool", "m_schema", "t_pool", "t_schema", "t_mig"],
+  nats: ["e_natsc", "m_nats", "t_natsc", "t_sub", "m_pub", "m_logs", "t_logsink", "e_logs"],
   cron: [],
   ui: [],
 };

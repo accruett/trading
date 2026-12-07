@@ -22,7 +22,7 @@ const (
 )
 
 // Services are the binaries that run a scheduler, in display order.
-var Services = []string{"marketd", "trader"}
+var Services = []string{"marketd", "trader", "engine"}
 
 // jobInfo is one job on the wire and in the API.
 type jobInfo struct {

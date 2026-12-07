@@ -11,7 +11,7 @@ import { Polled, pollWith } from '../../ui/poll';
 import { LEVELS, Level, LogFilters, LogRecord, LogsService } from './logs.service';
 
 /** The binaries that publish logs today; any other service seen in the rows is added. */
-const SERVICES = ['natsd', 'marketd', 'trader'];
+const SERVICES = ['natsd', 'marketd', 'trader', 'engine'];
 
 /** Newest records shown; narrow the filters (or set Before) to see others. */
 const LIMIT = 500;

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -36,19 +37,29 @@ type serviceJobs struct {
 	Jobs      []jobInfo `json:"jobs"`
 }
 
-// list returns every service's jobs.
+// list returns every service's jobs. All services are asked at once, so ones
+// that are down delay the answer by one requestTimeout in total.
 // GET /api/v1/system/jobs
 func (h *handler) list(c *gin.Context) {
+	replies := make([]listReply, len(Services))
+	errs := make([]error, len(Services))
+	var wg sync.WaitGroup
+	for i, svc := range Services {
+		wg.Go(func() {
+			errs[i] = h.request(c, fmt.Sprintf(subjectList, svc), nil, &replies[i])
+		})
+	}
+	wg.Wait()
+
 	out := make([]serviceJobs, 0, len(Services))
-	for _, svc := range Services {
+	for i, svc := range Services {
 		sj := serviceJobs{Service: svc, Jobs: []jobInfo{}}
-		var r listReply
-		if err := h.request(c, fmt.Sprintf(subjectList, svc), nil, &r); err != nil {
-			_ = c.Error(err) // logged by the request logger, not sent to the client
+		if errs[i] != nil {
+			_ = c.Error(errs[i]) // logged by the request logger, not sent to the client
 		} else {
 			sj.Reachable = true
-			if r.Jobs != nil {
-				sj.Jobs = r.Jobs
+			if replies[i].Jobs != nil {
+				sj.Jobs = replies[i].Jobs
 			}
 		}
 		out = append(out, sj)

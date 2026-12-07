@@ -4,8 +4,8 @@ Algorithmic trading platform for Indian markets (Zerodha Kite). Equity first,
 options later; paper and live trading; backtesting on historical candles.
 
 Built so far: infrastructure, broker login, live ticks and live candles (stored in Postgres).
-Next: strategies, orders and risk (in a planned `engine` binary) and
-backtesting (in trader).
+Next: strategies, orders and risk (in the `engine` binary, so far only its
+start-up) and backtesting (in trader).
 
 **Development phase:** until order management is built, the app runs only
 locally and on a test server (tick and candle building tests, from 30 Nov
@@ -19,24 +19,24 @@ For the system overview, packages, flows and data, see [docs/README.md](docs/REA
 Target architecture: [fail-safe architecture](https://claude.ai/artifact/8TXHft4QtSBdwCubVW18Ch)
 (owner only: the link is private and opens only for the repo owner).
 
-Three Go binaries from one repo, plus Postgres/TimescaleDB:
+Four Go binaries from one repo, plus Postgres/TimescaleDB:
 
 ```
                  ┌──────────────────────────────┐
                  │ natsd                        │
-                 │  NATS + JetStream  :4222     │◀──── nats://127.0.0.1:4222 ────┐
-                 │  /healthz          :8222     │                                │
-                 └──────────────▲───────────────┘                                │
-                                │ ticks, candles (NATS)                          │
-                 ┌──────────────┴───────────────┐                                │
-  Zerodha  ───▶  │ marketd                      │                                │
-  (ws/REST)      │  ticks → candles (features)  │                                │
-                 │  /healthz /readyz  :8081     │                                │
-                 └──────────────┬───────────────┘                                │
-                                │ writes market data                             │
-                                ▼                                                │
-                 ┌──────────────────────────────┐       ┌────────────────────────┴─────┐
-                 │ Postgres 17 + TimescaleDB    │◀──────│ trader                       │
+                 │  NATS + JetStream  :4222     │◀──── nats://127.0.0.1:4222 ───────────────┐
+                 │  /healthz          :8222     │                                           │
+                 └──────────────▲───────────────┘                                           │
+                                │ ticks, candles                                            │
+                 ┌──────────────┴───────────────┐       ┌──────────────────────────────┐    │
+  Zerodha  ───▶  │ marketd                      │       │ engine                       │    │
+  (ws/REST)      │  ticks → candles (features)  │   ┌───┤  strategies, orders (planned)├────┤
+                 │  /healthz /readyz  :8081     │   │   │  /healthz /readyz  :8082     │    │
+                 └──────────────┬───────────────┘   │   └──────────────────────────────┘    │
+                                │ writes            │                                       │
+                                ▼                   │                                       │
+                 ┌──────────────────────────────┐   │   ┌──────────────────────────────┐    │
+                 │ Postgres 17 + TimescaleDB    │◀──┴───┤ trader                       ├────┘
                  │ (docker container)           │       │  Gin API /api/v1 + Angular UI│
                  └──────────────────────────────┘       │  backtests (planned)         │
                                                         │  owns migrations             │
@@ -52,16 +52,17 @@ Three Go binaries from one repo, plus Postgres/TimescaleDB:
   never interrupts the feed. It needs natsd up to boot (stream creation).
 - **trader** runs everything users touch. It starts and serves the UI even when natsd
   is down, and reconnects to NATS when it comes back (`/readyz` shows 503 meanwhile).
+- **engine** will run strategies (against its own in-memory candle cache),
+  orders, risk and reconciliation, apart from trader so a trader deploy never
+  interrupts live trading. So far it only starts up: Postgres, NATS, heartbeat
+  and `/healthz` `/readyz` on `:8082`.
 - The binaries communicate **only through NATS subjects and Postgres**, never directly.
-- **Planned:** `engine` (strategies against its own in-memory candle cache, orders,
-  risk, reconciliation) and `guardian`
-  (kill switch, emergency exits), as separate binaries so a trader deploy never
-  interrupts live trading.
+- **Planned:** `guardian` (kill switch, emergency exits), as a separate binary.
 
 ### Flow map
 
-Every flow end to end: marketd on the left, NATS and Postgres, trader, then the
-planned engine and guardian on the right. Solid boxes are built, amber is in progress, dashed is
+Every flow end to end: marketd on the left, NATS and Postgres, trader, then
+engine and the planned guardian on the right. Solid boxes are built, amber is in progress, dashed is
 planned (numbers are roadmap tasks).
 
 ![Flow map: marketd and trader side by side with shared NATS and Postgres](docs/architecture/flow-map.svg)
@@ -74,7 +75,7 @@ the SVG with `node docs/architecture/flow-map-export.mjs`.
 
 | Concern    | Choice                                                                       |
 | ---------- | ---------------------------------------------------------------------------- |
-| HTTP       | Gin (marketd, trader)                                                        |
+| HTTP       | Gin (marketd, engine, trader)                                                |
 | Database   | Postgres 17 + TimescaleDB 2.17, `pgx/v5` pool                                |
 | Queries    | **No ORM**: sqlc generates typed Go from SQL; hand-written pgx for hot paths |
 | Migrations | goose, SQL files embedded in the binaries                                    |
@@ -91,6 +92,8 @@ cmd/natsd/main.go        NATS server binary (JetStream, monitoring /healthz)
 cmd/marketd/main.go      market-data binary; serve() is the boot sequence
 cmd/marketd/jobs.go      scheduleJobs(): every marketd background job
 cmd/marketd/ticker.go    builds and runs the Kite ticker
+cmd/engine/main.go       engine binary; serve() is the boot sequence
+cmd/engine/jobs.go       scheduleJobs(): every engine background job
 cmd/trader/main.go       API/UI binary; serve() is the boot sequence
 cmd/trader/jobs.go       scheduleJobs(): every trader background job
 cmd/trader/routes.go     registerRoutes(): every /api/v1 route
@@ -141,15 +144,15 @@ make up                       # postgres + timescale, waits until healthy
 make migrate-up
 make pgadmin                  # optional: pgAdmin on http://localhost:5050, DB pre-registered
 
-make dev                      # natsd, marketd, trader in one terminal → http://localhost:8080
+make dev                      # natsd, marketd, engine, trader in one terminal → http://localhost:8080
 make web-dev                  # optional: Angular hot reload on :4200, /api proxied to :8080
 ```
 
 `make dev` runs the `Procfile` with [goreman](https://github.com/mattn/goreman)
-(pinned, via `go run`). Logs are prefixed per binary and Ctrl-C stops all three.
+(pinned, via `go run`). Logs are prefixed per binary and Ctrl-C stops all four.
 To run one binary on its own (e.g. under `make debug-trader`), start the rest
-with `make dev procs="natsd marketd"`; `make run-natsd`, `run-marketd` and
-`run-trader` still run each in its own terminal. Code changes need a restart
+with `make dev procs="natsd marketd"`; `make run-natsd`, `run-marketd`,
+`run-engine` and `run-trader` still run each in its own terminal. Code changes need a restart
 (Ctrl-C, `make dev`).
 
 The UI at `:8080` is whatever was last copied into `internal/ui/dist`; run
@@ -188,7 +191,7 @@ In production they come from `/etc/trading/trading.env` (systemd).
 
 ## Deployment
 
-One Ubuntu 24.04 server runs everything: the three binaries as systemd
+One Ubuntu 24.04 server runs everything: the four binaries as systemd
 services, Postgres in Docker and Caddy in front for HTTPS. Releases are built
 on your machine (`make build`: static binaries, UI embedded in trader) and
 copied over SSH; the server needs no Go or Node.
@@ -293,6 +296,7 @@ file is kept, everything else is brought back to the state below.
    | `NATS_STORE_DIR`         | `/var/lib/trading/nats`                                          |
    | `HTTP_ADDR`              | `127.0.0.1:8080` (only Caddy reaches it)                         |
    | `MARKETD_HEALTH_ADDR`    | `127.0.0.1:8081`                                                 |
+   | `ENGINE_HEALTH_ADDR`     | `127.0.0.1:8082`                                                 |
    | `SECRETS_KEY`            | fresh key: `openssl rand -base64 32` (never reuse the dev one)   |
 
 4. **Postgres** (also rerun after `deploy/docker-compose.yml` changes; copy it again first):
@@ -317,7 +321,7 @@ file is kept, everything else is brought back to the state below.
    with the service env (see `deploy/trader-cli`).
 
 7. **First release**: from your machine, `make deploy host=<host>` (see below).
-   It also enables the services to start on boot.
+   Each service a release installs is also enabled to start on boot.
 
 8. **App user**: on the server, `sudo trader-cli user create --email you@example.com`
    (asks for the password), then log in at `https://trade.example.com`.
@@ -327,7 +331,7 @@ file is kept, everything else is brought back to the state below.
 From your machine, on a clean checkout of what you want to ship:
 
 ```bash
-make deploy host=<host>                     # all three services
+make deploy host=<host>                     # all four services
 make deploy host=<host> services=trader     # UI/API only
 make deploy host=<host> services="marketd trader"
 ```
@@ -363,6 +367,7 @@ Check it during market hours:
 
 ```bash
 curl -s 127.0.0.1:8081/readyz                     # marketd ready
+curl -s 127.0.0.1:8082/readyz                     # engine ready
 journalctl -u marketd -f                          # ticker connect, errors
 sudo docker exec -it -e PGTZ=Asia/Kolkata trading-pg psql -U trading -d trading \
   -c "select timeframe, count(*), max(start_at) from candles group by 1 order by 1"
@@ -371,8 +376,8 @@ sudo docker exec -it -e PGTZ=Asia/Kolkata trading-pg psql -U trading -d trading 
 ### Operating
 
 ```bash
-systemctl status natsd marketd trader             # running? since when?
-journalctl -u trader -f                           # follow logs (also: natsd, marketd)
+systemctl status natsd marketd engine trader      # running? since when?
+journalctl -u trader -f                           # follow logs (also: natsd, marketd, engine)
 journalctl -u marketd --since "09:00" -p warning  # warnings and errors only
 /opt/trading/bin/trader version                   # deployed version and commit
 sudo trader-cli migrate status
@@ -386,7 +391,7 @@ Reset the database (development phase, after a migration was edited in place;
 including users and broker keys:
 
 ```bash
-sudo systemctl stop trader marketd
+sudo systemctl stop trader engine marketd
 sudo docker compose --env-file /etc/trading/trading.env -f /opt/trading/docker-compose.yml down -v
 sudo docker compose --env-file /etc/trading/trading.env -f /opt/trading/docker-compose.yml up -d --wait
 # then from your machine: make deploy host=<host>, and redo step 8 and "Start candle building"

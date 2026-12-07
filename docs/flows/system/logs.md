@@ -1,7 +1,7 @@
 # Logs: publish, store and read
 
 **Trigger:** every slog record at or above `LOG_LEVEL`; `GET
-/api/v1/system/logs` from the logs page. **Runs in:** natsd, marketd and
+/api/v1/system/logs` from the logs page. **Runs in:** natsd, marketd, engine and
 trader (publish); trader (store, API).
 
 ## How it works
@@ -76,7 +76,7 @@ The logs page (`/observability/logs`) asks `GET /api/v1/system/logs` for the
 500 newest records matching its filters and asks again 5 s after each answer
 (a slow search is never cancelled by the next refresh), or at once when a
 filter changes. A failed refresh shows its error above the last records that
-loaded. The Service filter lists natsd, marketd, trader and any other service
+loaded. The Service filter lists natsd, marketd, trader, engine and any other service
 in the rows. Filters, all optional: `service` (exact), `level` (the
 minimum: `info` shows INFO, WARN and ERROR; the page starts at `info`, the
 API at `debug`, which is every record; empty is `debug`), `q` (text in
@@ -90,14 +90,14 @@ Records come newest first; the page shows times in IST and attrs as
 
 ## Code path
 
-**natsd, marketd and trader**
+**natsd, marketd, engine and trader**
 
 | #   | Function            | File                                                                                                                                                                  | What                                                                                                              |
 | --- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 1   | `run()`             | [`natsd/main.go`](../../../cmd/natsd/main.go), [`marketd/main.go`](../../../cmd/marketd/main.go), [`trader/main.go`](../../../cmd/trader/main.go)                     | `logs.NewPublisher("<service>")`, then `logger.New(cfg.Log, "<service>", version, publisher)`.                    |
+| 1   | `run()`             | [`natsd/main.go`](../../../cmd/natsd/main.go), [`marketd/main.go`](../../../cmd/marketd/main.go), [`engine/main.go`](../../../cmd/engine/main.go), [`trader/main.go`](../../../cmd/trader/main.go)                     | `logs.NewPublisher("<service>")`, then `logger.New(cfg.Log, "<service>", version, publisher)`.                    |
 | 2   | `New`               | [`logger/logger.go`](../../../internal/logger/logger.go)                                                                                                              | stdout handler + JSON handler on the publisher, in one `slog.MultiHandler`.                                       |
 | 3   | `Publisher.Write`   | [`logs/publish.go`](../../../internal/system/logs/publish.go)                                                                                                         | Copies the record (no trailing newline) into the queue, or drops it.                                              |
-| 4   | `run()` / `serve()` | [`natsd/main.go`](../../../cmd/natsd/main.go) (in-process client), [`marketd/main.go`](../../../cmd/marketd/main.go), [`trader/main.go`](../../../cmd/trader/main.go) | `logPublisher.Attach(nc)` right after connecting; `defer stopLogs()`. trader's `migrate` and `user` never attach. |
+| 4   | `run()` / `serve()` | [`natsd/main.go`](../../../cmd/natsd/main.go) (in-process client), [`marketd/main.go`](../../../cmd/marketd/main.go), [`engine/main.go`](../../../cmd/engine/main.go), [`trader/main.go`](../../../cmd/trader/main.go) | `logPublisher.Attach(nc)` right after connecting; `defer stopLogs()`. trader's `migrate` and `user` never attach. |
 | 5   | `Publisher.Attach`  | [`logs/publish.go`](../../../internal/system/logs/publish.go)                                                                                                         | Goroutine: `nc.Publish(system.v1.log.<service>, record)`; stop drains the queue.                                  |
 
 **marketd**

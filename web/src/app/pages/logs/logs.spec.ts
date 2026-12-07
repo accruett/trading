@@ -126,10 +126,10 @@ describe('Logs', () => {
 
   it('offers a service seen in the rows', async () => {
     const harness = await open();
-    answer([{ ...record, service: 'engine' }]);
+    answer([{ ...record, service: 'guardian' }]);
     harness.detectChanges();
     const logs = harness.routeDebugElement?.componentInstance as { services: () => string[] };
-    expect(logs.services()).toEqual(['natsd', 'marketd', 'trader', 'engine']);
+    expect(logs.services()).toEqual(['natsd', 'marketd', 'trader', 'engine', 'guardian']);
   });
 
   it('shows attrs as key=value without version', () => {

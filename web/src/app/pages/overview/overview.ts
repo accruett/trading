@@ -12,10 +12,7 @@ import { BrokerAccountsService } from '../broker-accounts/broker-accounts.servic
 const REFRESH_MS = 15_000;
 
 /** Processes that don't exist yet, shown as dashed tiles after the live ones. */
-const PLANNED = [
-  { name: 'engine', role: 'Strategies, orders, risk' },
-  { name: 'guardian', role: 'Kill switch, emergency exits' },
-];
+const PLANNED = [{ name: 'guardian', role: 'Kill switch, emergency exits' }];
 
 /** Pill class and label for a ticker status. */
 export function tickerPill(t: TickerStatus): { cls: string; label: string } {

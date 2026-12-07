@@ -10,7 +10,10 @@ services:
       POSTGRES_PASSWORD: ${PG_PASSWORD:-trading}
       POSTGRES_DB: ${PG_DB:-trading}
       TZ: UTC
-    command: ["postgres", "-c", "timescaledb.telemetry_level=off"]
+    # max_connections: the image tunes it to the host's RAM, which can be too low
+    # on a small server. Keep it above DB_MAX_CONNS x marketd, engine and trader.
+    command:
+      ["postgres", "-c", "timescaledb.telemetry_level=off", "-c", "max_connections=100"]
     ports:
       # localhost only: Docker-published ports bypass ufw, so never expose Postgres
       - "127.0.0.1:${PG_PORT:-5432}:5432"

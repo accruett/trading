@@ -72,7 +72,7 @@ func do(t *testing.T, router *gin.Engine, method, path string) *httptest.Respons
 func TestListShowsEachServiceAndUnreachable(t *testing.T) {
 	nc, router := setup(t)
 	var runs atomic.Int32
-	serveScheduler(t, nc, "trader", &runs) // marketd is not serving
+	serveScheduler(t, nc, "trader", &runs) // marketd and engine are not serving
 
 	w := do(t, router, http.MethodGet, "/api/v1/system/jobs")
 	if w.Code != http.StatusOK {
@@ -84,7 +84,7 @@ func TestListShowsEachServiceAndUnreachable(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body.Services) != 2 {
+	if len(body.Services) != len(Services) {
 		t.Fatalf("services = %+v", body.Services)
 	}
 	marketd, trader := body.Services[0], body.Services[1]

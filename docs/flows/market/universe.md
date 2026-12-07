@@ -39,7 +39,7 @@ history sync (16:00 IST, or a marketd restart). An empty universe means no
 ticks and no history sync.
 
 Goals, not built: the universe is the approved list. History is kept for it,
-and strategies will choose only from it. Until the engine exists the ticker
+and strategies will choose only from it. Until strategies run in engine the ticker
 streams the whole universe; later, live subscriptions follow what running
 strategies need, within the universe.
 

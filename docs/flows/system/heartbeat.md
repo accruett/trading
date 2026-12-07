@@ -1,12 +1,12 @@
 # Heartbeat and system status
 
-**Trigger:** each binary every 15 s (`heartbeat`); `GET /api/v1/system/status` from the overview and services pages. **Runs in:** both.
+**Trigger:** each binary every 15 s (`heartbeat`); `GET /api/v1/system/status` from the overview and services pages. **Runs in:** marketd, engine, trader.
 
 ## How it works
 
 ```mermaid
 sequenceDiagram
-  participant T as trader / marketd
+  participant T as trader / marketd / engine
   participant D as Postgres
   participant B as Browser
   T->>D: every Interval: upsert service_heartbeats (last_seen_at)
@@ -16,11 +16,11 @@ sequenceDiagram
 
 ## Code path
 
-**trader and marketd**
+**trader, marketd and engine**
 
 | #   | Function         | File                                                                                               | What                                                                                                                                                    |
 | --- | ---------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `scheduleJobs()` | [`trader/jobs.go`](../../../cmd/trader/jobs.go), [`marketd/jobs.go`](../../../cmd/marketd/jobs.go) | `heartbeat.Schedule(ctx, sched, queries, "<service>")`.                                                                                                 |
+| 1   | `scheduleJobs()` | [`trader/jobs.go`](../../../cmd/trader/jobs.go), [`marketd/jobs.go`](../../../cmd/marketd/jobs.go), [`engine/jobs.go`](../../../cmd/engine/jobs.go) | `heartbeat.Schedule(ctx, sched, queries, "<service>")`.                                                                                                 |
 | 2   | `Schedule`       | [`heartbeat/heartbeat.go`](../../../internal/system/heartbeat/heartbeat.go)                        | One beat now (start-up fails if the DB is unusable), then every `Interval` (15 s); `UpsertHeartbeat` with hostname, `buildinfo.Version` and start time. |
 
 **trader (reads)**

@@ -52,6 +52,7 @@ else
     -e "s|^NATS_STORE_DIR=.*|NATS_STORE_DIR=/var/lib/trading/nats|" \
     -e "s|^HTTP_ADDR=.*|HTTP_ADDR=127.0.0.1:8080|" \
     -e "s|^MARKETD_HEALTH_ADDR=.*|MARKETD_HEALTH_ADDR=127.0.0.1:8081|" \
+    -e "s|^ENGINE_HEALTH_ADDR=.*|ENGINE_HEALTH_ADDR=127.0.0.1:8082|" \
     -e "s|^SECRETS_KEY=.*|SECRETS_KEY=$secrets_key|" \
     .env.example >"$env_file"
   umask 022

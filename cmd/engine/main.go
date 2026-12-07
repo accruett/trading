@@ -1,0 +1,103 @@
+// Command engine will run strategies, orders, risk and reconciliation.
+//
+//	engine           start the service
+//	engine version   print build info
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/accruett/trading/internal/config"
+	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/httpserver"
+	"github.com/accruett/trading/internal/logger"
+	"github.com/accruett/trading/internal/messaging"
+	"github.com/accruett/trading/internal/scheduler"
+	"github.com/accruett/trading/internal/system/buildinfo"
+	"github.com/accruett/trading/internal/system/jobs"
+	"github.com/accruett/trading/internal/system/logs"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	if len(os.Args) > 1 && os.Args[1] == "version" {
+		fmt.Printf("engine %s (commit %s, built %s)\n", buildinfo.Version, buildinfo.Commit, buildinfo.BuildTime)
+		return nil
+	}
+
+	cfg, err := config.LoadEngine()
+	if err != nil {
+		return err
+	}
+	logPublisher := logs.NewPublisher("engine")
+	log, err := logger.New(cfg.Log, "engine", buildinfo.Version, logPublisher)
+	if err != nil {
+		return err
+	}
+
+	// ctx is cancelled on Ctrl+C or SIGTERM (systemctl stop).
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	return serve(ctx, cfg, log, logPublisher)
+}
+
+// serve starts every component in dependency order and blocks until shutdown.
+// Each cleanup is deferred right after its start; defers run in reverse order.
+func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublisher *logs.Publisher) error {
+	// 1. Postgres. The schema is owned by trader; engine only checks it is current.
+	pool, err := db.Connect(ctx, cfg.DB, "engine")
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := db.CheckSchema(ctx, cfg.DB.URL); err != nil {
+		return err
+	}
+	queries := db.New(pool)
+
+	// 2. NATS: hosted by natsd; engine is a client.
+	nc, err := messaging.Connect("engine", cfg.NATSURL, log)
+	if err != nil {
+		return err
+	}
+	defer messaging.Close(nc)
+	// Log records go to NATS too (LOGS stream); stop runs before Close drains.
+	stopLogs := logPublisher.Attach(nc)
+	defer stopLogs()
+
+	// 3. Background jobs (jobs.go).
+	sched, err := scheduler.New(log)
+	if err != nil {
+		return err
+	}
+	defer sched.Stop()
+	if err := scheduleJobs(ctx, sched, queries); err != nil {
+		return err
+	}
+	sched.Start()
+	// Answer the jobs page: list jobs and run one on request.
+	if err := jobs.Serve(nc, "engine", sched, log); err != nil {
+		return err
+	}
+
+	// 4. HTTP: health endpoints only (no UI, no API).
+	router := httpserver.New(log, cfg.IsProd(), nil,
+		httpserver.PostgresCheck(pool), httpserver.NATSCheck(nc))
+
+	log.Info("engine starting", "health_addr", cfg.HealthAddr)
+	err = httpserver.Run(ctx, cfg.HealthAddr, router) // blocks until shutdown
+	log.Info("shutting down")
+	return err
+}

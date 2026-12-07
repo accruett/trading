@@ -2,7 +2,7 @@
 # Runs on the server as root (via `make deploy`): applies migrations with the
 # shipped trader, then installs the binaries of the given services and the
 # systemd units, restarts those services and checks they stay up.
-# usage: sudo sh release.sh natsd marketd trader
+# usage: sudo sh release.sh natsd marketd engine trader
 set -eu
 
 [ "$#" -gt 0 ] || { echo "usage: release.sh <service>..." >&2; exit 1; }
@@ -23,7 +23,8 @@ for service in "$@"; do
 done
 install -m 644 systemd/*.service /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --quiet natsd marketd trader # start on boot
+# start on boot; only these, as another service may have no binary here yet
+systemctl enable --quiet "$@"
 
 # reset-failed clears the start limit left by an earlier crash loop (else the
 # restart is refused) and zeroes NRestarts for the check below

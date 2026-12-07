@@ -57,6 +57,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | Package | What it does |
 |---|---|
 | **Commands** | |
+| `cmd/engine` | Will run strategies, orders, risk and reconciliation. |
 | `cmd/marketd` | Owns market data. |
 | `cmd/natsd` | Runs the NATS server (with JetStream) that every other binary connects to. |
 | `cmd/trader` | Serves the API and UI and owns migrations. |

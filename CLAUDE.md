@@ -6,17 +6,18 @@ setup and deployment; this file covers the rules and workflows for changing code
 ## What this is
 
 Algorithmic trading platform for Indian markets (Zerodha Kite). Go module
-`github.com/accruett/trading`, three binaries plus Postgres 17/TimescaleDB and an
+`github.com/accruett/trading`, four binaries plus Postgres 17/TimescaleDB and an
 Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles.
 
 - `cmd/natsd`: the NATS + JetStream server (`:4222`) every binary connects to;
   health is the server's own `/healthz` on `:8222`. No app logic.
 - `cmd/marketd`: owns market data. Health on `:8081`.
+- `cmd/engine`: will own strategies, orders, risk and reconciliation; so far
+  start-up only. Health on `:8082`.
 - `cmd/trader`: Gin API (`/api/v1`) + embedded Angular UI on `:8080`, owns
   migrations (`trader migrate up|down|status`); backtests will run here.
-- Planned, not built: `cmd/engine` (strategies, orders, risk,
-  reconciliation) and `cmd/guardian` (kill switch, emergency exits). Trading
-  logic goes there, never into trader, so trader deploys never interrupt live
+- Planned, not built: `cmd/guardian` (kill switch, emergency exits). Trading
+  logic goes into engine and guardian, never into trader, so trader deploys never interrupt live
   trading.
 - `internal/<name>`: shared infrastructure, flat (`config`, `crypt`, `db`,
   `httpserver`, `logger`, `messaging`, `scheduler`, `ui`).

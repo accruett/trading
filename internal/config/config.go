@@ -62,6 +62,13 @@ type Marketd struct {
 	NATSURL    string `env:"NATS_URL" envDefault:"nats://127.0.0.1:4222"` // NATS hosted by natsd
 }
 
+// Engine is the config for the engine binary.
+type Engine struct {
+	Common
+	HealthAddr string `env:"ENGINE_HEALTH_ADDR" envDefault:":8082"`
+	NATSURL    string `env:"NATS_URL" envDefault:"nats://127.0.0.1:4222"` // NATS hosted by natsd
+}
+
 // Trader is the config for the trader binary.
 type Trader struct {
 	Common
@@ -85,6 +92,15 @@ func LoadNatsd() (Natsd, error) {
 // LoadMarketd reads the marketd config from the environment.
 func LoadMarketd() (Marketd, error) {
 	var cfg Marketd
+	if err := load(&cfg); err != nil {
+		return cfg, err
+	}
+	return cfg, cfg.validate()
+}
+
+// LoadEngine reads the engine config from the environment.
+func LoadEngine() (Engine, error) {
+	var cfg Engine
 	if err := load(&cfg); err != nil {
 		return cfg, err
 	}
