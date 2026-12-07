@@ -16,6 +16,7 @@ import (
 
 	"github.com/accruett/trading/internal/broker/account"
 	"github.com/accruett/trading/internal/broker/session"
+	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/market/ticker"
 )
 
@@ -149,7 +150,7 @@ func marketDataCredentials(ctx context.Context, accounts *account.Store, session
 	}
 	if !time.Now().Before(sess.ExpiresAt) {
 		return "", "", fmt.Errorf("kite market data: session expired at %s, log in to Kite from the UI",
-			sess.ExpiresAt.Format(time.RFC3339))
+			sess.ExpiresAt.In(config.IST).Format(time.RFC3339))
 	}
 	return creds.APIKey, sess.AccessToken, nil
 }
