@@ -7,6 +7,7 @@ and a route, say) gets one section per trigger in the same file. A new domain
 gets a folder with its first flow. This page is the only index; folders have
 no README. Trigger and binary are in each file's header, not repeated here.
 
+- **ai/**: [MCP server](ai/mcp.md) (`ai/mcpserver`, `ai/tools`)
 - **user/**: [login and an authenticated request](user/login.md) (`user/auth`)
 - **broker/**: [saving broker credentials](broker/credentials.md)
   (`broker/account`), [connecting a broker account](broker/connect.md)

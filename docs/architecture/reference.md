@@ -23,7 +23,11 @@ in the same commit as the change.
 | `PUT /api/v1/broker-accounts/:broker/market-data` (app-wide choice, any user)                                   | session                          | `broker/account`        |
 | `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker`                                         | session                          | `broker/session`        |
 | `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects)                         | session (redirects when missing) | `broker/session`        |
+| `/api/v1/mcp` (MCP, JSON-RPC over `POST`; not mounted in prod)                                                  | none yet                         | `ai/mcpserver`          |
 | anything else `GET`                                                                                             | public                           | `ui` (embedded Angular) |
+
+Errors are JSON `{"error": "..."}`, except on `/api/v1/mcp`: the MCP SDK writes
+its own (JSON-RPC or plain text).
 
 ## UI routes (`web/`)
 

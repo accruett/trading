@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log/slog"
 	"maps"
 	"slices"
 	"time"
@@ -9,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 
+	"github.com/accruett/trading/internal/ai/mcpserver"
+	"github.com/accruett/trading/internal/ai/tools"
 	"github.com/accruett/trading/internal/broker/account"
 	"github.com/accruett/trading/internal/broker/session"
 	"github.com/accruett/trading/internal/broker/zerodha"
@@ -26,9 +29,14 @@ import (
 
 // registerRoutes mounts every feature's API under /api/v1, one line per
 // feature. /healthz and /readyz live on router itself, so they stay public.
-func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, queries *db.Queries, nc *nats.Conn, quotes *quote.Cache) {
+func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, queries *db.Queries, nc *nats.Conn, quotes *quote.Cache, log *slog.Logger) {
 	api := router.Group("/api/v1", auth.CrossOrigin())
 	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
+
+	if !cfg.IsProd() { // no auth yet: local only
+		toolset := []tools.Tool{tools.TickerStatus(queries)}
+		api.Any("/mcp", gin.WrapH(mcpserver.Handler(toolset, log.With("component", "mcp"))))
+	}
 
 	authed := api.Group("", auth.RequireUser(queries)) // everything below needs a login
 	heartbeat.RegisterRoutes(authed, queries)

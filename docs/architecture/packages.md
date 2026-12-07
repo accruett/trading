@@ -10,6 +10,10 @@ Arrows mean "imports", between feature packages only
 <!-- BEGIN GENERATED:graph -->
 ```mermaid
 flowchart LR
+  subgraph ai
+    internal_ai_mcpserver["ai/mcpserver"]
+    internal_ai_tools["ai/tools"]
+  end
   subgraph broker
     internal_broker_account["broker/account"]
     internal_broker_session["broker/session"]
@@ -32,6 +36,9 @@ flowchart LR
   subgraph user
     internal_user_auth["user/auth"]
   end
+  internal_ai_mcpserver --> internal_ai_tools
+  internal_ai_mcpserver --> internal_system_buildinfo
+  internal_ai_tools --> internal_market_ticker
   internal_broker_account --> internal_user_auth
   internal_broker_session --> internal_broker_account
   internal_broker_session --> internal_user_auth
@@ -61,6 +68,9 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `cmd/marketd` | Owns market data. |
 | `cmd/natsd` | Runs the NATS server (with JetStream) that every other binary connects to. |
 | `cmd/trader` | Serves the API and UI and owns migrations. |
+| **ai** | |
+| `ai/mcpserver` | Serves the AI tools over MCP (streamable HTTP). |
+| `ai/tools` | Holds the read-only tools an AI model can call. |
 | **broker** | |
 | `broker/account` | Stores each user's broker API credentials, secret encrypted, and which account the app uses for market data. |
 | `broker/session` | Connects a user's broker account: login, encrypted access token, status and logout. |

@@ -23,7 +23,8 @@ Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles.
   `httpserver`, `logger`, `messaging`, `scheduler`, `ui`).
 - `internal/<domain>/<feature>`: features, grouped by business domain:
   `broker/account` (broker API credentials), `user/auth` (app login and
-  sessions), `system/{heartbeat,buildinfo}` (process health and version).
+  sessions), `system/{heartbeat,buildinfo}` (process health and version),
+  `ai/{tools,mcpserver}` (read-only AI tools, served over MCP).
   A new domain gets a directory with its first feature. The package name is
   the leaf directory name; leaf names are unique across `internal/`.
 - `docs/`: start at `docs/README.md`. `architecture/` (`overview.md` system +

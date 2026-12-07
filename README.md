@@ -17,7 +17,7 @@ existing data may be dropped.
 For the system overview, packages, flows and data, see [docs/README.md](docs/README.md) (start there after a break).
 
 Target architecture: [fail-safe architecture](https://claude.ai/artifact/8TXHft4QtSBdwCubVW18Ch)
-and [AI layer](https://claude.ai/artifact/NAyywH5Fi1DZNt5wiLdGy2) (planned, not built)
+and [AI layer](https://claude.ai/artifact/NAyywH5Fi1DZNt5wiLdGy2) (only a local MCP endpoint is built)
 (owner only: the links are private and open only for the repo owner).
 
 Four Go binaries from one repo, plus Postgres/TimescaleDB:
