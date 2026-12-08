@@ -20,7 +20,7 @@ sequenceDiagram
   participant M as /api/v1/mcp
 
   rect rgba(128,128,128,0.08)
-  Note over C,M: Discovery [planned: the 401 comes with the token check]
+  Note over C,M: Discovery [built]
   C->>M: POST /api/v1/mcp, no token
   M-->>C: 401, WWW-Authenticate: resource_metadata URL
   end
@@ -63,7 +63,7 @@ sequenceDiagram
   end
 
   rect rgba(128,128,128,0.08)
-  Note over C,M: Using MCP [planned]
+  Note over C,M: Using MCP [token check built, tools still see user 0]
   C->>M: POST /api/v1/mcp, Authorization: Bearer access
   M->>D: sha256(token) → oauth_tokens row, not expired, user enabled
   M-->>C: tool result, run as that user

@@ -34,11 +34,6 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 	api := router.Group("/api/v1", auth.CrossOrigin())
 	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
 
-	if !cfg.IsProd() { // no auth yet: local only
-		toolset := []tools.Tool{tools.TickerStatus(queries)}
-		api.Any("/mcp", gin.WrapH(mcpserver.Handler(toolset, log.With("component", "mcp"))))
-	}
-
 	authed := api.Group("", auth.RequireUser(queries)) // everything below needs a login
 	heartbeat.RegisterRoutes(authed, queries)
 	jobs.RegisterRoutes(authed, nc)
@@ -55,6 +50,10 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 
 	if cfg.PublicURL != "" {
 		oauth.RegisterRoutes(router, authed, queries, cfg.PublicURL, cfg.IsProd())
+		// MCP takes an OAuth access token, not the session cookie: on api, not authed.
+		toolset := []tools.Tool{tools.TickerStatus(queries)}
+		mcp := mcpserver.Handler(toolset, log.With("component", "mcp"))
+		api.Any("/mcp", gin.WrapH(oauth.RequireToken(queries, cfg.PublicURL, log)(mcp)))
 	}
 }
 

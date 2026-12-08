@@ -42,3 +42,9 @@ RETURNING user_id;
 -- refreshes at once (its other request got the new pair).
 DELETE FROM oauth_tokens
 WHERE prev_refresh_hash = $1 AND refreshed_at < now() - interval '10 seconds';
+
+-- name: GetOAuthAccessUser :one
+-- The user behind an access token: unexpired, and the user not disabled.
+SELECT t.user_id, t.access_expires_at
+FROM oauth_tokens t JOIN users u ON u.id = t.user_id
+WHERE t.access_hash = $1 AND t.access_expires_at > now() AND u.disabled_at IS NULL;

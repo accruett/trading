@@ -17,7 +17,7 @@ existing data may be dropped.
 For the system overview, packages, flows and data, see [docs/README.md](docs/README.md) (start there after a break).
 
 Target architecture: [fail-safe architecture](https://claude.ai/artifact/8TXHft4QtSBdwCubVW18Ch)
-and [AI layer](https://claude.ai/artifact/NAyywH5Fi1DZNt5wiLdGy2) (only a local MCP endpoint is built)
+and [AI layer](https://claude.ai/artifact/NAyywH5Fi1DZNt5wiLdGy2) (the MCP endpoint with OAuth login is built, not yet connected to Claude)
 (owner only: the links are private and open only for the repo owner).
 
 How Claude logs in to the MCP endpoint: [OAuth 2.1 flow](docs/architecture/oauth-flow.md)

@@ -104,20 +104,21 @@ token, an unknown one or an expired one only gets `invalid_grant`.
 
 **trader**
 
-| #   | Function           | File                                                              | What                                                                                |
-| --- | ------------------ | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 1   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)               | Mounts the routes when `PUBLIC_URL` is set.                                         |
-| 2   | `resourceMetadata` | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Which server issues tokens for `/api/v1/mcp`.                                       |
-| 3   | `serverMetadata`   | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Where to register, approve and get tokens.                                          |
-| 4   | `register`         | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Known client for the redirect URL; stores nothing.                                  |
-| 5   | `knownClients`     | [`oauth/client.go`](../../../internal/user/oauth/client.go)       | The clients and their redirect URLs; Inspector outside prod only.                   |
-| 6   | `consent`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `check()` → client name for the page.                                               |
-| 7   | `check`            | [`oauth/authorize.go`](../../../internal/user/oauth/authorize.go) | The authorize request rules.                                                        |
-| 8   | `approve`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `check()` → `newSecret` → `CreateOAuthCode` → `redirectWithCode`.                   |
-| 9   | `token`            | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Switch on `grant_type`.                                                             |
-| 9a  | `swapCode`         | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `TakeOAuthCode` → checks → `newSecret` ×2 → `UpsertOAuthTokens` → `writeTokens`.    |
-| 9b  | `refresh`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `RotateOAuthTokens`; no match → `refreshRefused`: `DeleteOAuthTokensByPrevRefresh`. |
-| 10  | `pkceMatches`      | [`oauth/token.go`](../../../internal/user/oauth/token.go)         | S256: verifier hashes to the stored challenge.                                      |
+| #   | Function           | File                                                              | What                                                                                                             |
+| --- | ------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 1   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)               | Mounts the routes when `PUBLIC_URL` is set.                                                                      |
+| 2   | `resourceMetadata` | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Which server issues tokens for `/api/v1/mcp`.                                                                    |
+| 3   | `serverMetadata`   | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Where to register, approve and get tokens.                                                                       |
+| 4   | `register`         | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Known client for the redirect URL; stores nothing.                                                               |
+| 5   | `knownClients`     | [`oauth/client.go`](../../../internal/user/oauth/client.go)       | The clients and their redirect URLs; Inspector outside prod only.                                                |
+| 6   | `consent`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `check()` → client name for the page.                                                                            |
+| 7   | `check`            | [`oauth/authorize.go`](../../../internal/user/oauth/authorize.go) | The authorize request rules.                                                                                     |
+| 8   | `approve`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `check()` → `newSecret` → `CreateOAuthCode` → `redirectWithCode`.                                                |
+| 9   | `token`            | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Switch on `grant_type`.                                                                                          |
+| 9a  | `swapCode`         | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `TakeOAuthCode` → checks → `newSecret` ×2 → `UpsertOAuthTokens` → `writeTokens`.                                 |
+| 9b  | `refresh`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `RotateOAuthTokens`; no match → `refreshRefused`: `DeleteOAuthTokensByPrevRefresh`.                              |
+| 10  | `pkceMatches`      | [`oauth/token.go`](../../../internal/user/oauth/token.go)         | S256: verifier hashes to the stored challenge.                                                                   |
+| 10a | `RequireToken`     | [`oauth/bearer.go`](../../../internal/user/oauth/bearer.go)       | Wraps `/api/v1/mcp`: bearer token → `GetOAuthAccessUser` → user in `TokenInfo` (see [MCP server](../ai/mcp.md)). |
 
 **UI**
 
@@ -129,6 +130,7 @@ token, an unknown one or an expired one only gets `invalid_grant`.
 ## Data
 
 - Writes `oauth_codes` (approve); deletes them (token).
+- Reads `oauth_tokens` and `users` on every MCP request (`RequireToken`).
 - Writes `oauth_tokens` (token: upsert on a code, update on a refresh,
   delete on a reused refresh token).
 
@@ -142,7 +144,6 @@ token, an unknown one or an expired one only gets `invalid_grant`.
 - Expired codes and tokens are not cleaned up.
 - Cancel on `/connect` goes home without telling the client
   (`error=access_denied`); the client waits until it times out.
-- `/api/v1/mcp` does not check tokens yet.
 - A refused request with a valid client and redirect URL (wrong
   `response_type`, no `S256` challenge) shows the error on the page instead
   of sending `error=invalid_request` back to the client.

@@ -27,7 +27,7 @@ in the same commit as the change.
 | `POST /oauth/register` (201 known client for the redirect URL; 400 `invalid_redirect_uri`; only when `PUBLIC_URL` is set)                                                    | public                                 | `user/oauth`            |
 | `POST /oauth/token` (form; `grant_type=authorization_code` or `refresh_token`: 200 new pair, 400 `invalid_grant` / `unsupported_grant_type` / `invalid_request`; `no-store`) | public (code + PKCE, or refresh token) | `user/oauth`            |
 | `GET /api/v1/oauth/consent?<authorize query>` (client name, or 400 why refused), `POST` same query (stores a code; returns `redirect` with code and state)                   | session                                | `user/oauth`            |
-| `/api/v1/mcp` (MCP, JSON-RPC over `POST`; not mounted in prod)                                                                                                               | none yet                               | `ai/mcpserver`          |
+| `/api/v1/mcp` (MCP, JSON-RPC over `POST`; only when `PUBLIC_URL` is set; 401 with `WWW-Authenticate: Bearer resource_metadata=...` without a valid token)                    | OAuth access token (`Bearer`)          | `ai/mcpserver`          |
 | anything else `GET`                                                                                                                                                          | public                                 | `ui` (embedded Angular) |
 
 Errors are JSON `{"error": "..."}`, except on `/api/v1/mcp`: the MCP SDK writes

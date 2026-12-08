@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 )
 
 const createOAuthCode = `-- name: CreateOAuthCode :exec
@@ -48,6 +49,25 @@ func (q *Queries) DeleteOAuthTokensByPrevRefresh(ctx context.Context, prevRefres
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getOAuthAccessUser = `-- name: GetOAuthAccessUser :one
+SELECT t.user_id, t.access_expires_at
+FROM oauth_tokens t JOIN users u ON u.id = t.user_id
+WHERE t.access_hash = $1 AND t.access_expires_at > now() AND u.disabled_at IS NULL
+`
+
+type GetOAuthAccessUserRow struct {
+	UserID          int64
+	AccessExpiresAt time.Time
+}
+
+// The user behind an access token: unexpired, and the user not disabled.
+func (q *Queries) GetOAuthAccessUser(ctx context.Context, accessHash []byte) (GetOAuthAccessUserRow, error) {
+	row := q.db.QueryRow(ctx, getOAuthAccessUser, accessHash)
+	var i GetOAuthAccessUserRow
+	err := row.Scan(&i.UserID, &i.AccessExpiresAt)
+	return i, err
 }
 
 const rotateOAuthTokens = `-- name: RotateOAuthTokens :one
