@@ -31,7 +31,10 @@ trader log and the model only learns that it failed. `Call` also turns a panic
 into an error: the MCP SDK runs tools on its own goroutine, where gin's
 recovery cannot catch it.
 
-The endpoint is stateless (no MCP sessions) and answers with plain JSON.
+The endpoint is stateless (no MCP sessions) and answers with plain JSON. The
+MCP SDK's localhost protection is off (`DisableLocalhostProtection`): it
+refuses a loopback connection with a public Host header, which is how Caddy's
+requests arrive. The access token protects the route instead.
 
 Every request needs `Authorization: Bearer <access token>` from the
 [OAuth flow](../user/oauth.md): `oauth.RequireToken` (the MCP SDK's
@@ -57,7 +60,7 @@ origin; MCP Inspector connects through its proxy.
 | 1   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)                     | Lists the tools and mounts `/mcp` behind `oauth.RequireToken`, outside the login group. |
 | 1a  | `RequireToken`     | [`oauth/bearer.go`](../../../internal/user/oauth/bearer.go)             | Bearer token → `GetOAuthAccessUser` → `TokenInfo` with the user.                        |
 | 2   | `Handler`          | [`mcpserver/mcpserver.go`](../../../internal/ai/mcpserver/mcpserver.go) | Registers each tool with the MCP SDK.                                                   |
-| 3   | `toolHandler`      | [`mcpserver/mcpserver.go`](../../../internal/ai/mcpserver/mcpserver.go) | MCP call → `Tool.Call` → text result.                                                   |
+| 3   | `toolHandler`      | [`mcpserver/mcpserver.go`](../../../internal/ai/mcpserver/mcpserver.go) | MCP call, user from the token (`oauth.UserID`) → `Tool.Call` → text result.             |
 | 4   | `Call`             | [`tools/tools.go`](../../../internal/ai/tools/tools.go)                 | Timeout and log line around `Run`.                                                      |
 | 5   | `TickerStatus`     | [`tools/ticker_status.go`](../../../internal/ai/tools/ticker_status.go) | `get_ticker_status`: `GetTickerStatus` → `formatTickerStatus`.                          |
 
@@ -73,8 +76,4 @@ origin; MCP Inspector connects through its proxy.
 
 ## Gaps
 
-- The tools still get user id 0: `toolHandler` does not read the token's
-  user yet.
-- `DisableLocalhostProtection` is not set: behind Caddy (a loopback address
-  with a public Host header) the MCP SDK answers 403.
 - Tools read with trader's own database role, not a read-only one.

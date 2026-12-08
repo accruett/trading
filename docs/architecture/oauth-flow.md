@@ -63,7 +63,7 @@ sequenceDiagram
   end
 
   rect rgba(128,128,128,0.08)
-  Note over C,M: Using MCP [token check built, tools still see user 0]
+  Note over C,M: Using MCP [built]
   C->>M: POST /api/v1/mcp, Authorization: Bearer access
   M->>D: sha256(token) → oauth_tokens row, not expired, user enabled
   M-->>C: tool result, run as that user

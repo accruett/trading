@@ -39,6 +39,7 @@ flowchart LR
   end
   internal_ai_mcpserver --> internal_ai_tools
   internal_ai_mcpserver --> internal_system_buildinfo
+  internal_ai_mcpserver --> internal_user_oauth
   internal_ai_tools --> internal_market_ticker
   internal_broker_account --> internal_user_auth
   internal_broker_session --> internal_broker_account
