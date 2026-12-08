@@ -203,7 +203,7 @@ time gaps: a missing candle shows only as a skipped time label.
 | --- | --------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | `registerRoutes()`          | [`trader/routes.go`](../../../cmd/trader/routes.go)               | Calls `candle.RegisterRoutes` on the logged-in group.                                                                           |
 | 2   | `list`, `parseParams`       | [`candle/handler.go`](../../../internal/market/candle/handler.go) | Validates the query, `ListCandles` (`queries/candles.sql`), maps rows to the response.                                          |
-| 3   | `forming`, `bucketEnd`      | [`candle/handler.go`](../../../internal/market/candle/handler.go) | Today's session from `calendar.SessionOn`, then the builder's bucket end.                                                       |
+| 3   | `Forming`, `bucketEnd`      | [`candle/handler.go`](../../../internal/market/candle/handler.go) | Today's session from `calendar.SessionOn`, then the builder's bucket end.                                                       |
 | 4   | `Candles`, `CandlesService` | [`pages/candles`](../../../web/src/app/pages/candles/candles.ts)  | Universe picker (`GET /market/universe`), timeframe, Up to (IST); one request per change; `toRows` formats and adds the change. |
 
 ## Data

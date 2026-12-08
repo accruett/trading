@@ -85,7 +85,7 @@ func TestForming(t *testing.T) {
 		"yesterday's 1d":             {at(23, 0, 0), TF1d, at(25, 12, 0), false},
 		"no session today":           {at(27, 0, 0), TF1d, at(28, 12, 0), false},
 	} {
-		if got := forming(tc.start, tc.tf, tc.now); got != tc.want {
+		if got := Forming(tc.start, tc.tf, tc.now); got != tc.want {
 			t.Errorf("%s: forming = %v, want %v", name, got, tc.want)
 		}
 	}

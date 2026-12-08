@@ -52,6 +52,7 @@ origin; MCP Inspector connects through its proxy.
 | `get_ticker_status` | is marketd running, ticker state, last tick, next connect, last error |
 | `search_logs`       | stored log records by service, level, text, time; up to 500 a page    |
 | `get_system_status` | are marketd, engine and trader running, version, start time           |
+| `get_candles`       | one universe instrument's candles, 1m to 1d; up to 500 a page         |
 
 `search_logs` pages by time: a full page (`limit`, default 100, or 100 kB) ends with
 `more: call again with before=<time>`, the time of its oldest record. A page
@@ -59,26 +60,36 @@ number would shift as new records arrive. A record with the very same
 microsecond as the page's last one is skipped. Lines over 1000 bytes (stack traces)
 are cut unless `limit` is 5 or less; the search itself sees the whole record.
 
+`get_candles` finds the instrument by symbol among the universe's listed ones.
+An unknown symbol is answered with the valid ones, and a symbol on both
+exchanges with the two to choose from (`NSE_EQ:RELIANCE`), so the model
+corrects its own call. Rows are CSV in rupees, newest first, paged with
+`before` like the logs. A candle still being built has status `forming`, by
+the same rule as on the [Candles page](../market/candles.md#reading).
+
 ## Code path
 
 **trader**
 
-| #   | Function           | File                                                                    | What                                                                                    |
-| --- | ------------------ | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| 1   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)                     | Lists the tools and mounts `/mcp` behind `oauth.RequireToken`, outside the login group. |
-| 1a  | `RequireToken`     | [`oauth/bearer.go`](../../../internal/user/oauth/bearer.go)             | Bearer token → `GetOAuthAccessUser` → `TokenInfo` with the user.                        |
-| 2   | `Handler`          | [`mcpserver/mcpserver.go`](../../../internal/ai/mcpserver/mcpserver.go) | Registers each tool with the MCP SDK.                                                   |
-| 3   | `toolHandler`      | [`mcpserver/mcpserver.go`](../../../internal/ai/mcpserver/mcpserver.go) | MCP call, user from the token (`oauth.UserID`) → `Tool.Call` → text result.             |
-| 4   | `Call`             | [`tools/tools.go`](../../../internal/ai/tools/tools.go)                 | Timeout and log line around `Run`.                                                      |
-| 5   | `TickerStatus`     | [`tools/ticker_status.go`](../../../internal/ai/tools/ticker_status.go) | `get_ticker_status`: `GetTickerStatus` → `formatTickerStatus`.                          |
-| 6   | `SearchLogs`       | [`tools/search_logs.go`](../../../internal/ai/tools/search_logs.go)     | `search_logs`: `ListLogs` → one line per record. Bad arguments come back as text.       |
-| 7   | `SystemStatus`     | [`tools/system_status.go`](../../../internal/ai/tools/system_status.go) | `get_system_status`: `ListHeartbeats` → `formatSystemStatus`.                           |
+| #  | Function           | File                                                                    | What                                                                                 |
+| -- | ------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 1  | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)                     | Mounts `/mcp` with `tools.All` behind `oauth.RequireToken`, outside the login group. |
+| 1a | `RequireToken`     | [`oauth/bearer.go`](../../../internal/user/oauth/bearer.go)             | Bearer token → `GetOAuthAccessUser` → `TokenInfo` with the user.                     |
+| 2  | `Handler`          | [`mcpserver/mcpserver.go`](../../../internal/ai/mcpserver/mcpserver.go) | Registers each tool with the MCP SDK.                                                |
+| 3  | `toolHandler`      | [`mcpserver/mcpserver.go`](../../../internal/ai/mcpserver/mcpserver.go) | MCP call, user from the token (`oauth.UserID`) → `Tool.Call` → text result.          |
+| 4  | `Call`             | [`tools/tools.go`](../../../internal/ai/tools/tools.go)                 | Timeout and log line around `Run`. `All` is the list of every tool.                  |
+| 5  | `TickerStatus`     | [`tools/ticker_status.go`](../../../internal/ai/tools/ticker_status.go) | `get_ticker_status`: `GetTickerStatus` → `formatTickerStatus`.                       |
+| 6  | `SearchLogs`       | [`tools/search_logs.go`](../../../internal/ai/tools/search_logs.go)     | `search_logs`: `ListLogs` → one line per record. Bad arguments come back as text.    |
+| 7  | `SystemStatus`     | [`tools/system_status.go`](../../../internal/ai/tools/system_status.go) | `get_system_status`: `ListHeartbeats` → `formatSystemStatus`.                        |
+| 8  | `Candles`          | [`tools/candles.go`](../../../internal/ai/tools/candles.go)             | `get_candles`: `ListUniverse` → `findInstrument` → `ListCandles` → `formatCandles`.  |
 
 ## Data
 
 - Reads `ticker_status` (written by marketd, see [ticker](../market/ticker.md)).
 - Reads `logs` (`search_logs`).
 - Reads `service_heartbeats` (`get_system_status`).
+- Reads `universe_instruments`, `instruments`, `broker_instruments` and
+  `candles` (`get_candles`).
 - Reads `oauth_tokens` and `users` (token check).
 
 ## Config

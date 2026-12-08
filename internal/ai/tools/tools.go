@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
+
+	"github.com/accruett/trading/internal/db"
 )
 
 const callTimeout = 10 * time.Second
@@ -43,4 +45,15 @@ func (t Tool) Call(ctx context.Context, log *slog.Logger, userID int64, args jso
 	}
 	log.Info("ai tool called", "tool", t.Name, "user_id", userID, "duration", time.Since(start))
 	return out, nil
+}
+
+// All returns every tool, for MCP and later the Assistant. broker is the one
+// whose instrument list says what is still listed.
+func All(queries *db.Queries, broker string) []Tool {
+	return []Tool{
+		TickerStatus(queries),
+		SearchLogs(queries),
+		SystemStatus(queries),
+		Candles(queries, broker),
+	}
 }

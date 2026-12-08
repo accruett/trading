@@ -72,7 +72,7 @@ func (h *handler) list(c *gin.Context) {
 			LowPaise:   r.LowPaise,
 			ClosePaise: r.ClosePaise,
 			Volume:     r.Volume,
-			Forming:    forming(r.StartAt, tf, now),
+			Forming:    Forming(r.StartAt, tf, now),
 		})
 	}
 	c.JSON(http.StatusOK, gin.H{"candles": out})
@@ -110,10 +110,10 @@ func parseParams(c *gin.Context) (params db.ListCandlesParams, tf TimeFrame, msg
 	return params, tf, ""
 }
 
-// forming reports whether the candle of timeframe tf starting at start is
+// Forming reports whether the candle of timeframe tf starting at start is
 // still being built at now: it belongs to today's session and its bucket has
 // not ended. A candle marketd stopped updating (marketd down) still counts.
-func forming(start time.Time, tf TimeFrame, now time.Time) bool {
+func Forming(start time.Time, tf TimeFrame, now time.Time) bool {
 	s, ok := calendar.SessionOn(now)
 	if !ok || start.Before(dayStart(s.OpenAt)) {
 		return false

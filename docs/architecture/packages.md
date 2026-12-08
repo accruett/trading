@@ -40,6 +40,7 @@ flowchart LR
   internal_ai_mcpserver --> internal_ai_tools
   internal_ai_mcpserver --> internal_system_buildinfo
   internal_ai_mcpserver --> internal_user_oauth
+  internal_ai_tools --> internal_market_candle
   internal_ai_tools --> internal_market_ticker
   internal_ai_tools --> internal_system_heartbeat
   internal_ai_tools --> internal_system_logs
