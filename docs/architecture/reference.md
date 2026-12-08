@@ -24,11 +24,14 @@ in the same commit as the change.
 | `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker`                                                               | session                          | `broker/session`        |
 | `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects)                                               | session (redirects when missing) | `broker/session`        |
 | `GET /.well-known/oauth-protected-resource/api/v1/mcp`, `GET /.well-known/oauth-authorization-server` (only when `PUBLIC_URL` is set) | public                           | `user/oauth`            |
+| `POST /oauth/register` (201 known client for the redirect URL; 400 `invalid_redirect_uri`; only when `PUBLIC_URL` is set)             | public                           | `user/oauth`            |
 | `/api/v1/mcp` (MCP, JSON-RPC over `POST`; not mounted in prod)                                                                        | none yet                         | `ai/mcpserver`          |
 | anything else `GET`                                                                                                                   | public                           | `ui` (embedded Angular) |
 
 Errors are JSON `{"error": "..."}`, except on `/api/v1/mcp`: the MCP SDK writes
-its own (JSON-RPC or plain text).
+its own (JSON-RPC or plain text). The OAuth routes (`/.well-known/...`, `/oauth/...`)
+answer with RFC error codes (`{"error": "invalid_redirect_uri",
+"error_description": "..."}`) and allow any origin (CORS, no credentials).
 
 ## UI routes (`web/`)
 

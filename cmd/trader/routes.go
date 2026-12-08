@@ -35,7 +35,7 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
 
 	if cfg.PublicURL != "" {
-		oauth.RegisterRoutes(router, cfg.PublicURL)
+		oauth.RegisterRoutes(router, cfg.PublicURL, cfg.IsProd())
 	}
 
 	if !cfg.IsProd() { // no auth yet: local only
