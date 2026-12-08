@@ -367,9 +367,10 @@ are restored from Postgres).
    switches it at the ticker's next reconnect.
 3. Kite tokens expire daily at 06:00 IST: click Connect again each trading day
    before 09:10. marketd picks up the new session without a restart.
-4. Candle history (up to 10 years of 1d, 60 days of 1m) loads when marketd
-   starts with a live Kite session, else at the daily 16:00 IST sync, which
-   also replaces the day's tick-built candles with Kite's.
+4. Candle history (up to 10 years of 1d, 60 days of 1m) loads at the daily
+   sync (16:00, 18:00 and 20:00 IST), which also replaces the day's tick-built
+   candles with Kite's. To load it sooner, run `candle-history` on the Jobs
+   page.
 
 Check it during market hours:
 

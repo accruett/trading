@@ -16,8 +16,9 @@ import (
 
 const (
 	historyJob = "candle-history"
-	// historyCron is 16:00 IST daily, after the normal session's close.
-	historyCron = "0 16 * * *"
+	// historyCron is after the normal session's close, three times (IST): the
+	// later runs repeat the sync in case an earlier one failed.
+	historyCron = "0 16,18,20 * * *"
 )
 
 // lookbackDays is how far back the first sync of an instrument goes, per

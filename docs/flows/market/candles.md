@@ -3,7 +3,7 @@
 **Trigger:** every tick the marketd ticker receives, in process (builder);
 every 100 ms (snapshotter: publish; save every second); on start and daily at 08:00 IST (session job);
 daily at 08:00 IST in engine (cache refresh);
-once on start, before the ticker (restore); daily at 16:00 IST or "Run now"
+once on start, before the ticker (restore); daily at 16:00, 18:00 and 20:00 IST or "Run now"
 on the jobs page (history sync); a `GET /api/v1/market/candles`
 (reading).
 **Runs in:** marketd; cache in engine; reading in trader.
@@ -134,7 +134,8 @@ refuses to start, since an empty builder would overwrite the stored rows.
 ### History sync
 
 Kite's historical API is the source of truth for stored candles. The
-`candle-history` job runs daily at 16:00 IST, after the close, and on demand
+`candle-history` job runs daily at 16:00 IST, after the close, again at 18:00
+and 20:00 in case that run failed (no retries within a run), and on demand
 from the [jobs](../system/jobs.md) page. It does not run on start, so a
 restart never re-syncs. For each instrument in the
 [universe](universe.md) (read at the start of every run) and timeframe it
@@ -196,7 +197,7 @@ time gaps: a missing candle shows only as a skipped time label.
 | 9   | `snapshot`                                      | [`candle/builder.go`](../../../internal/market/candle/builder.go)   | Closes candles by time, hands out closed (once) + forming.                                                                                                                                                   |
 | 10  | `RunSnapshotter`                                | [`candle/snapshot.go`](../../../internal/market/candle/snapshot.go) | 100 ms loop: snapshot, publish; every 10th also saves; both once more when its context ends.                                                                                                                                                                |
 | 11  | `upsertAll`                                     | [`candle/store.go`](../../../internal/market/candle/store.go)       | `UpsertCandles` (`queries/candles.sql`, `:batchexec`): inserts each bar or overwrites it, skipping bars whose values are unchanged.                                                                                                               |
-| 12  | `ScheduleHistory`, `syncHistory`, `historyFrom` | [`candle/history.go`](../../../internal/market/candle/history.go)   | Registers `candle-history` with `sched.Cron` at 16:00 IST (not on start); loads the universe ids, then per instrument and timeframe: `GetCandleSync` (`queries/candles.sql`), fetch (skip on `ErrHistoryRejected`), `upsertAll`, `SaveCandleSync`. |
+| 12  | `ScheduleHistory`, `syncHistory`, `historyFrom` | [`candle/history.go`](../../../internal/market/candle/history.go)   | Registers `candle-history` with `sched.Cron` at 16:00, 18:00 and 20:00 IST (not on start); loads the universe ids, then per instrument and timeframe: `GetCandleSync` (`queries/candles.sql`), fetch (skip on `ErrHistoryRejected`), `upsertAll`, `SaveCandleSync`. |
 | 13  | `History`, `historyFetcher`, `chunks`           | [`zerodha/history.go`](../../../internal/broker/zerodha/history.go) | `candle.HistoryFetcher` over `GetHistoricalData` with `marketDataCredentials`: IST request times, ranges split per Kite's limit, requests 350 ms apart, rupees to paise; `InputException` wrapped as `candle.ErrHistoryRejected`.                 |
 | 14  | `Set`, `Last`                                   | [`candle/cache.go`](../../../internal/market/candle/cache.go)       | `candle.Cache`, filled in `serve()` step 3 of [`engine/main.go`](../../../cmd/engine/main.go).                                                                                                                                                                                         |
 | 15  | `publishSnapshot`, `SubscribeSnapshots` | [`candle/stream.go`](../../../internal/market/candle/stream.go) | The `SNAPSHOT` stream: its declaration, publisher and subscriber. |
@@ -252,6 +253,6 @@ time gaps: a missing candle shows only as a skipped time label.
 - A fresh install, or a restart after downtime, has no history until the
   16:00 run or a "Run now" on the jobs page.
 - An instrument added to the universe gets its look-back at the next run
-  (16:00 IST or "Run now"), not at once.
+  (16:00, 18:00, 20:00 IST or "Run now"), not at once.
 - 16:00 IST is assumed to be after Kite settles the day's candles; not
   verified.
