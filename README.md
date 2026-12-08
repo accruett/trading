@@ -249,16 +249,19 @@ Host trading-test
     User ubuntu
 ```
 
+First create the env file on the server: option B step 3. Then:
+
 ```bash
-make server-setup host=<host> domain=trade.example.com   # steps 1-6 below
+make server-setup host=<host> domain=trade.example.com   # steps 1, 2, 4-6 below
 make deploy host=<host>                                  # step 7
 make server-user host=<host> email=you@example.com       # step 8
 ```
 
 `server-setup` copies `deploy/setup.sh` (and the files it needs) to the
-server and runs it with sudo. It generates `PG_PASSWORD` and `SECRETS_KEY` on
-the server, so they never leave it. Running it again is safe: an existing env
-file is kept, everything else is brought back to the state below.
+server and runs it with sudo. It stops if `/etc/trading/trading.env` is
+missing, and never writes it: the secrets in it are created on the server and
+never leave it. Running it again is safe: everything else is brought back to
+the state below. The binaries check the settings when they start.
 
 #### Option B: by hand, on the server
 
@@ -280,7 +283,7 @@ file is kept, everything else is brought back to the state below.
    `scp .env.example deploy/docker-compose.yml deploy/trader-cli <host>:`, then on the server:
 
    ```bash
-   sudo install -m 600 .env.example /etc/trading/trading.env
+   sudo install -D -m 600 .env.example /etc/trading/trading.env
    sudo nano /etc/trading/trading.env
    ```
 
@@ -296,6 +299,7 @@ file is kept, everything else is brought back to the state below.
    | `DB_URL`                 | `postgres://trading:<PG_PASSWORD>@localhost:5432/trading?sslmode=disable` |
    | `NATS_STORE_DIR`         | `/var/lib/trading/nats`                                          |
    | `HTTP_ADDR`              | `127.0.0.1:8080` (only Caddy reaches it)                         |
+   | `PUBLIC_URL`             | `https://trade.example.com` (your domain, no trailing slash)     |
    | `MARKETD_HEALTH_ADDR`    | `127.0.0.1:8081`                                                 |
    | `ENGINE_HEALTH_ADDR`     | `127.0.0.1:8082`                                                 |
    | `SECRETS_KEY`            | fresh key: `openssl rand -base64 32` (never reuse the dev one)   |

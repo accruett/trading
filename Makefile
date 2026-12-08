@@ -115,7 +115,7 @@ services ?= natsd marketd engine trader
 
 server-setup: ## first-time server setup over SSH: make server-setup host=<ssh-host> domain=<domain>
 	@test -n "$(host)" -a -n "$(domain)" || (echo 'usage: make server-setup host=<ssh-host> domain=<domain>'; exit 1)
-	rsync -az deploy/setup.sh deploy/trader-cli deploy/docker-compose.yml .env.example $(host):trading-setup/
+	rsync -az deploy/setup.sh deploy/trader-cli deploy/docker-compose.yml $(host):trading-setup/
 	ssh -t $(host) sudo sh trading-setup/setup.sh $(domain)
 
 deploy: build ## build, ship to a server, migrate, restart: make deploy host=<ssh-host> [services=trader]
