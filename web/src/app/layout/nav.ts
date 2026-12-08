@@ -127,6 +127,12 @@ export const NAV: NavGroup[] = [
         page: () =>
           import('../pages/broker-accounts/broker-accounts').then((m) => m.BrokerAccounts),
       },
+      {
+        label: 'Connected apps',
+        path: 'settings/apps',
+        domain: 'trader',
+        page: () => import('../pages/connected-apps/connected-apps').then((m) => m.ConnectedApps),
+      },
     ],
   },
 ];

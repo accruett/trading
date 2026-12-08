@@ -27,7 +27,8 @@ const testEmail = "oauth-integration-test@example.com"
 // code and state back; /oauth/token swaps it once for tokens, and refuses a
 // reused, unknown, expired or mismatched code (PKCE, client, redirect URL);
 // a refresh rotates the pair, a replaced refresh token used again revokes
-// the row, and an expired or other client's refresh token is refused.
+// the row, and an expired or other client's refresh token is refused; the
+// user lists and disconnects their apps.
 func TestApprove(t *testing.T) {
 	dbURL := os.Getenv("DB_URL")
 	if dbURL == "" {
@@ -287,6 +288,40 @@ func TestApprove(t *testing.T) {
 	}
 	if status, _ := refreshWith(third["refresh_token"].(string), "claude"); status != http.StatusBadRequest {
 		t.Errorf("r3 after revoke: %d, want 400", status)
+	}
+
+	// --- /api/v1/oauth/connections: list and disconnect.
+	connections := func(method, path, cookie string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(ctx, method, "/api/v1/oauth/connections"+path, nil)
+		if cookie != "" {
+			req.Header.Set("Cookie", "session="+cookie)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := connections(http.MethodDelete, "/claude", ""); rec.Code != http.StatusUnauthorized {
+		t.Errorf("disconnect without session: status %d, want 401", rec.Code)
+	}
+	if rec := connections(http.MethodGet, "", session); rec.Code != http.StatusOK || rec.Body.String() != "[]" {
+		t.Errorf("connections after revoke: %d %s, want []", rec.Code, rec.Body)
+	}
+	_, connected := swap(newCode())
+	if rec := connections(http.MethodGet, "", session); !strings.Contains(rec.Body.String(), `"client_id":"claude","name":"Claude"`) {
+		t.Errorf("connections: %d %s, want Claude", rec.Code, rec.Body)
+	}
+	if rec := connections(http.MethodDelete, "/mcp-inspector", session); rec.Code != http.StatusNoContent || !rowExists() {
+		t.Errorf("disconnecting another app: status %d, Claude still connected %t", rec.Code, rowExists())
+	}
+	pending := newCode()
+	if rec := connections(http.MethodDelete, "/claude", session); rec.Code != http.StatusNoContent || rowExists() {
+		t.Errorf("disconnect: status %d, still connected %t", rec.Code, rowExists())
+	}
+	if status, _ := refreshWith(connected["refresh_token"].(string), "claude"); status != http.StatusBadRequest {
+		t.Errorf("refresh after disconnect: %d, want 400", status)
+	}
+	if status, _ := swap(pending); status != http.StatusBadRequest {
+		t.Errorf("pending code after disconnect: %d, want 400", status)
 	}
 
 	// An expired refresh token is refused.

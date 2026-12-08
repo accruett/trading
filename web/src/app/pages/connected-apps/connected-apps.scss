@@ -1,0 +1,11 @@
+.app {
+  flex-direction: row; // .card is a column
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}

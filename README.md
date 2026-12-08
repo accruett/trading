@@ -402,8 +402,9 @@ such as "is my feed up?". The tools only read. Their answers go to Anthropic.
 3. Click Connect, log in to trader if asked, and approve.
 4. Turn the connector on in a chat and ask "is my feed up?".
 
-To disconnect it from the server, run
-`sudo trader-cli user set-password --email you@example.com` (or `disable`).
+To disconnect it: Settings → Connected apps in the UI. On the server,
+`sudo trader-cli user set-password --email you@example.com` (or `disable`)
+disconnects every app of that user.
 
 ### Operating
 

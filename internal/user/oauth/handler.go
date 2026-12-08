@@ -5,6 +5,7 @@ package oauth
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -24,8 +25,8 @@ type handler struct {
 }
 
 // RegisterRoutes adds the OAuth endpoints. They sit on the root router because
-// clients look for /.well-known at the root of the domain; consent goes on
-// authed, which must be behind auth.RequireUser.
+// clients look for /.well-known at the root of the domain; consent and
+// connections go on authed, which must be behind auth.RequireUser.
 func RegisterRoutes(router *gin.Engine, authed *gin.RouterGroup, queries *db.Queries, publicURL string, prod bool) {
 	h := &handler{publicURL: publicURL, clients: knownClients(prod), queries: queries}
 	g := router.Group("", allowAnyOrigin)
@@ -44,6 +45,8 @@ func RegisterRoutes(router *gin.Engine, authed *gin.RouterGroup, queries *db.Que
 	}
 	authed.GET("/oauth/consent", h.consent)
 	authed.POST("/oauth/consent", h.approve)
+	authed.GET("/oauth/connections", h.connections)
+	authed.DELETE("/oauth/connections/:client", h.disconnect)
 }
 
 // allowAnyOrigin lets browser-based clients (MCP Inspector) call the OAuth
@@ -286,4 +289,46 @@ func writeTokens(c *gin.Context, access, refresh string) {
 		"expires_in":    int(accessTTL.Seconds()),
 		"refresh_token": refresh,
 	})
+}
+
+// connectionResponse is one app connected to the user's account.
+type connectionResponse struct {
+	ClientID    string    `json:"client_id"`
+	Name        string    `json:"name"`
+	ConnectedAt time.Time `json:"connected_at"`
+}
+
+// connections lists the apps the user has connected.
+// GET /api/v1/oauth/connections
+func (h *handler) connections(c *gin.Context) {
+	rows, err := h.queries.ListOAuthConnections(c.Request.Context(), auth.CurrentUser(c).ID)
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list connected apps"})
+		return
+	}
+	out := make([]connectionResponse, 0, len(rows))
+	for _, r := range rows {
+		name := r.ClientID // a client since removed from the code still shows
+		if cl, ok := clientByID(h.clients, r.ClientID); ok {
+			name = cl.Name
+		}
+		out = append(out, connectionResponse{ClientID: r.ClientID, Name: name, ConnectedAt: r.CreatedAt})
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// disconnect deletes the user's tokens and pending codes for one app. An app
+// that is not connected is fine too: the result is the same.
+// DELETE /api/v1/oauth/connections/:client
+func (h *handler) disconnect(c *gin.Context) {
+	if err := h.queries.DeleteOAuthConnection(c.Request.Context(), db.DeleteOAuthConnectionParams{
+		UserID:   auth.CurrentUser(c).ID,
+		ClientID: c.Param("client"),
+	}); err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to disconnect"})
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

@@ -59,3 +59,17 @@ DELETE FROM oauth_tokens WHERE oauth_tokens.user_id = @user_id;
 -- A token row lives as long as its refresh token; the access token is shorter.
 WITH codes AS (DELETE FROM oauth_codes WHERE oauth_codes.expires_at <= now())
 DELETE FROM oauth_tokens WHERE oauth_tokens.refresh_expires_at <= now();
+
+-- name: ListOAuthConnections :many
+-- The clients that can still use or refresh the user's tokens.
+SELECT client_id, created_at
+FROM oauth_tokens
+WHERE user_id = $1 AND refresh_expires_at > now()
+ORDER BY client_id;
+
+-- name: DeleteOAuthConnection :exec
+-- Like DeleteOAuthForUser, for one client.
+WITH codes AS (
+  DELETE FROM oauth_codes WHERE oauth_codes.user_id = @user_id AND oauth_codes.client_id = @client_id
+)
+DELETE FROM oauth_tokens WHERE oauth_tokens.user_id = @user_id AND oauth_tokens.client_id = @client_id;

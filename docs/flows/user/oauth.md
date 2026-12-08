@@ -103,6 +103,8 @@ token, an unknown one or an expired one only gets `invalid_grant`.
 `trader user set-password` and `disable` disconnect all of the user's clients
 (`DeleteOAuthForUser`: tokens and pending codes), in the same transaction as
 the change to the user. After `enable` the user approves each client again.
+Settings → Connected apps lists the user's clients and disconnects one
+(`DeleteOAuthConnection`, the same for a single client).
 
 `oauth-cleanup` runs daily at 03:00 IST, also without `PUBLIC_URL`, and
 deletes expired codes and the token rows whose refresh token has expired.
@@ -127,6 +129,8 @@ deletes expired codes and the token rows whose refresh token has expired.
 | 10  | `pkceMatches`      | [`oauth/token.go`](../../../internal/user/oauth/token.go)         | S256: verifier hashes to the stored challenge.                                                                   |
 | 10a | `RequireToken`     | [`oauth/bearer.go`](../../../internal/user/oauth/bearer.go)       | Wraps `/api/v1/mcp`: bearer token → `GetOAuthAccessUser` → user in `TokenInfo` (see [MCP server](../ai/mcp.md)). |
 | 10b | `ScheduleCleanup`  | [`oauth/cleanup.go`](../../../internal/user/oauth/cleanup.go)     | Wired in `scheduleJobs()` ([`trader/jobs.go`](../../../cmd/trader/jobs.go)): `DeleteExpiredOAuth`.               |
+| 10c | `connections`      | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `ListOAuthConnections` → names from `knownClients`.                                                              |
+| 10d | `disconnect`       | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `DeleteOAuthConnection`.                                                                                         |
 
 **UI**
 
@@ -134,6 +138,7 @@ deletes expired codes and the token rows whose refresh token has expired.
 | --- | ---------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | 11  | `Connect`        | [`pages/connect/connect.ts`](../../../web/src/app/pages/connect/connect.ts)                 | Checks the request on open; Approve → POST → `window.location.assign`. |
 | 12  | `ConnectService` | [`pages/connect/connect.service.ts`](../../../web/src/app/pages/connect/connect.service.ts) | GET and POST `/api/v1/oauth/consent` with the page's query.            |
+| 13  | `ConnectedApps`  | [`pages/connected-apps/connected-apps.ts`](../../../web/src/app/pages/connected-apps/connected-apps.ts) | List and Disconnect; a 404 means `PUBLIC_URL` is not set.              |
 
 ## Data
 
@@ -142,8 +147,8 @@ deletes expired codes and the token rows whose refresh token has expired.
 - Writes `oauth_tokens` (token: upsert on a code, update on a refresh,
   delete on a reused refresh token).
 - Deletes the user's `oauth_codes` and `oauth_tokens` on
-  `trader user set-password` and `disable`; `oauth-cleanup` deletes expired
-  rows.
+  `trader user set-password` and `disable`, one client's on disconnect;
+  `oauth-cleanup` deletes expired rows.
 
 ## Config
 

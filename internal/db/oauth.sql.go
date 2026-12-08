@@ -46,6 +46,24 @@ func (q *Queries) DeleteExpiredOAuth(ctx context.Context) error {
 	return err
 }
 
+const deleteOAuthConnection = `-- name: DeleteOAuthConnection :exec
+WITH codes AS (
+  DELETE FROM oauth_codes WHERE oauth_codes.user_id = $1 AND oauth_codes.client_id = $2
+)
+DELETE FROM oauth_tokens WHERE oauth_tokens.user_id = $1 AND oauth_tokens.client_id = $2
+`
+
+type DeleteOAuthConnectionParams struct {
+	UserID   int64
+	ClientID string
+}
+
+// Like DeleteOAuthForUser, for one client.
+func (q *Queries) DeleteOAuthConnection(ctx context.Context, arg DeleteOAuthConnectionParams) error {
+	_, err := q.db.Exec(ctx, deleteOAuthConnection, arg.UserID, arg.ClientID)
+	return err
+}
+
 const deleteOAuthForUser = `-- name: DeleteOAuthForUser :exec
 WITH codes AS (DELETE FROM oauth_codes WHERE oauth_codes.user_id = $1)
 DELETE FROM oauth_tokens WHERE oauth_tokens.user_id = $1
@@ -91,6 +109,39 @@ func (q *Queries) GetOAuthAccessUser(ctx context.Context, accessHash []byte) (Ge
 	var i GetOAuthAccessUserRow
 	err := row.Scan(&i.UserID, &i.AccessExpiresAt)
 	return i, err
+}
+
+const listOAuthConnections = `-- name: ListOAuthConnections :many
+SELECT client_id, created_at
+FROM oauth_tokens
+WHERE user_id = $1 AND refresh_expires_at > now()
+ORDER BY client_id
+`
+
+type ListOAuthConnectionsRow struct {
+	ClientID  string
+	CreatedAt time.Time
+}
+
+// The clients that can still use or refresh the user's tokens.
+func (q *Queries) ListOAuthConnections(ctx context.Context, userID int64) ([]ListOAuthConnectionsRow, error) {
+	rows, err := q.db.Query(ctx, listOAuthConnections, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOAuthConnectionsRow{}
+	for rows.Next() {
+		var i ListOAuthConnectionsRow
+		if err := rows.Scan(&i.ClientID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const rotateOAuthTokens = `-- name: RotateOAuthTokens :one

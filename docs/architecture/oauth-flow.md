@@ -83,7 +83,8 @@ sequenceDiagram
 - `trader user set-password` and `disable` also delete the user's tokens and
   pending codes. [built]
 - A daily cleanup job removes expired codes and tokens. [built]
-- A disconnect button per client deletes that client's token row. [planned]
+- Settings → Connected apps: a disconnect button per client deletes that
+  client's tokens and pending codes. [built]
 
 ## What each defence stops
 

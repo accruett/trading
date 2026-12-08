@@ -1,0 +1,32 @@
+<app-page-header group="Settings" title="Connected apps">
+  <span class="muted">AI apps that can read your trading data. They cannot place orders.</span>
+</app-page-header>
+<div class="page">
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  }
+  @if (off()) {
+    <p class="muted">Off: set <code>PUBLIC_URL</code> on the server to let apps connect.</p>
+  } @else if (apps(); as list) {
+    @for (app of list; track app.client_id) {
+      <div class="card app">
+        <div>
+          <strong>{{ app.name }}</strong>
+          <div class="muted">
+            Connected {{ app.connected_at | date: 'dd MMM yyyy, HH:mm' : '+0530' }} IST
+          </div>
+        </div>
+        <button type="button" class="danger" [disabled]="busy()" (click)="disconnect(app)">
+          Disconnect
+        </button>
+      </div>
+    } @empty {
+      <p class="muted">
+        No app is connected. In Claude, add a custom connector with the URL
+        <code>{{ mcpUrl }}</code>
+      </p>
+    }
+  } @else if (!error()) {
+    <app-loading />
+  }
+</div>
