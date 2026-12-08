@@ -8,7 +8,7 @@ import { Connect } from './connect';
 
 const QUERY =
   'response_type=code&client_id=claude&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback' +
-  '&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&state=x';
+  '&code_challenge_method=S256&code_challenge=nw4Cig7sk_DT0QSX9Qn-3UKs33fmbbp8bRuv1b5-wXw&state=x';
 const CONSENT = '/api/v1/oauth/consent';
 
 describe('Connect', () => {

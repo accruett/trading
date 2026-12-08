@@ -163,7 +163,7 @@ func TestConsent(t *testing.T) {
 		"client_id":             {"claude"},
 		"redirect_uri":          {claudeRedirect},
 		"code_challenge_method": {"S256"},
-		"code_challenge":        {"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"},
+		"code_challenge":        {"nw4Cig7sk_DT0QSX9Qn-3UKs33fmbbp8bRuv1b5-wXw"},
 		"state":                 {"x"},
 	}
 	with := func(key, value string) url.Values {
@@ -193,7 +193,7 @@ func TestConsent(t *testing.T) {
 		{"plain PKCE", with("code_challenge_method", "plain"), http.StatusBadRequest, "PKCE with S256 is required"},
 		{"no challenge", with("code_challenge", ""), http.StatusBadRequest, "PKCE with S256 is required"},
 		{"short challenge", with("code_challenge", "abc"), http.StatusBadRequest, "PKCE with S256 is required"},
-		{"standard base64 challenge", with("code_challenge", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw+cM"), http.StatusBadRequest, "PKCE with S256 is required"},
+		{"standard base64 challenge", with("code_challenge", "nw4Cig7sk_DT0QSX9Qn+3UKs33fmbbp8bRuv1b5-wXw"), http.StatusBadRequest, "PKCE with S256 is required"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

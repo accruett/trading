@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,9 +22,10 @@ import (
 
 const testEmail = "oauth-integration-test@example.com"
 
-// TestApprove runs consent behind the real login check against Postgres:
-// no session is a 401, and approve stores the code's hash for the session's
-// user and hands the code and state back on the client's redirect URL.
+// TestApprove runs consent and the code swap against Postgres: no session is
+// a 401; approve stores the code's hash for the session's user and hands the
+// code and state back; /oauth/token swaps it once for tokens, and refuses a
+// reused, unknown, expired or mismatched code (PKCE, client, redirect URL).
 func TestApprove(t *testing.T) {
 	dbURL := os.Getenv("DB_URL")
 	if dbURL == "" {
@@ -61,7 +63,7 @@ func TestApprove(t *testing.T) {
 		"client_id":             {"claude"},
 		"redirect_uri":          {claudeRedirect},
 		"code_challenge_method": {"S256"},
-		"code_challenge":        {"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"},
+		"code_challenge":        {"nw4Cig7sk_DT0QSX9Qn-3UKs33fmbbp8bRuv1b5-wXw"},
 		"state":                 {"st"},
 	}.Encode()
 	do := func(method, cookie string) *httptest.ResponseRecorder {
@@ -114,7 +116,99 @@ func TestApprove(t *testing.T) {
 	if clientID != "claude" || owner != userID || redirectURI != claudeRedirect || lifetime != time.Minute {
 		t.Errorf("stored %s, user %d, %s, %s; want claude, %d, %s, 1m", clientID, owner, redirectURI, lifetime, userID, claudeRedirect)
 	}
-	if challenge != "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM" {
+	if challenge != "nw4Cig7sk_DT0QSX9Qn-3UKs33fmbbp8bRuv1b5-wXw" {
 		t.Errorf("code_challenge = %q", challenge)
+	}
+
+	// --- POST /oauth/token: the code works once, and every check holds.
+	swap := func(code string, override ...string) (int, map[string]any) {
+		form := url.Values{
+			"grant_type":    {"authorization_code"},
+			"client_id":     {"claude"},
+			"redirect_uri":  {claudeRedirect},
+			"code_verifier": {"test-verifier-0123456789-abcdefghijklmnopqrstuvwxyz"},
+			"code":          {code},
+		}
+		for i := 0; i+1 < len(override); i += 2 {
+			form.Set(override[i], override[i+1])
+		}
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/oauth/token", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+			t.Errorf("token: Cache-Control = %q, want no-store", cc)
+		}
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	// newCode approves again and returns a fresh code.
+	newCode := func() string {
+		rec := do(http.MethodPost, session)
+		var b struct{ Redirect string }
+		_ = json.Unmarshal(rec.Body.Bytes(), &b)
+		u, _ := url.Parse(b.Redirect)
+		return u.Query().Get("code")
+	}
+
+	status, tokens := swap(code)
+	if status != http.StatusOK || tokens["token_type"] != "Bearer" || tokens["expires_in"] != float64(3600) {
+		t.Fatalf("swap: %d %v", status, tokens)
+	}
+	access, _ := tokens["access_token"].(string)
+	refresh, _ := tokens["refresh_token"].(string)
+	var accessLife, refreshLife time.Duration
+	err = pool.QueryRow(ctx, `SELECT access_expires_at - refreshed_at, refresh_expires_at - refreshed_at
+		FROM oauth_tokens WHERE user_id = $1 AND client_id = 'claude' AND access_hash = $2 AND refresh_hash = $3`,
+		userID, hashSecret(access), hashSecret(refresh)).Scan(&accessLife, &refreshLife)
+	if err != nil {
+		t.Fatalf("stored tokens (looked up by hash): %v", err)
+	}
+	// The SQL sets the lifetimes; accessTTL (sent as expires_in) must agree.
+	if accessLife != accessTTL || refreshLife != 7*24*time.Hour {
+		t.Errorf("lifetimes %s, %s; want %s (accessTTL), 1 week", accessLife, refreshLife, accessTTL)
+	}
+
+	for name, tc := range map[string]struct {
+		code     string
+		override []string
+	}{
+		"same code again": {code, nil},
+		"unknown code":    {"nosuchcode", nil},
+		"wrong verifier":  {newCode(), []string{"code_verifier", "test-verifier-0123456789-abcdefghijklmnopqrstuvwxyZ"}},
+		"other redirect":  {newCode(), []string{"redirect_uri", "https://claude.com/api/mcp/auth_callback"}},
+		"other client":    {newCode(), []string{"client_id", "mcp-inspector"}},
+	} {
+		if status, body := swap(tc.code, tc.override...); status != http.StatusBadRequest || body["error"] != "invalid_grant" {
+			t.Errorf("%s: %d %v, want 400 invalid_grant", name, status, body)
+		}
+	}
+	if status, body := swap("x", "grant_type", "password"); status != http.StatusBadRequest || body["error"] != "unsupported_grant_type" {
+		t.Errorf("password grant: %d %v", status, body)
+	}
+
+	// A failed check still uses the code up.
+	var left int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM oauth_codes WHERE user_id = $1`, userID).Scan(&left); err != nil || left != 0 {
+		t.Errorf("codes left: %d, %v; want 0", left, err)
+	}
+	// An expired code is refused (and taken).
+	expired := newCode()
+	if _, err := pool.Exec(ctx, `UPDATE oauth_codes SET created_at = now() - interval '2 minutes',
+		expires_at = now() - interval '1 minute' WHERE code_hash = $1`, hashSecret(expired)); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := swap(expired); status != http.StatusBadRequest || body["error"] != "invalid_grant" {
+		t.Errorf("expired code: %d %v", status, body)
+	}
+
+	// Approving and swapping again replaces the row: still one per user + client.
+	if status, _ := swap(newCode()); status != http.StatusOK {
+		t.Fatalf("second swap: %d", status)
+	}
+	var rows int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM oauth_tokens WHERE user_id = $1`, userID).Scan(&rows); err != nil || rows != 1 {
+		t.Errorf("token rows: %d, %v; want 1", rows, err)
 	}
 }

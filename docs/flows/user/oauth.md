@@ -1,7 +1,7 @@
 # OAuth for MCP clients
 
 **Trigger:** an MCP client (Claude) looks up how to log in; the user
-approves it. **Runs in:** trader, only when `PUBLIC_URL` is set.
+approves it; the client swaps the code for tokens. **Runs in:** trader, only when `PUBLIC_URL` is set.
 
 ## How it works
 
@@ -25,6 +25,10 @@ sequenceDiagram
   U->>O: POST /api/v1/oauth/consent?same query (session)
   O->>D: INSERT oauth_codes (sha256(code), 1 min)
   O-->>U: redirect URL with code and state
+  C->>O: POST /oauth/token (code, code_verifier, client_id, redirect_uri)
+  O->>D: DELETE oauth_codes RETURNING (works once)
+  O->>D: upsert oauth_tokens (hashes)
+  O-->>C: access_token (1 h), refresh_token
 ```
 
 Both documents are built from `PUBLIC_URL`, so they name the URL browsers
@@ -63,6 +67,18 @@ with `window.location.assign` (the client's callback, another site); the
 button stays disabled so a double click cannot issue a second code. Without a
 session, `authGuard` sends the user to `/login?returnUrl=/connect?...` first.
 
+`/oauth/token` (`grant_type=authorization_code`, form-encoded, CORS like
+the other OAuth routes, `Cache-Control: no-store`) takes the code first and
+checks it after, so even a failed check uses it up: a guessed or stolen code
+gets one try, and two racing requests cannot both get it. Then it must be
+live by the database clock, belong to the same `client_id` and
+`redirect_uri`, and `base64url(sha256(code_verifier))` must equal the stored
+challenge (PKCE, constant-time compare). Every failure is
+`invalid_grant`, without saying which check failed. Tokens are two fresh
+secrets; only their hashes are stored, in the one row per user and client
+(a new approval replaces it). If storing fails after the code was taken,
+the user approves again.
+
 ## Code path
 
 **trader**
@@ -77,17 +93,20 @@ session, `authGuard` sends the user to `/login?returnUrl=/connect?...` first.
 | 6   | `consent`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `check()` → client name for the page.                             |
 | 7   | `check`            | [`oauth/authorize.go`](../../../internal/user/oauth/authorize.go) | The authorize request rules.                                      |
 | 8   | `approve`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `check()` → `newSecret` → `CreateOAuthCode` → `redirectWithCode`. |
+| 9   | `token`            | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `TakeOAuthCode` → checks → `newSecret` ×2 → `UpsertOAuthTokens`.  |
+| 10  | `pkceMatches`      | [`oauth/token.go`](../../../internal/user/oauth/token.go)         | S256: verifier hashes to the stored challenge.                    |
 
 **UI**
 
 | #   | Function         | File                                                                                        | What                                                                   |
 | --- | ---------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| 9   | `Connect`        | [`pages/connect/connect.ts`](../../../web/src/app/pages/connect/connect.ts)                 | Checks the request on open; Approve → POST → `window.location.assign`. |
-| 10  | `ConnectService` | [`pages/connect/connect.service.ts`](../../../web/src/app/pages/connect/connect.service.ts) | GET and POST `/api/v1/oauth/consent` with the page's query.            |
+| 11  | `Connect`        | [`pages/connect/connect.ts`](../../../web/src/app/pages/connect/connect.ts)                 | Checks the request on open; Approve → POST → `window.location.assign`. |
+| 12  | `ConnectService` | [`pages/connect/connect.service.ts`](../../../web/src/app/pages/connect/connect.service.ts) | GET and POST `/api/v1/oauth/consent` with the page's query.            |
 
 ## Data
 
-- Writes `oauth_codes` (approve).
+- Writes `oauth_codes` (approve); deletes them (token).
+- Writes `oauth_tokens` (token).
 
 ## Config
 
@@ -96,8 +115,9 @@ session, `authGuard` sends the user to `/login?returnUrl=/connect?...` first.
 
 ## Gaps
 
-- `/oauth/token` is not built: codes are stored but never redeemed, and
-  expired ones are not cleaned up.
+- Refresh (`grant_type=refresh_token`) is not built: tokens stop working
+  after 1 hour.
+- Expired codes and tokens are not cleaned up.
 - Cancel on `/connect` goes home without telling the client
   (`error=access_denied`); the client waits until it times out.
 - `/api/v1/mcp` does not check tokens yet.

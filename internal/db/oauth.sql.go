@@ -33,3 +33,63 @@ func (q *Queries) CreateOAuthCode(ctx context.Context, arg CreateOAuthCodeParams
 	)
 	return err
 }
+
+const takeOAuthCode = `-- name: TakeOAuthCode :one
+DELETE FROM oauth_codes WHERE code_hash = $1
+RETURNING client_id, user_id, redirect_uri, code_challenge, (expires_at > now())::boolean AS live
+`
+
+type TakeOAuthCodeRow struct {
+	ClientID      string
+	UserID        int64
+	RedirectUri   string
+	CodeChallenge string
+	Live          bool
+}
+
+// Deletes and returns the code in one step, so it works once even when two
+// requests race. live is checked against the database clock.
+func (q *Queries) TakeOAuthCode(ctx context.Context, codeHash []byte) (TakeOAuthCodeRow, error) {
+	row := q.db.QueryRow(ctx, takeOAuthCode, codeHash)
+	var i TakeOAuthCodeRow
+	err := row.Scan(
+		&i.ClientID,
+		&i.UserID,
+		&i.RedirectUri,
+		&i.CodeChallenge,
+		&i.Live,
+	)
+	return i, err
+}
+
+const upsertOAuthTokens = `-- name: UpsertOAuthTokens :exec
+INSERT INTO oauth_tokens (user_id, client_id, access_hash, refresh_hash, access_expires_at, refresh_expires_at)
+VALUES ($1, $2, $3, $4, now() + interval '1 hour', now() + interval '7 days')
+ON CONFLICT (user_id, client_id) DO UPDATE SET
+  access_hash        = EXCLUDED.access_hash,
+  refresh_hash       = EXCLUDED.refresh_hash,
+  prev_refresh_hash  = NULL,
+  access_expires_at  = EXCLUDED.access_expires_at,
+  refresh_expires_at = EXCLUDED.refresh_expires_at,
+  created_at         = now(),
+  refreshed_at       = now()
+`
+
+type UpsertOAuthTokensParams struct {
+	UserID      int64
+	ClientID    string
+	AccessHash  []byte
+	RefreshHash []byte
+}
+
+// A new approval replaces the user's tokens for that client. The lifetimes
+// (1 hour, 1 week) match accessTTL and the docs.
+func (q *Queries) UpsertOAuthTokens(ctx context.Context, arg UpsertOAuthTokensParams) error {
+	_, err := q.db.Exec(ctx, upsertOAuthTokens,
+		arg.UserID,
+		arg.ClientID,
+		arg.AccessHash,
+		arg.RefreshHash,
+	)
+	return err
+}

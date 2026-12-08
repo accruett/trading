@@ -3,9 +3,11 @@
 package oauth
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/user/auth"
@@ -34,6 +36,7 @@ func RegisterRoutes(router *gin.Engine, authed *gin.RouterGroup, queries *db.Que
 		{http.MethodGet, "/.well-known/oauth-protected-resource" + mcpPath, h.resourceMetadata},
 		{http.MethodGet, "/.well-known/oauth-authorization-server", h.serverMetadata},
 		{http.MethodPost, "/oauth/register", h.register},
+		{http.MethodPost, "/oauth/token", h.token},
 	}
 	for _, rt := range routes {
 		g.Handle(rt.method, rt.path, rt.handle)
@@ -165,4 +168,54 @@ func (h *handler) approve(c *gin.Context) {
 	}
 	redirect, _ := req.redirectWithCode(code) // parsed fine above
 	c.JSON(http.StatusOK, gin.H{"redirect": redirect})
+}
+
+// token swaps a one-time code for an access and a refresh token
+// (grant_type=authorization_code). Clients post a form, not JSON.
+// POST /oauth/token
+func (h *handler) token(c *gin.Context) {
+	c.Header("Cache-Control", "no-store") // tokens must never be cached
+	if c.PostForm("grant_type") != "authorization_code" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported_grant_type"})
+		return
+	}
+	ctx := c.Request.Context()
+
+	code, err := h.queries.TakeOAuthCode(ctx, hashSecret(c.PostForm("code")))
+	if errors.Is(err, pgx.ErrNoRows) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_grant"}) // unknown or already used
+		return
+	}
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "server_error"})
+		return
+	}
+	if !code.Live ||
+		c.PostForm("client_id") != code.ClientID ||
+		c.PostForm("redirect_uri") != code.RedirectUri ||
+		!pkceMatches(c.PostForm("code_verifier"), code.CodeChallenge) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_grant"})
+		return
+	}
+
+	access, accessHash := newSecret()
+	refresh, refreshHash := newSecret()
+	if err := h.queries.UpsertOAuthTokens(ctx, db.UpsertOAuthTokensParams{
+		UserID:      code.UserID,
+		ClientID:    code.ClientID,
+		AccessHash:  accessHash,
+		RefreshHash: refreshHash,
+	}); err != nil {
+		// The code is already gone: the user approves again.
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "server_error"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"access_token":  access,
+		"token_type":    "Bearer",
+		"expires_in":    int(accessTTL.Seconds()),
+		"refresh_token": refresh,
+	})
 }

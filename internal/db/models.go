@@ -77,6 +77,18 @@ type OauthCode struct {
 	ExpiresAt     time.Time
 }
 
+type OauthToken struct {
+	UserID           int64
+	ClientID         string
+	AccessHash       []byte
+	RefreshHash      []byte
+	PrevRefreshHash  []byte
+	AccessExpiresAt  time.Time
+	RefreshExpiresAt time.Time
+	CreatedAt        time.Time
+	RefreshedAt      time.Time
+}
+
 type ServiceHeartbeat struct {
 	Service    string
 	Instance   string

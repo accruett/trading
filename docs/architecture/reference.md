@@ -25,6 +25,7 @@ in the same commit as the change.
 | `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects)                                                                    | session (redirects when missing) | `broker/session`        |
 | `GET /.well-known/oauth-protected-resource/api/v1/mcp`, `GET /.well-known/oauth-authorization-server` (only when `PUBLIC_URL` is set)                      | public                           | `user/oauth`            |
 | `POST /oauth/register` (201 known client for the redirect URL; 400 `invalid_redirect_uri`; only when `PUBLIC_URL` is set)                                  | public                           | `user/oauth`            |
+| `POST /oauth/token` (form; `grant_type=authorization_code`: 200 tokens, 400 `invalid_grant` / `unsupported_grant_type`; `no-store`)                        | public (code + PKCE)             | `user/oauth`            |
 | `GET /api/v1/oauth/consent?<authorize query>` (client name, or 400 why refused), `POST` same query (stores a code; returns `redirect` with code and state) | session                          | `user/oauth`            |
 | `/api/v1/mcp` (MCP, JSON-RPC over `POST`; not mounted in prod)                                                                                             | none yet                         | `ai/mcpserver`          |
 | anything else `GET`                                                                                                                                        | public                           | `ui` (embedded Angular) |
@@ -61,6 +62,7 @@ backtests, kill switch, traces) has no page yet and opens `ui/planned`.
 erDiagram
   users ||--o{ user_sessions : "has"
   users ||--o{ oauth_codes : "approved"
+  users ||--o{ oauth_tokens : "one per client"
   users ||--o{ broker_accounts : "has (unique per broker)"
   broker_accounts ||--o| broker_sessions : "logged in as"
   instruments ||--o{ broker_instruments : "mapped by (one per broker)"
@@ -95,6 +97,17 @@ erDiagram
     text code_challenge "PKCE S256"
     timestamptz created_at
     timestamptz expires_at "created_at + 1 min"
+  }
+  oauth_tokens {
+    bigint user_id PK "FK users.id"
+    text client_id PK "known client, in code"
+    bytea access_hash "unique, sha256(access token)"
+    bytea refresh_hash "unique, sha256(refresh token)"
+    bytea prev_refresh_hash "unique, NULL until a refresh"
+    timestamptz access_expires_at "1 hour"
+    timestamptz refresh_expires_at "1 week"
+    timestamptz created_at "approved"
+    timestamptz refreshed_at
   }
   universe_instruments {
     bigint instrument_id PK "FK instruments.id, cash or index"
@@ -143,6 +156,7 @@ erDiagram
 | `00010_broker_accounts_market_data` | `broker_accounts.market_data`: the one account marketd streams ticks from (partial unique index: at most one row true; set on the oldest Zerodha account) |
 | `00011_universe`                    | `universe_instruments`: the universe, app-wide; marketd streams and syncs candles for it                                                                  |
 | `00012_oauth_codes`                 | `oauth_codes`: one-time OAuth codes (hash only), valid 1 minute                                                                                           |
+| `00013_oauth_tokens`                | `oauth_tokens`: one row per user + client, token hashes only                                                                                              |
 
 ## NATS subjects and streams
 

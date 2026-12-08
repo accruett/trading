@@ -54,11 +54,11 @@ sequenceDiagram
   end
 
   rect rgba(128,128,128,0.08)
-  Note over C,D: Tokens [planned]
+  Note over C,D: Tokens [built]
   C->>T: POST /oauth/token (code, code_verifier, redirect_uri)
   T->>D: DELETE oauth_codes RETURNING (works once)
-  T->>T: not expired, same redirect_uri,<br/>sha256(code_verifier) = code_challenge
-  T->>D: upsert oauth_tokens (one row per user + client):<br/>hashes, access 1 h, refresh 1 week
+  T->>T: not expired, same client and redirect_uri,<br/>sha256(code_verifier) = code_challenge
+  T->>D: upsert oauth_tokens (one row per user + client,<br/>hashes only, columns in reference.md)
   T-->>C: access_token, refresh_token, expires_in 3600
   end
 
