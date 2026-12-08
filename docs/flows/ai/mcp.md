@@ -51,6 +51,7 @@ origin; MCP Inspector connects through its proxy.
 | ------------------- | --------------------------------------------------------------------- |
 | `get_ticker_status` | is marketd running, ticker state, last tick, next connect, last error |
 | `search_logs`       | stored log records by service, level, text, time; up to 500 a page    |
+| `get_system_status` | are marketd, engine and trader running, version, start time           |
 
 `search_logs` pages by time: a full page (`limit`, default 100, or 100 kB) ends with
 `more: call again with before=<time>`, the time of its oldest record. A page
@@ -71,11 +72,13 @@ are cut unless `limit` is 5 or less; the search itself sees the whole record.
 | 4   | `Call`             | [`tools/tools.go`](../../../internal/ai/tools/tools.go)                 | Timeout and log line around `Run`.                                                      |
 | 5   | `TickerStatus`     | [`tools/ticker_status.go`](../../../internal/ai/tools/ticker_status.go) | `get_ticker_status`: `GetTickerStatus` → `formatTickerStatus`.                          |
 | 6   | `SearchLogs`       | [`tools/search_logs.go`](../../../internal/ai/tools/search_logs.go)     | `search_logs`: `ListLogs` → one line per record. Bad arguments come back as text.       |
+| 7   | `SystemStatus`     | [`tools/system_status.go`](../../../internal/ai/tools/system_status.go) | `get_system_status`: `ListHeartbeats` → `formatSystemStatus`.                           |
 
 ## Data
 
 - Reads `ticker_status` (written by marketd, see [ticker](../market/ticker.md)).
 - Reads `logs` (`search_logs`).
+- Reads `service_heartbeats` (`get_system_status`).
 - Reads `oauth_tokens` and `users` (token check).
 
 ## Config

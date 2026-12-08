@@ -51,7 +51,7 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 	if cfg.PublicURL != "" {
 		oauth.RegisterRoutes(router, authed, queries, cfg.PublicURL, cfg.IsProd())
 		// MCP takes an OAuth access token, not the session cookie: on api, not authed.
-		toolset := []tools.Tool{tools.TickerStatus(queries), tools.SearchLogs(queries)}
+		toolset := []tools.Tool{tools.TickerStatus(queries), tools.SearchLogs(queries), tools.SystemStatus(queries)}
 		mcp := mcpserver.Handler(toolset, log.With("component", "mcp"))
 		api.Any("/mcp", gin.WrapH(oauth.RequireToken(queries, cfg.PublicURL, log)(mcp)))
 	}
