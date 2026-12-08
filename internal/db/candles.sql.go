@@ -10,26 +10,23 @@ import (
 	"time"
 )
 
-const latestCandleBefore = `-- name: LatestCandleBefore :one
-SELECT start_at FROM candles
-WHERE instrument_id = $1 AND timeframe = $2 AND start_at < $3
-ORDER BY start_at DESC
-LIMIT 1
+const getCandleSync = `-- name: GetCandleSync :one
+SELECT synced_to FROM candle_syncs
+WHERE instrument_id = $1 AND timeframe = $2
 `
 
-type LatestCandleBeforeParams struct {
+type GetCandleSyncParams struct {
 	InstrumentID int64
 	Timeframe    string
-	Before       time.Time
 }
 
-// Start of the newest stored candle of one instrument and timeframe before
-// @before, where the history sync starts its next fetch.
-func (q *Queries) LatestCandleBefore(ctx context.Context, arg LatestCandleBeforeParams) (time.Time, error) {
-	row := q.db.QueryRow(ctx, latestCandleBefore, arg.InstrumentID, arg.Timeframe, arg.Before)
-	var start_at time.Time
-	err := row.Scan(&start_at)
-	return start_at, err
+// Start of the newest candle the history sync stored for one instrument and
+// timeframe; no row when they were never synced.
+func (q *Queries) GetCandleSync(ctx context.Context, arg GetCandleSyncParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, getCandleSync, arg.InstrumentID, arg.Timeframe)
+	var synced_to time.Time
+	err := row.Scan(&synced_to)
+	return synced_to, err
 }
 
 const listCandles = `-- name: ListCandles :many
@@ -129,4 +126,21 @@ func (q *Queries) ListSessionCandles(ctx context.Context, arg ListSessionCandles
 		return nil, err
 	}
 	return items, nil
+}
+
+const saveCandleSync = `-- name: SaveCandleSync :exec
+INSERT INTO candle_syncs (instrument_id, timeframe, synced_to)
+VALUES ($1, $2, $3)
+ON CONFLICT (instrument_id, timeframe) DO UPDATE SET synced_to = EXCLUDED.synced_to
+`
+
+type SaveCandleSyncParams struct {
+	InstrumentID int64
+	Timeframe    string
+	SyncedTo     time.Time
+}
+
+func (q *Queries) SaveCandleSync(ctx context.Context, arg SaveCandleSyncParams) error {
+	_, err := q.db.Exec(ctx, saveCandleSync, arg.InstrumentID, arg.Timeframe, arg.SyncedTo)
+	return err
 }

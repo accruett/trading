@@ -135,6 +135,11 @@ erDiagram
     bigint close_paise
     bigint volume
   }
+  candle_syncs {
+    bigint instrument_id PK "FK instruments.id"
+    text timeframe PK "1m, 5m, 15m, 1h, 1d"
+    timestamptz synced_to "start of the newest candle the history sync stored"
+  }
   logs {
     timestamptz logged_at "hypertable on it, kept 7 days"
     text service
@@ -159,6 +164,7 @@ erDiagram
 | `00011_universe`                    | `universe_instruments`: the universe, app-wide; marketd streams and syncs candles for it                                                                  |
 | `00012_oauth_codes`                 | `oauth_codes`: one-time OAuth codes (hash only), valid 1 minute                                                                                           |
 | `00013_oauth_tokens`                | `oauth_tokens`: one row per user + client, token hashes only                                                                                              |
+| `00014_candle_syncs`                | `candle_syncs`: up to when each instrument and timeframe was synced from the broker; written by marketd                                                   |
 
 ## NATS subjects and streams
 

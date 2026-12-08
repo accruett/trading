@@ -19,8 +19,9 @@ import (
 	"github.com/accruett/trading/internal/db"
 )
 
-// testBroker keeps the test's mappings apart from real ones.
-const testBroker = "integration-test"
+// testBroker keeps the test's mappings apart from real ones and from those of
+// other packages' tests, which run at the same time.
+const testBroker = "universe-test"
 
 // TestUniverse runs the endpoints against Postgres: only listed cash and
 // index instruments can be added, adding twice is fine, search finds by

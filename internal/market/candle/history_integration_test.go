@@ -4,6 +4,7 @@ package candle
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,15 +13,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/market/instrument"
 )
 
-// TestSyncHistory: each timeframe is fetched from the day of its newest
-// candle before today, or lookbackDays back with none, and the broker's
-// candles overwrite the stored ones, today's tick-built 1d candle included.
-// A rejected request (5m here) is skipped, not the end of the run.
+// TestSyncHistory: each timeframe is fetched from the day it was last
+// synced to, or lookbackDays back when never synced, whatever candles
+// live ticks stored since. The broker's candles overwrite the stored ones,
+// today's tick-built 1d candle included. A rejected request (5m here) is
+// skipped, not the end of the run, and only stored candles count as a sync.
 func TestSyncHistory(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -43,7 +47,10 @@ func TestSyncHistory(t *testing.T) {
 		RETURNING id`).Scan(&id); err != nil {
 		t.Fatalf("insert instrument: %v", err)
 	}
-	cleanup := func() { _, _ = pool.Exec(context.Background(), `DELETE FROM candles WHERE instrument_id = $1`, id) }
+	cleanup := func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM candles WHERE instrument_id = $1`, id)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM candle_syncs WHERE instrument_id = $1`, id)
+	}
 	cleanup()
 	t.Cleanup(cleanup)
 
@@ -53,8 +60,8 @@ func TestSyncHistory(t *testing.T) {
 		tf    string
 		start time.Time
 	}{
-		{"1m", at(20, 15, 29)}, // newest before today: 1m starts from the 20th
-		{"1m", at(24, 9, 15)},  // today's: not the newest before today
+		{"1m", at(23, 15, 29)}, // live candles after the last sync: not where 1m starts
+		{"1d", at(23, 0, 0)},   // a live candle, but 1d was never synced: full look-back
 		{"1d", at(24, 0, 0)},   // today's tick-built candle, overwritten below
 	} {
 		if _, err := pool.Exec(ctx, `INSERT INTO candles (instrument_id, timeframe, start_at,
@@ -62,6 +69,11 @@ func TestSyncHistory(t *testing.T) {
 			id, r.tf, r.start); err != nil {
 			t.Fatalf("insert %s %s: %v", r.tf, r.start, err)
 		}
+	}
+
+	lastSync := at(20, 15, 29)
+	if err := q.SaveCandleSync(ctx, db.SaveCandleSyncParams{InstrumentID: id, Timeframe: "1m", SyncedTo: lastSync}); err != nil {
+		t.Fatalf("SaveCandleSync: %v", err)
 	}
 
 	var mu sync.Mutex
@@ -94,11 +106,22 @@ func TestSyncHistory(t *testing.T) {
 		TF5m:  today.AddDate(0, 0, -365),
 		TF15m: today.AddDate(0, 0, -365),
 		TF1h:  today.AddDate(0, 0, -2*365),
-		TF1d:  today.AddDate(0, 0, -10*365), // today's row is not before today
+		TF1d:  today.AddDate(0, 0, -10*365), // live candles are no sync
 	} {
 		if got := froms[tf]; !got.Equal(want) {
 			t.Errorf("%s fetched from %s, want %s", tf, got, want)
 		}
+	}
+
+	// 1d got candles: synced to the newest, not to now. 1m got none: unchanged. 5m was rejected.
+	for tf, want := range map[TimeFrame]time.Time{TF1d: at(24, 0, 0), TF1m: lastSync} {
+		got, err := q.GetCandleSync(ctx, db.GetCandleSyncParams{InstrumentID: id, Timeframe: tf.String()})
+		if err != nil || !got.Equal(want) {
+			t.Errorf("%s synced to %s, %v; want %s", tf, got, err, want)
+		}
+	}
+	if _, err := q.GetCandleSync(ctx, db.GetCandleSyncParams{InstrumentID: id, Timeframe: "5m"}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("rejected 5m sync: err %v, want no row", err)
 	}
 
 	var open, high, low, closeP, volume int64

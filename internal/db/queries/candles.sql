@@ -19,13 +19,16 @@ WHERE (candles.open_paise, candles.high_paise, candles.low_paise,
 SELECT * FROM candles
 WHERE start_at >= @open_at AND start_at < @close_at;
 
--- name: LatestCandleBefore :one
--- Start of the newest stored candle of one instrument and timeframe before
--- @before, where the history sync starts its next fetch.
-SELECT start_at FROM candles
-WHERE instrument_id = @instrument_id AND timeframe = @timeframe AND start_at < @before
-ORDER BY start_at DESC
-LIMIT 1;
+-- name: GetCandleSync :one
+-- Start of the newest candle the history sync stored for one instrument and
+-- timeframe; no row when they were never synced.
+SELECT synced_to FROM candle_syncs
+WHERE instrument_id = @instrument_id AND timeframe = @timeframe;
+
+-- name: SaveCandleSync :exec
+INSERT INTO candle_syncs (instrument_id, timeframe, synced_to)
+VALUES (@instrument_id, @timeframe, @synced_to)
+ON CONFLICT (instrument_id, timeframe) DO UPDATE SET synced_to = EXCLUDED.synced_to;
 
 -- name: ListCandles :many
 -- One instrument's candles of one timeframe, newest first, for the UI;

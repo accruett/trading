@@ -64,8 +64,8 @@ func ScheduleHistory(sched *scheduler.Scheduler, q *db.Queries, fetch HistoryFet
 // (ErrHistoryRejected) is logged and skipped; any other failure stops the
 // run, since it is usually the session or the plan, the same for every
 // request. Each instrument and timeframe is written as soon as it is
-// fetched, so a stopped run keeps what it got and the next one starts after
-// it.
+// fetched, so a stopped run keeps what it got; the next one fetches the rest
+// from where each was last synced to.
 func syncHistory(ctx context.Context, q *db.Queries, fetch HistoryFetcher, tm *instrument.TokenMap, ids []int64, now time.Time, log *slog.Logger) error {
 	today := dayStart(now)
 	total, rejected := 0, 0
@@ -96,6 +96,13 @@ func syncHistory(ctx context.Context, q *db.Queries, fetch HistoryFetcher, tm *i
 			if err := upsertAll(ctx, q, historyMessages(id, tf, candles)); err != nil {
 				return err
 			}
+			// Only after storing, so a failed run fetches the same days again. The
+			// newest candle, not now: the broker may not have the last day yet.
+			if err := q.SaveCandleSync(ctx, db.SaveCandleSyncParams{
+				InstrumentID: id, Timeframe: tf.String(), SyncedTo: candles[len(candles)-1].StartAt,
+			}); err != nil {
+				return fmt.Errorf("save %s sync of instrument %d: %w", tf, id, err)
+			}
 			total += len(candles)
 		}
 	}
@@ -104,18 +111,18 @@ func syncHistory(ctx context.Context, q *db.Queries, fetch HistoryFetcher, tm *i
 }
 
 // historyFrom is where an instrument's sync in tf starts: 00:00 IST on the
-// day of its newest candle before today, so that day is overwritten again and
-// any days marketd missed since are filled; with none stored, lookbackDays
-// before today.
+// day of the newest candle an earlier sync stored, so that day is overwritten
+// again and the days since are filled; never synced, lookbackDays before
+// today. The newest row in candles would be wrong: live ticks write there too.
 func historyFrom(ctx context.Context, q *db.Queries, id int64, tf TimeFrame, today time.Time) (time.Time, error) {
-	last, err := q.LatestCandleBefore(ctx, db.LatestCandleBeforeParams{
-		InstrumentID: id, Timeframe: tf.String(), Before: today,
+	last, err := q.GetCandleSync(ctx, db.GetCandleSyncParams{
+		InstrumentID: id, Timeframe: tf.String(),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return today.AddDate(0, 0, -lookbackDays[tf]), nil
 	}
 	if err != nil {
-		return time.Time{}, fmt.Errorf("latest %s candle of instrument %d: %w", tf, id, err)
+		return time.Time{}, fmt.Errorf("last %s sync of instrument %d: %w", tf, id, err)
 	}
 	return dayStart(last), nil
 }

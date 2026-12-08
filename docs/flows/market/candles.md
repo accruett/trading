@@ -138,11 +138,15 @@ Kite's historical API is the source of truth for stored candles. The
 from the [jobs](../system/jobs.md) page. It does not run on start, so a
 restart never re-syncs. For each instrument in the
 [universe](universe.md) (read at the start of every run) and timeframe it
-fetches from 00:00 IST on the day of the newest stored candle before today up
-to now, and upserts Kite's candles over ours. So the 16:00 run overwrites
+fetches from 00:00 IST on the day of the newest candle an earlier sync stored
+(`candle_syncs`) up to now, and upserts Kite's candles over ours. So the 16:00 run overwrites
 today's tick-built candles (and yesterday's again), the next run after downtime
-fills the missed days, and a fresh install with no rows gets the look-back: 1m 60
-days, 5m and 15m 1 year, 1h 2 years, 1d 10 years.
+fills the missed days, and a pair never synced gets the look-back: 1m 60
+days, 5m and 15m 1 year, 1h 2 years, 1d 10 years. The newest stored candle
+would be the wrong start: live ticks write candles too, so a failed sync
+followed by a live day would leave the days before it unsynced. To download
+history again, delete the `candle_syncs` rows; deleting only `candles` is not
+enough.
 
 Kite's `day` candles start at 00:00 IST, like ours, so they replace our row.
 Run mid-session, the sync fills the buckets that closed while marketd
@@ -154,7 +158,8 @@ run. The fetcher splits each range into requests Kite accepts (1m: 60 days,
 A request Kite rejects (`InputException`, e.g. a token it has no history
 for) is logged and skipped. Any other failure (no Kite session, no
 historical plan) stops the run, and the scheduler logs it. Each instrument and timeframe is written as soon as it is fetched,
-so the next run starts after what was stored.
+and `candle_syncs` is saved right after, so a pair that failed, was
+rejected or got no candles is fetched from the same day again.
 
 On shutdown the ticker stops first, then the snapshotter publishes and saves
 once more (5 s timeout), then NATS and the pool close.
@@ -191,7 +196,7 @@ time gaps: a missing candle shows only as a skipped time label.
 | 9   | `snapshot`                                      | [`candle/builder.go`](../../../internal/market/candle/builder.go)   | Closes candles by time, hands out closed (once) + forming.                                                                                                                                                   |
 | 10  | `RunSnapshotter`                                | [`candle/snapshot.go`](../../../internal/market/candle/snapshot.go) | 100 ms loop: snapshot, publish; every 10th also saves; both once more when its context ends.                                                                                                                                                                |
 | 11  | `upsertAll`                                     | [`candle/store.go`](../../../internal/market/candle/store.go)       | `UpsertCandles` (`queries/candles.sql`, `:batchexec`): inserts each bar or overwrites it, skipping bars whose values are unchanged.                                                                                                               |
-| 12  | `ScheduleHistory`, `syncHistory`, `historyFrom` | [`candle/history.go`](../../../internal/market/candle/history.go)   | Registers `candle-history` with `sched.Cron` at 16:00 IST (not on start); loads the universe ids, then per instrument and timeframe: `LatestCandleBefore` (`queries/candles.sql`), fetch (skip on `ErrHistoryRejected`), `upsertAll`. |
+| 12  | `ScheduleHistory`, `syncHistory`, `historyFrom` | [`candle/history.go`](../../../internal/market/candle/history.go)   | Registers `candle-history` with `sched.Cron` at 16:00 IST (not on start); loads the universe ids, then per instrument and timeframe: `GetCandleSync` (`queries/candles.sql`), fetch (skip on `ErrHistoryRejected`), `upsertAll`, `SaveCandleSync`. |
 | 13  | `History`, `historyFetcher`, `chunks`           | [`zerodha/history.go`](../../../internal/broker/zerodha/history.go) | `candle.HistoryFetcher` over `GetHistoricalData` with `marketDataCredentials`: IST request times, ranges split per Kite's limit, requests 350 ms apart, rupees to paise; `InputException` wrapped as `candle.ErrHistoryRejected`.                 |
 | 14  | `Set`, `Last`                                   | [`candle/cache.go`](../../../internal/market/candle/cache.go)       | `candle.Cache`, filled in `serve()` step 3 of [`engine/main.go`](../../../cmd/engine/main.go).                                                                                                                                                                                         |
 | 15  | `publishSnapshot`, `SubscribeSnapshots` | [`candle/stream.go`](../../../internal/market/candle/stream.go) | The `SNAPSHOT` stream: its declaration, publisher and subscriber. |
@@ -210,7 +215,8 @@ time gaps: a missing candle shows only as a skipped time label.
 
 - Builder: no NATS subscription; fed in process by the ticker, memory only.
 - Stream `SNAPSHOT`, published by the snapshotter.
-- Table `candles`, written by the snapshotter and the history sync (see
+- Table `candles`, written by the snapshotter and the history sync, and
+  `candle_syncs`, by the history sync only (see
   [`reference.md`](../../architecture/reference.md)).
 
 ## Config

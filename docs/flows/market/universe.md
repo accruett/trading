@@ -35,7 +35,7 @@ it, and marketd reads it when the ticker connects
 ([live ticks](ticker.md)) and when the history sync runs
 ([live candles](candles.md)). There is no notification: a change applies
 from the ticker's next connect (the next session, or a reconnect) and the next
-history sync (16:00 IST, or a marketd restart). An empty universe means no
+history sync (16:00 IST, or run from the Jobs page). An empty universe means no
 ticks and no history sync.
 
 Goals, not built: the universe is the approved list. History is kept for it,

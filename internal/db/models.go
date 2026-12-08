@@ -46,6 +46,12 @@ type Candle struct {
 	Volume       int64
 }
 
+type CandleSync struct {
+	InstrumentID int64
+	Timeframe    string
+	SyncedTo     time.Time
+}
+
 type Instrument struct {
 	ID             int64
 	Segment        string

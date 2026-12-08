@@ -150,7 +150,7 @@ const N = [
   ["m_csnap","M",3,1,1,"done","box","candle snapshotter|publish 100 ms · save 1 s"],
   ["s_snap","S",3,0,1,"done","stream","SNAPSHOT|market.v1.candle.<tf>.<id>|last 5 per subject"],
   ["m_csess","M",3,0,1,"done","job","candle-session|on start + 08:00 IST"],
-  ["s_candles","S",3,0,2,"done","db","candles|by instrument id · upsert per bar"],
+  ["s_candles","S",3,0,2,"done","db","candles · candle_syncs|by instrument id · upsert per bar"],
   ["t_bt","T",3,0,0,"plan","box","Backtesting"],
   ["t_ops","T",3,1,0,"plan","box","Operations"],
   ["t_jobs","T",3,0,1,"done","ui","/observability/jobs|GET /system/jobs · run now"],
