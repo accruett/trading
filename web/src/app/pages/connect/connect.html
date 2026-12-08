@@ -1,0 +1,22 @@
+<div class="card connect">
+  <h1>Connect an app</h1>
+  @if (clientName()) {
+    <p>
+      <strong>{{ clientName() }}</strong> wants to read your trading data (ticker status, logs,
+      candles) as {{ user()?.email }}. It cannot place orders.
+    </p>
+  } @else if (!error()) {
+    <p>Checking the request…</p>
+  }
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  }
+  <div class="actions">
+    @if (clientName()) {
+      <button type="button" (click)="approve()" [disabled]="busy()">
+        {{ busy() ? 'Approving…' : 'Approve' }}
+      </button>
+    }
+    <a class="button secondary" routerLink="/">{{ clientName() ? 'Cancel' : 'Back to the app' }}</a>
+  </div>
+</div>

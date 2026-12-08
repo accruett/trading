@@ -36,8 +36,10 @@ answer with RFC error codes (`{"error": "invalid_redirect_uri",
 
 ## UI routes (`web/`)
 
-`/login` (public) and, behind `authGuard` inside the shell, one route per
-sidebar entry in [`layout/nav.ts`](../../web/src/app/layout/nav.ts):
+`/login` (public), `/connect` (behind `authGuard`, outside the shell: the
+OAuth consent page, `pages/connect`) and, behind `authGuard` inside the
+shell, one route per sidebar entry in
+[`layout/nav.ts`](../../web/src/app/layout/nav.ts):
 
 | Route                     | Page                                             |
 | ------------------------- | ------------------------------------------------ |

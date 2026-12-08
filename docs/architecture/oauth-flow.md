@@ -36,7 +36,7 @@ sequenceDiagram
   end
 
   rect rgba(128,128,128,0.08)
-  Note over C,D: Approval [consent API built, /connect page planned]
+  Note over C,D: Approval [built]
   Note over C: makes a secret code_verifier,<br/>sends only its SHA-256 (code_challenge)
   C->>B: open /connect?client_id&redirect_uri&code_challenge&state
   B->>UI: /connect?...

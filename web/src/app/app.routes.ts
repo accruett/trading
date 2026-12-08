@@ -14,5 +14,11 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: navRoutes(),
   },
+  {
+    // OAuth consent: an app (Claude) asks to read this user's data over MCP.
+    path: 'connect',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/connect/connect').then((m) => m.Connect),
+  },
   { path: '**', redirectTo: '' },
 ];

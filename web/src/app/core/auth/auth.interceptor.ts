@@ -7,7 +7,8 @@ import { AuthService } from './auth.service';
 
 /**
  * When any API call returns 401 (session expired or logged out elsewhere),
- * forget the user and go to /login. /auth/me and /auth/login are skipped: the
+ * forget the user and go to /login, which brings the user back to the same
+ * page (with its query, e.g. an OAuth request on /connect) after login. /auth/me and /auth/login are skipped: the
  * guard and the login page handle their own 401s.
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
@@ -22,7 +23,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         !req.url.endsWith('/auth/login')
       ) {
         auth.user.set(null);
-        void router.navigate(['/login']);
+        void router.navigate(['/login'], { queryParams: { returnUrl: router.url } });
       }
       return throwError(() => err);
     }),

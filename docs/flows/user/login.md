@@ -44,10 +44,10 @@ expired sessions. Users are created with `trader user`, there is no sign-up.
 
 **UI**
 
-| #   | Function | File                                                | What                                                                         |
-| --- | -------- | --------------------------------------------------- | ---------------------------------------------------------------------------- |
-| 7   |          | [`core/auth/`](../../../web/src/app/core/auth/)     | `auth.service.ts` (login/me/logout), `auth.interceptor.ts`, `auth.guard.ts`. |
-| 8   |          | [`pages/login/`](../../../web/src/app/pages/login/) | The login page.                                                              |
+| #   | Function | File                                                | What                                                                                                                       |
+| --- | -------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 7   |          | [`core/auth/`](../../../web/src/app/core/auth/)     | `auth.service.ts` (login/me/logout), `auth.interceptor.ts` (any 401 → `/login?returnUrl=<current page>`), `auth.guard.ts`. |
+| 8   |          | [`pages/login/`](../../../web/src/app/pages/login/) | The login page.                                                                                                            |
 
 ## Data
 

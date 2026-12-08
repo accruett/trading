@@ -19,6 +19,7 @@ sequenceDiagram
   O-->>C: 201 client_id of the known client with that redirect URL
   participant U as user's browser
   participant D as Postgres
+  Note over U: /connect page (authGuard: login first)
   U->>O: GET /api/v1/oauth/consent?query (session)
   O-->>U: client name, or 400 why refused
   U->>O: POST /api/v1/oauth/consent?same query (session)
@@ -55,6 +56,13 @@ never redirected: the error goes to the page. The POST is under `/api/v1`,
 so `CrossOrigin()` and the `SameSite=Lax` cookie keep other sites from
 approving for the user.
 
+The `/connect` page (Angular, outside the shell) passes its query on
+unchanged and shows only what the server returns: the app's name and the
+logged-in email, or the error. Approve sends the browser to the returned URL
+with `window.location.assign` (the client's callback, another site); the
+button stays disabled so a double click cannot issue a second code. Without a
+session, `authGuard` sends the user to `/login?returnUrl=/connect?...` first.
+
 ## Code path
 
 **trader**
@@ -70,6 +78,13 @@ approving for the user.
 | 7   | `check`            | [`oauth/authorize.go`](../../../internal/user/oauth/authorize.go) | The authorize request rules.                                      |
 | 8   | `approve`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `check()` → `newSecret` → `CreateOAuthCode` → `redirectWithCode`. |
 
+**UI**
+
+| #   | Function         | File                                                                                        | What                                                                   |
+| --- | ---------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| 9   | `Connect`        | [`pages/connect/connect.ts`](../../../web/src/app/pages/connect/connect.ts)                 | Checks the request on open; Approve → POST → `window.location.assign`. |
+| 10  | `ConnectService` | [`pages/connect/connect.service.ts`](../../../web/src/app/pages/connect/connect.service.ts) | GET and POST `/api/v1/oauth/consent` with the page's query.            |
+
 ## Data
 
 - Writes `oauth_codes` (approve).
@@ -81,8 +96,10 @@ approving for the user.
 
 ## Gaps
 
-- The `/connect` page and `/oauth/token` are not built; codes are stored but
-  never redeemed, and expired ones are not cleaned up.
+- `/oauth/token` is not built: codes are stored but never redeemed, and
+  expired ones are not cleaned up.
+- Cancel on `/connect` goes home without telling the client
+  (`error=access_denied`); the client waits until it times out.
 - `/api/v1/mcp` does not check tokens yet.
 - A refused request with a valid client and redirect URL (wrong
   `response_type`, no `S256` challenge) shows the error on the page instead
