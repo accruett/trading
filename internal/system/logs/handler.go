@@ -17,9 +17,9 @@ const (
 	maxLimit     = 1000
 )
 
-// atLeast maps a minimum level (the level query parameter) onto the stored
+// AtLeast maps a minimum level (the level query parameter) onto the stored
 // slog level names it shows. debug shows every record, so it is no filter.
-var atLeast = map[string][]string{
+var AtLeast = map[string][]string{
 	"debug": nil,
 	"info":  {"INFO", "WARN", "ERROR"},
 	"warn":  {"WARN", "ERROR"},
@@ -97,7 +97,7 @@ func parseFilters(c *gin.Context) (params db.ListLogsParams, msg string) {
 	if level == "" {
 		level = "debug" // like the other filters, empty means no filter
 	}
-	levels, ok := atLeast[level]
+	levels, ok := AtLeast[level]
 	if !ok {
 		return params, "level must be debug, info, warn or error"
 	}

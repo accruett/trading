@@ -27,15 +27,17 @@ WHERE ($1::text IS NULL OR service = $1)
        OR strpos(lower(msg || ' ' || coalesce(
             (SELECT string_agg(a.key || '=' || a.value, ' ') FROM jsonb_each_text(attrs) a), '')),
           lower($3)) > 0)
-  AND ($4::timestamptz IS NULL OR logged_at < $4)
+  AND ($4::timestamptz IS NULL OR logged_at >= $4)
+  AND ($5::timestamptz IS NULL OR logged_at < $5)
 ORDER BY logged_at DESC
-LIMIT $5
+LIMIT $6
 `
 
 type ListLogsParams struct {
 	Service  *string
 	Levels   []string
 	Search   *string
+	Since    *time.Time
 	Before   *time.Time
 	RowLimit int32
 }
@@ -48,6 +50,7 @@ func (q *Queries) ListLogs(ctx context.Context, arg ListLogsParams) ([]Log, erro
 		arg.Service,
 		arg.Levels,
 		arg.Search,
+		arg.Since,
 		arg.Before,
 		arg.RowLimit,
 	)

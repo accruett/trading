@@ -14,6 +14,7 @@ WHERE (sqlc.narg('service')::text IS NULL OR service = sqlc.narg('service'))
        OR strpos(lower(msg || ' ' || coalesce(
             (SELECT string_agg(a.key || '=' || a.value, ' ') FROM jsonb_each_text(attrs) a), '')),
           lower(sqlc.narg('search'))) > 0)
+  AND (sqlc.narg('since')::timestamptz IS NULL OR logged_at >= sqlc.narg('since'))
   AND (sqlc.narg('before')::timestamptz IS NULL OR logged_at < sqlc.narg('before'))
 ORDER BY logged_at DESC
 LIMIT @row_limit;
