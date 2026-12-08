@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net/url"
 	"strings"
 	"time"
 
@@ -116,7 +117,28 @@ func LoadTrader() (Trader, error) {
 		return cfg, err
 	}
 	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
+	if err := checkPublicURL(cfg.PublicURL, cfg.IsProd()); err != nil {
+		return cfg, err
+	}
 	return cfg, cfg.validate()
+}
+
+// checkPublicURL accepts an empty URL (OAuth off) or just a scheme and host:
+// OAuth clients get URLs built from it, so a typo would only show up as a
+// failing login. In prod it must be https, which also catches the localhost
+// value copied from .env.example.
+func checkPublicURL(s string, prod bool) error {
+	if s == "" {
+		return nil
+	}
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || s != u.Scheme+"://"+u.Host {
+		return fmt.Errorf("PUBLIC_URL must look like https://trade.example.com (no path), got %q", s)
+	}
+	if prod && u.Scheme != "https" {
+		return fmt.Errorf("PUBLIC_URL must be https when APP_ENV=prod, got %q", s)
+	}
+	return nil
 }
 
 // UnmarshalText decodes a base64 key of exactly 32 bytes. caarlos0/env calls

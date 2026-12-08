@@ -302,7 +302,7 @@ the state below. The binaries check the settings when they start.
    | `DB_URL`                 | `postgres://trading:<PG_PASSWORD>@localhost:5432/trading?sslmode=disable` |
    | `NATS_STORE_DIR`         | `/var/lib/trading/nats`                                          |
    | `HTTP_ADDR`              | `127.0.0.1:8080` (only Caddy reaches it)                         |
-   | `PUBLIC_URL`             | `https://trade.example.com` (your domain, no trailing slash)     |
+   | `PUBLIC_URL`             | `https://trade.example.com` (your domain, no path; for [Claude](#connect-claude)) |
    | `MARKETD_HEALTH_ADDR`    | `127.0.0.1:8081`                                                 |
    | `ENGINE_HEALTH_ADDR`     | `127.0.0.1:8082`                                                 |
    | `SECRETS_KEY`            | fresh key: `openssl rand -base64 32` (never reuse the dev one)   |
@@ -380,6 +380,30 @@ journalctl -u marketd -f                          # ticker connect, errors
 sudo docker exec -it -e PGTZ=Asia/Kolkata trading-pg psql -U trading -d trading \
   -c "select timeframe, count(*), max(start_at) from candles group by 1 order by 1"
 ```
+
+### Connect Claude
+
+Claude (web or desktop) can ask trader questions through its MCP endpoint,
+such as "is my feed up?". The tools only read. Their answers go to Anthropic.
+
+1. `PUBLIC_URL` in `/etc/trading/trading.env` must be your domain (option B
+   step 3). On a server set up earlier, with either option, add or change it with
+   `sudo nano /etc/trading/trading.env`, then deploy the current release
+   (`make deploy host=<host>`, see [Every release](#every-release)). Check it:
+
+   ```bash
+   curl -s https://trade.example.com/.well-known/oauth-authorization-server   # JSON with your domain in every URL
+   curl -si -X POST https://trade.example.com/api/v1/mcp | head -1            # 401: a token is needed
+   ```
+
+2. In Claude's settings, add a custom connector with the URL
+   `https://trade.example.com/api/v1/mcp`. Leave the client ID and secret
+   empty.
+3. Click Connect, log in to trader if asked, and approve.
+4. Turn the connector on in a chat and ask "is my feed up?".
+
+To disconnect it from the server, run
+`sudo trader-cli user set-password --email you@example.com` (or `disable`).
 
 ### Operating
 

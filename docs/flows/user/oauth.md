@@ -148,7 +148,8 @@ deletes expired codes and the token rows whose refresh token has expired.
 ## Config
 
 - `PUBLIC_URL`: the base of every URL in the metadata; empty turns the routes
-  off.
+  off. Scheme and host only, and `https` when `APP_ENV=prod`: with anything
+  else every trader command fails, `migrate` and `user` included.
 
 ## Gaps
 

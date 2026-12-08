@@ -47,6 +47,7 @@ func TestLoadTraderPublicURL(t *testing.T) {
 		"":                           "",
 		"https://trade.example.com":  "https://trade.example.com",
 		"https://trade.example.com/": "https://trade.example.com",
+		"http://localhost:8080":      "http://localhost:8080",
 	} {
 		t.Setenv("PUBLIC_URL", in)
 		cfg, err := LoadTrader()
@@ -56,6 +57,32 @@ func TestLoadTraderPublicURL(t *testing.T) {
 		if cfg.PublicURL != want {
 			t.Errorf("PUBLIC_URL=%q: PublicURL = %q, want %q", in, cfg.PublicURL, want)
 		}
+	}
+}
+
+func TestLoadTraderBadPublicURL(t *testing.T) {
+	setRequiredEnv(t)
+	for _, in := range []string{
+		"trade.example.com", // no scheme
+		"localhost:8080",
+		"ftp://trade.example.com",
+		"https://",
+		"http://:8080",
+		"https://trade.example.com/app",
+		"https://trade.example.com?x=1",
+		"https://user@trade.example.com",
+	} {
+		t.Setenv("PUBLIC_URL", in)
+		if _, err := LoadTrader(); err == nil {
+			t.Errorf("PUBLIC_URL=%q: no error", in)
+		}
+	}
+
+	// Fine in dev, but on a server it is the .env.example value left unchanged.
+	t.Setenv("APP_ENV", "prod")
+	t.Setenv("PUBLIC_URL", "http://localhost:8080")
+	if _, err := LoadTrader(); err == nil {
+		t.Error("http PUBLIC_URL in prod: no error")
 	}
 }
 
