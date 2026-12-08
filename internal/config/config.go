@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"strings"
 	"time"
 
 	_ "time/tzdata" // embed the tz database so IST works even on hosts without tzdata
@@ -72,8 +73,9 @@ type Engine struct {
 // Trader is the config for the trader binary.
 type Trader struct {
 	Common
-	HTTPAddr string `env:"HTTP_ADDR" envDefault:":8080"`
-	NATSURL  string `env:"NATS_URL" envDefault:"nats://127.0.0.1:4222"` // NATS hosted by natsd
+	HTTPAddr  string `env:"HTTP_ADDR" envDefault:":8080"`
+	NATSURL   string `env:"NATS_URL" envDefault:"nats://127.0.0.1:4222"` // NATS hosted by natsd
+	PublicURL string `env:"PUBLIC_URL"`                                  // the URL browsers use, no trailing slash; empty turns OAuth off
 }
 
 // LoadNatsd reads the natsd config from the environment.
@@ -113,6 +115,7 @@ func LoadTrader() (Trader, error) {
 	if err := load(&cfg); err != nil {
 		return cfg, err
 	}
+	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
 	return cfg, cfg.validate()
 }
 

@@ -40,6 +40,25 @@ func TestLoadTraderDefaults(t *testing.T) {
 	}
 }
 
+// OAuth URLs are built as PublicURL + "/path", so it never ends in a slash.
+func TestLoadTraderPublicURL(t *testing.T) {
+	setRequiredEnv(t)
+	for in, want := range map[string]string{
+		"":                           "",
+		"https://trade.example.com":  "https://trade.example.com",
+		"https://trade.example.com/": "https://trade.example.com",
+	} {
+		t.Setenv("PUBLIC_URL", in)
+		cfg, err := LoadTrader()
+		if err != nil {
+			t.Fatalf("LoadTrader: %v", err)
+		}
+		if cfg.PublicURL != want {
+			t.Errorf("PUBLIC_URL=%q: PublicURL = %q, want %q", in, cfg.PublicURL, want)
+		}
+	}
+}
+
 func TestLoadMarketdDefaults(t *testing.T) {
 	setRequiredEnv(t)
 	// make test-integration exports .env; unset it to see the defaults.

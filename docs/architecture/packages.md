@@ -35,6 +35,7 @@ flowchart LR
   end
   subgraph user
     internal_user_auth["user/auth"]
+    internal_user_oauth["user/oauth"]
   end
   internal_ai_mcpserver --> internal_ai_tools
   internal_ai_mcpserver --> internal_system_buildinfo
@@ -89,6 +90,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `system/logs` | Carries every binary's log records end to end: each binary publishes them to the LOGS stream (publish.go), trader stores them in the logs table, where they are kept 7 days (consume.go), and serves them to the UI (handler.go). |
 | **user** | |
 | `user/auth` | Handles user login, server-side sessions and the RequireUser middleware. |
+| `user/oauth` | Lets known apps (Claude) call the MCP endpoint for a user who approved them: OAuth 2.1 on top of the app login. |
 | **Infrastructure** | |
 | `config` | Loads typed config from env vars (and .env in dev). |
 | `crypt` | Encrypts small secrets at rest with a 32-byte key (secretbox; stored as nonce \|\| ciphertext). |

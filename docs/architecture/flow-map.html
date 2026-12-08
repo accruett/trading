@@ -140,6 +140,7 @@ const N = [
   ["t_hb","T",2,0,2,"done","job","heartbeat|every 15 s"],
   ["t_home","T",2,1,3,"done","ui","dashboard|overview · quotes · services"],
   ["t_mcp","T",2,0,3,"wip","box","/api/v1/mcp|AI tools · local only"],
+  ["t_oauth","T",2,1,1,"wip","box","OAuth for MCP|/.well-known metadata"],
   ["t_quote","T",2,0,4,"done","box","quote cache|latest tick per instrument"],
   ["t_qapi","T",2,0,5,"done","box","GET /market/quotes"],
 
@@ -184,7 +185,7 @@ const E = [
   ["m_src","m_key"],["s_bsess","m_key","API key + token"],["m_key","m_kws","login"],["m_kws","m_conn","ticks"],["m_conn","m_pub"],["m_instr","m_pub","token map"],
   ["m_cal","m_conn","session window"],
   ["m_tstat","s_tstat","writes"],["m_hb","s_hb"],["m_pub","s_tick","publish"],
-  ["s_tstat","t_tapi","reads"],["s_tstat","t_mcp"],["s_hb","t_sapi","reads"],["t_hb","s_hb"],
+  ["s_tstat","t_tapi","reads"],["s_tstat","t_mcp"],["t_oauth","t_mcp","metadata"],["s_hb","t_sapi","reads"],["t_hb","s_hb"],
   ["s_tick","t_quote"],["m_conn","m_cbuild","ticks, in process"],["m_cbuild","m_csnap","snapshot, in process"],["m_csnap","s_snap","publish"],["s_snap","e_cache","last, then live"],["m_csnap","s_candles","batch upsert"],["m_cal","m_csess"],["m_csess","m_cbuild","SetSession"],["s_candles","m_cbuild","restore on start"],["m_c1d","s_candles","overwrite from broker"],["s_candles","t_candles","reads"],["t_quote","t_qapi"],
   ["t_jobs","m_sched","list · run now"],["t_jobs","t_sched","list · run now"],["t_jobs","e_sched","list · run now"],
   ["t_tapi","t_home"],["t_sapi","t_home"],["t_qapi","t_home"],

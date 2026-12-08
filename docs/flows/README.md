@@ -8,7 +8,8 @@ gets a folder with its first flow. This page is the only index; folders have
 no README. Trigger and binary are in each file's header, not repeated here.
 
 - **ai/**: [MCP server](ai/mcp.md) (`ai/mcpserver`, `ai/tools`)
-- **user/**: [login and an authenticated request](user/login.md) (`user/auth`)
+- **user/**: [login and an authenticated request](user/login.md) (`user/auth`),
+  [OAuth for MCP clients](user/oauth.md) (`user/oauth`)
 - **broker/**: [saving broker credentials](broker/credentials.md)
   (`broker/account`), [connecting a broker account](broker/connect.md)
   (`broker/session`)

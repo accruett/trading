@@ -25,6 +25,7 @@ import (
 	"github.com/accruett/trading/internal/system/jobs"
 	"github.com/accruett/trading/internal/system/logs"
 	"github.com/accruett/trading/internal/user/auth"
+	"github.com/accruett/trading/internal/user/oauth"
 )
 
 // registerRoutes mounts every feature's API under /api/v1, one line per
@@ -32,6 +33,10 @@ import (
 func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, queries *db.Queries, nc *nats.Conn, quotes *quote.Cache, log *slog.Logger) {
 	api := router.Group("/api/v1", auth.CrossOrigin())
 	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
+
+	if cfg.PublicURL != "" {
+		oauth.RegisterRoutes(router, cfg.PublicURL)
+	}
 
 	if !cfg.IsProd() { // no auth yet: local only
 		toolset := []tools.Tool{tools.TickerStatus(queries)}
