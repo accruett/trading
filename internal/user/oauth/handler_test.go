@@ -217,3 +217,38 @@ func TestConsent(t *testing.T) {
 		})
 	}
 }
+
+// A body /oauth/token cannot read (JSON, any missing field) is
+// invalid_request, answered before the code is taken (so it is not used up).
+// No database needed: the router's queries are nil and never reached.
+func TestTokenInvalidRequest(t *testing.T) {
+	router := newTestRouter()
+	const full = "grant_type=authorization_code&code=c&code_verifier=v&client_id=claude&redirect_uri=" + claudeRedirect
+	without := func(field string) string {
+		v, _ := url.ParseQuery(full)
+		v.Del(field)
+		return v.Encode()
+	}
+	cases := map[string]struct{ contentType, body string }{
+		"JSON body": {"application/json", `{"grant_type":"authorization_code","code":"c","code_verifier":"v"}`},
+	}
+	for _, field := range []string{"grant_type", "code", "code_verifier", "client_id", "redirect_uri"} {
+		cases["no "+field] = struct{ contentType, body string }{"application/x-www-form-urlencoded", without(field)}
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) { checkInvalidRequest(t, router, tc.contentType, tc.body) })
+	}
+}
+
+func checkInvalidRequest(t *testing.T, router http.Handler, contentType, body string) {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/oauth/token", strings.NewReader(body))
+	req.Header.Set("Content-Type", contentType)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	var got map[string]string
+	_ = json.Unmarshal(rec.Body.Bytes(), &got)
+	if rec.Code != http.StatusBadRequest || got["error"] != "invalid_request" {
+		t.Errorf("%d %v, want 400 invalid_request", rec.Code, got)
+	}
+}

@@ -74,7 +74,9 @@ gets one try, and two racing requests cannot both get it. Then it must be
 live by the database clock, belong to the same `client_id` and
 `redirect_uri`, and `base64url(sha256(code_verifier))` must equal the stored
 challenge (PKCE, constant-time compare). Every failure is
-`invalid_grant`, without saying which check failed. Tokens are two fresh
+`invalid_grant`, without saying which check failed. A body it cannot read (JSON instead of a form, any of the five fields
+missing) is `invalid_request`, answered before the code is taken, so it is
+not used up. Tokens are two fresh
 secrets; only their hashes are stored, in the one row per user and client
 (a new approval replaces it). If storing fails after the code was taken,
 the user approves again.

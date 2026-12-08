@@ -175,13 +175,22 @@ func (h *handler) approve(c *gin.Context) {
 // POST /oauth/token
 func (h *handler) token(c *gin.Context) {
 	c.Header("Cache-Control", "no-store") // tokens must never be cached
-	if c.PostForm("grant_type") != "authorization_code" {
+	grant, raw, verifier := c.PostForm("grant_type"), c.PostForm("code"), c.PostForm("code_verifier")
+	clientID, redirectURI := c.PostForm("client_id"), c.PostForm("redirect_uri")
+	// Checked before the code is taken, so a malformed request (JSON instead
+	// of a form, a missing field) does not use the code up.
+	if grant == "" || (grant == "authorization_code" &&
+		(raw == "" || verifier == "" || clientID == "" || redirectURI == "")) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	if grant != "authorization_code" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported_grant_type"})
 		return
 	}
 	ctx := c.Request.Context()
 
-	code, err := h.queries.TakeOAuthCode(ctx, hashSecret(c.PostForm("code")))
+	code, err := h.queries.TakeOAuthCode(ctx, hashSecret(raw))
 	if errors.Is(err, pgx.ErrNoRows) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_grant"}) // unknown or already used
 		return
@@ -192,9 +201,9 @@ func (h *handler) token(c *gin.Context) {
 		return
 	}
 	if !code.Live ||
-		c.PostForm("client_id") != code.ClientID ||
-		c.PostForm("redirect_uri") != code.RedirectUri ||
-		!pkceMatches(c.PostForm("code_verifier"), code.CodeChallenge) {
+		clientID != code.ClientID ||
+		redirectURI != code.RedirectUri ||
+		!pkceMatches(verifier, code.CodeChallenge) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_grant"})
 		return
 	}
