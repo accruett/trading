@@ -34,10 +34,6 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 	api := router.Group("/api/v1", auth.CrossOrigin())
 	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
 
-	if cfg.PublicURL != "" {
-		oauth.RegisterRoutes(router, cfg.PublicURL, cfg.IsProd())
-	}
-
 	if !cfg.IsProd() { // no auth yet: local only
 		toolset := []tools.Tool{tools.TickerStatus(queries)}
 		api.Any("/mcp", gin.WrapH(mcpserver.Handler(toolset, log.With("component", "mcp"))))
@@ -56,6 +52,10 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 	account.RegisterRoutes(authed, accounts, slices.Sorted(maps.Keys(logins)))
 	sessions := session.NewStore(queries, cfg.SecretsKey.Key())
 	session.RegisterRoutes(authed, sessions, accounts, logins, cfg.IsProd(), time.Now)
+
+	if cfg.PublicURL != "" {
+		oauth.RegisterRoutes(router, authed, queries, cfg.PublicURL, cfg.IsProd())
+	}
 }
 
 // brokerLogins maps each broker a user can log in to onto its session.Factory.

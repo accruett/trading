@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -16,7 +17,8 @@ const testPublicURL = "https://trade.example.com"
 func newTestRouter() *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	RegisterRoutes(router, testPublicURL, true)
+	// The real authed group checks the session; consent does not read the user yet.
+	RegisterRoutes(router, router.Group("/api/v1"), nil, testPublicURL, true)
 	return router
 }
 
@@ -151,5 +153,67 @@ func TestCORS(t *testing.T) {
 	router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/.well-known/oauth-authorization-server", nil))
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
 		t.Errorf("GET: Allow-Origin = %q, want *", got)
+	}
+}
+
+func TestConsent(t *testing.T) {
+	router := newTestRouter()
+	valid := url.Values{
+		"response_type":         {"code"},
+		"client_id":             {"claude"},
+		"redirect_uri":          {claudeRedirect},
+		"code_challenge_method": {"S256"},
+		"code_challenge":        {"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"},
+		"state":                 {"x"},
+	}
+	with := func(key, value string) url.Values {
+		q := url.Values{}
+		for k, v := range valid {
+			q[k] = v
+		}
+		if value == "" {
+			q.Del(key)
+		} else {
+			q.Set(key, value)
+		}
+		return q
+	}
+
+	cases := []struct {
+		name      string
+		query     url.Values
+		wantCode  int
+		wantField string // client_name or error
+	}{
+		{"valid", valid, http.StatusOK, "Claude"},
+		{"unknown client", with("client_id", "evil"), http.StatusBadRequest, "unknown app"},
+		{"other client's redirect", with("redirect_uri", "http://localhost:6274/oauth/callback"), http.StatusBadRequest, "redirect URL does not belong to this app"},
+		{"redirect near miss", with("redirect_uri", claudeRedirect+"/"), http.StatusBadRequest, "redirect URL does not belong to this app"},
+		{"token response type", with("response_type", "token"), http.StatusBadRequest, "response_type must be code"},
+		{"plain PKCE", with("code_challenge_method", "plain"), http.StatusBadRequest, "PKCE with S256 is required"},
+		{"no challenge", with("code_challenge", ""), http.StatusBadRequest, "PKCE with S256 is required"},
+		{"short challenge", with("code_challenge", "abc"), http.StatusBadRequest, "PKCE with S256 is required"},
+		{"standard base64 challenge", with("code_challenge", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw+cM"), http.StatusBadRequest, "PKCE with S256 is required"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+				"/api/v1/oauth/consent?"+tc.query.Encode(), nil))
+			if rec.Code != tc.wantCode {
+				t.Fatalf("status = %d, want %d (body %s)", rec.Code, tc.wantCode, rec.Body)
+			}
+			var body map[string]string
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			got := body["client_name"]
+			if tc.wantCode != http.StatusOK {
+				got = body["error"]
+			}
+			if got != tc.wantField {
+				t.Errorf("got %q, want %q", got, tc.wantField)
+			}
+		})
 	}
 }

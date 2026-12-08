@@ -67,6 +67,16 @@ type Log struct {
 	Attrs    []byte
 }
 
+type OauthCode struct {
+	CodeHash      []byte
+	ClientID      string
+	UserID        int64
+	RedirectUri   string
+	CodeChallenge string
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+}
+
 type ServiceHeartbeat struct {
 	Service    string
 	Instance   string

@@ -6,6 +6,9 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/user/auth"
 )
 
 // mcpPath is the only endpoint the tokens work on.
@@ -15,12 +18,14 @@ const mcpPath = "/api/v1/mcp"
 type handler struct {
 	publicURL string
 	clients   []client
+	queries   *db.Queries
 }
 
 // RegisterRoutes adds the OAuth endpoints. They sit on the root router because
-// clients look for /.well-known at the root of the domain.
-func RegisterRoutes(router *gin.Engine, publicURL string, prod bool) {
-	h := &handler{publicURL: publicURL, clients: knownClients(prod)}
+// clients look for /.well-known at the root of the domain; consent goes on
+// authed, which must be behind auth.RequireUser.
+func RegisterRoutes(router *gin.Engine, authed *gin.RouterGroup, queries *db.Queries, publicURL string, prod bool) {
+	h := &handler{publicURL: publicURL, clients: knownClients(prod), queries: queries}
 	g := router.Group("", allowAnyOrigin)
 	routes := []struct {
 		method, path string
@@ -34,6 +39,8 @@ func RegisterRoutes(router *gin.Engine, publicURL string, prod bool) {
 		g.Handle(rt.method, rt.path, rt.handle)
 		g.OPTIONS(rt.path) // the preflight; allowAnyOrigin answers it
 	}
+	authed.GET("/oauth/consent", h.consent)
+	authed.POST("/oauth/consent", h.approve)
 }
 
 // allowAnyOrigin lets browser-based clients (MCP Inspector) call the OAuth
@@ -111,4 +118,51 @@ func (h *handler) register(c *gin.Context) {
 		"error":             "invalid_redirect_uri",
 		"error_description": "no known client uses this redirect URL",
 	})
+}
+
+// consent tells the /connect page which app is asking, or why the request is
+// refused.
+// GET /api/v1/oauth/consent?<the query /connect got>
+func (h *handler) consent(c *gin.Context) {
+	var req authorizeRequest
+	_ = c.ShouldBindQuery(&req) // string fields only: it cannot fail
+	cl, err := req.check(h.clients)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"client_name": cl.Name})
+}
+
+// approve issues a one-time code for the logged-in user and returns the URL
+// that hands it to the client. The page sends the same query as to consent.
+// POST /api/v1/oauth/consent?<the query /connect got>
+func (h *handler) approve(c *gin.Context) {
+	var req authorizeRequest
+	_ = c.ShouldBindQuery(&req)     // string fields only: it cannot fail
+	cl, err := req.check(h.clients) // again: this request stands on its own
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if _, err := req.redirectWithCode(""); err != nil { // parse before storing anything
+		_ = c.Error(err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid redirect URL"})
+		return
+	}
+
+	code, hash := newSecret()
+	if err := h.queries.CreateOAuthCode(c.Request.Context(), db.CreateOAuthCodeParams{
+		CodeHash:      hash,
+		ClientID:      cl.ID,
+		UserID:        auth.CurrentUser(c).ID,
+		RedirectUri:   req.RedirectURI,
+		CodeChallenge: req.CodeChallenge,
+	}); err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "approve failed"})
+		return
+	}
+	redirect, _ := req.redirectWithCode(code) // parsed fine above
+	c.JSON(http.StatusOK, gin.H{"redirect": redirect})
 }

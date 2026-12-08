@@ -55,6 +55,7 @@ flowchart LR
   internal_market_ticker --> internal_market_calendar
   internal_market_ticker --> internal_market_instrument
   internal_system_heartbeat --> internal_system_buildinfo
+  internal_user_oauth --> internal_user_auth
 ```
 
 Not drawn: `cmd/*` (wires everything) and the shared infrastructure every

@@ -44,3 +44,13 @@ func clientByRedirect(clients []client, redirectURI string) (client, bool) {
 	}
 	return client{}, false
 }
+
+// clientByID finds the client with id.
+func clientByID(clients []client, id string) (client, bool) {
+	for _, c := range clients {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return client{}, false
+}

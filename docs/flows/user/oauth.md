@@ -1,9 +1,11 @@
 # OAuth for MCP clients
 
-**Trigger:** an MCP client (Claude) looks up how to log in. **Runs in:**
-trader, only when `PUBLIC_URL` is set.
+**Trigger:** an MCP client (Claude) looks up how to log in; the user
+approves it. **Runs in:** trader, only when `PUBLIC_URL` is set.
 
 ## How it works
+
+The whole login, built and planned steps: [OAuth 2.1 flow](../../architecture/oauth-flow.md).
 
 ```mermaid
 sequenceDiagram
@@ -15,6 +17,13 @@ sequenceDiagram
   O-->>C: connect, token and register URLs, S256 only
   C->>O: POST /oauth/register {redirect_uris}
   O-->>C: 201 client_id of the known client with that redirect URL
+  participant U as user's browser
+  participant D as Postgres
+  U->>O: GET /api/v1/oauth/consent?query (session)
+  O-->>U: client name, or 400 why refused
+  U->>O: POST /api/v1/oauth/consent?same query (session)
+  O->>D: INSERT oauth_codes (sha256(code), 1 min)
+  O-->>U: redirect URL with code and state
 ```
 
 Both documents are built from `PUBLIC_URL`, so they name the URL browsers
@@ -36,21 +45,34 @@ Every OAuth route allows any origin (`allowAnyOrigin`, no credentials) and
 answers the `OPTIONS` preflight, so browser-based clients such as MCP
 Inspector can call it. None of them reads the session cookie.
 
+Consent is two requests with the same query, both behind the session and
+both running `check()`: known client, a redirect URL of that client (exact),
+`response_type=code`, an `S256` challenge of 43 characters. The GET tells
+the page which app asks; the POST stores a fresh code (hash only, the user
+from the session, expiry set by the database clock) and returns the
+client's redirect URL with `code` and `state` added. A refused request is
+never redirected: the error goes to the page. The POST is under `/api/v1`,
+so `CrossOrigin()` and the `SameSite=Lax` cookie keep other sites from
+approving for the user.
+
 ## Code path
 
 **trader**
 
-| #   | Function           | File                                                          | What                                                              |
-| --- | ------------------ | ------------------------------------------------------------- | ----------------------------------------------------------------- |
-| 1   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)           | Mounts the routes when `PUBLIC_URL` is set.                       |
-| 2   | `resourceMetadata` | [`oauth/handler.go`](../../../internal/user/oauth/handler.go) | Which server issues tokens for `/api/v1/mcp`.                     |
-| 3   | `serverMetadata`   | [`oauth/handler.go`](../../../internal/user/oauth/handler.go) | Where to register, approve and get tokens.                        |
-| 4   | `register`         | [`oauth/handler.go`](../../../internal/user/oauth/handler.go) | Known client for the redirect URL; stores nothing.                |
-| 5   | `knownClients`     | [`oauth/client.go`](../../../internal/user/oauth/client.go)   | The clients and their redirect URLs; Inspector outside prod only. |
+| #   | Function           | File                                                              | What                                                              |
+| --- | ------------------ | ----------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 1   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)               | Mounts the routes when `PUBLIC_URL` is set.                       |
+| 2   | `resourceMetadata` | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Which server issues tokens for `/api/v1/mcp`.                     |
+| 3   | `serverMetadata`   | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Where to register, approve and get tokens.                        |
+| 4   | `register`         | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Known client for the redirect URL; stores nothing.                |
+| 5   | `knownClients`     | [`oauth/client.go`](../../../internal/user/oauth/client.go)       | The clients and their redirect URLs; Inspector outside prod only. |
+| 6   | `consent`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `check()` → client name for the page.                             |
+| 7   | `check`            | [`oauth/authorize.go`](../../../internal/user/oauth/authorize.go) | The authorize request rules.                                      |
+| 8   | `approve`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `check()` → `newSecret` → `CreateOAuthCode` → `redirectWithCode`. |
 
 ## Data
 
-None yet.
+- Writes `oauth_codes` (approve).
 
 ## Config
 
@@ -59,5 +81,9 @@ None yet.
 
 ## Gaps
 
-- `/connect` and `/oauth/token` are listed but not built.
+- The `/connect` page and `/oauth/token` are not built; codes are stored but
+  never redeemed, and expired ones are not cleaned up.
 - `/api/v1/mcp` does not check tokens yet.
+- A refused request with a valid client and redirect URL (wrong
+  `response_type`, no `S256` challenge) shows the error on the page instead
+  of sending `error=invalid_request` back to the client.

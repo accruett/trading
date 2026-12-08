@@ -5,28 +5,29 @@ in the same commit as the change.
 
 ## API routes
 
-| Route                                                                                                                                 | Auth                             | Package                 |
-| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ----------------------- |
-| `GET /healthz`, `GET /readyz`                                                                                                         | public                           | `httpserver`            |
-| `POST /api/v1/auth/login`                                                                                                             | public                           | `user/auth`             |
-| `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`                                                                                     | session                          | `user/auth`             |
-| `GET /api/v1/system/status`                                                                                                           | session                          | `system/heartbeat`      |
-| `GET /api/v1/system/logs?service=&level=&q=&before=&limit=` (newest first)                                                            | session                          | `system/logs`           |
-| `GET /api/v1/system/jobs` (every binary's jobs; `reachable: false` when it does not answer in 2 s)                                    | session                          | `system/jobs`           |
-| `POST /api/v1/system/jobs/:service/:name/run` (202 started, no wait; 409 running; 404 unknown; 502 unreachable)                       | session                          | `system/jobs`           |
-| `GET /api/v1/market/quotes`                                                                                                           | session                          | `market/quote`          |
-| `GET /api/v1/market/ticker`                                                                                                           | session                          | `market/ticker`         |
-| `GET /api/v1/market/candles?instrument_id=&timeframe=&before=&limit=` (newest first)                                                  | session                          | `market/candle`         |
-| `GET /api/v1/market/universe`, `PUT` / `DELETE /api/v1/market/universe/:instrument_id` (app-wide, any user)                           | session                          | `market/universe`       |
-| `GET /api/v1/market/instruments/search?q=` (cash and index, 2+ characters, at most 50)                                                | session                          | `market/universe`       |
-| `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`                                                       | session                          | `broker/account`        |
-| `PUT /api/v1/broker-accounts/:broker/market-data` (app-wide choice, any user)                                                         | session                          | `broker/account`        |
-| `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker`                                                               | session                          | `broker/session`        |
-| `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects)                                               | session (redirects when missing) | `broker/session`        |
-| `GET /.well-known/oauth-protected-resource/api/v1/mcp`, `GET /.well-known/oauth-authorization-server` (only when `PUBLIC_URL` is set) | public                           | `user/oauth`            |
-| `POST /oauth/register` (201 known client for the redirect URL; 400 `invalid_redirect_uri`; only when `PUBLIC_URL` is set)             | public                           | `user/oauth`            |
-| `/api/v1/mcp` (MCP, JSON-RPC over `POST`; not mounted in prod)                                                                        | none yet                         | `ai/mcpserver`          |
-| anything else `GET`                                                                                                                   | public                           | `ui` (embedded Angular) |
+| Route                                                                                                                                                      | Auth                             | Package                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ----------------------- |
+| `GET /healthz`, `GET /readyz`                                                                                                                              | public                           | `httpserver`            |
+| `POST /api/v1/auth/login`                                                                                                                                  | public                           | `user/auth`             |
+| `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`                                                                                                          | session                          | `user/auth`             |
+| `GET /api/v1/system/status`                                                                                                                                | session                          | `system/heartbeat`      |
+| `GET /api/v1/system/logs?service=&level=&q=&before=&limit=` (newest first)                                                                                 | session                          | `system/logs`           |
+| `GET /api/v1/system/jobs` (every binary's jobs; `reachable: false` when it does not answer in 2 s)                                                         | session                          | `system/jobs`           |
+| `POST /api/v1/system/jobs/:service/:name/run` (202 started, no wait; 409 running; 404 unknown; 502 unreachable)                                            | session                          | `system/jobs`           |
+| `GET /api/v1/market/quotes`                                                                                                                                | session                          | `market/quote`          |
+| `GET /api/v1/market/ticker`                                                                                                                                | session                          | `market/ticker`         |
+| `GET /api/v1/market/candles?instrument_id=&timeframe=&before=&limit=` (newest first)                                                                       | session                          | `market/candle`         |
+| `GET /api/v1/market/universe`, `PUT` / `DELETE /api/v1/market/universe/:instrument_id` (app-wide, any user)                                                | session                          | `market/universe`       |
+| `GET /api/v1/market/instruments/search?q=` (cash and index, 2+ characters, at most 50)                                                                     | session                          | `market/universe`       |
+| `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`                                                                            | session                          | `broker/account`        |
+| `PUT /api/v1/broker-accounts/:broker/market-data` (app-wide choice, any user)                                                                              | session                          | `broker/account`        |
+| `GET /api/v1/broker-sessions`, `DELETE /api/v1/broker-sessions/:broker`                                                                                    | session                          | `broker/session`        |
+| `GET /api/v1/broker-sessions/:broker/login`, `GET .../:broker/callback` (302 redirects)                                                                    | session (redirects when missing) | `broker/session`        |
+| `GET /.well-known/oauth-protected-resource/api/v1/mcp`, `GET /.well-known/oauth-authorization-server` (only when `PUBLIC_URL` is set)                      | public                           | `user/oauth`            |
+| `POST /oauth/register` (201 known client for the redirect URL; 400 `invalid_redirect_uri`; only when `PUBLIC_URL` is set)                                  | public                           | `user/oauth`            |
+| `GET /api/v1/oauth/consent?<authorize query>` (client name, or 400 why refused), `POST` same query (stores a code; returns `redirect` with code and state) | session                          | `user/oauth`            |
+| `/api/v1/mcp` (MCP, JSON-RPC over `POST`; not mounted in prod)                                                                                             | none yet                         | `ai/mcpserver`          |
+| anything else `GET`                                                                                                                                        | public                           | `ui` (embedded Angular) |
 
 Errors are JSON `{"error": "..."}`, except on `/api/v1/mcp`: the MCP SDK writes
 its own (JSON-RPC or plain text). The OAuth routes (`/.well-known/...`, `/oauth/...`)
@@ -57,6 +58,7 @@ backtests, kill switch, traces) has no page yet and opens `ui/planned`.
 ```mermaid
 erDiagram
   users ||--o{ user_sessions : "has"
+  users ||--o{ oauth_codes : "approved"
   users ||--o{ broker_accounts : "has (unique per broker)"
   broker_accounts ||--o| broker_sessions : "logged in as"
   instruments ||--o{ broker_instruments : "mapped by (one per broker)"
@@ -82,6 +84,15 @@ erDiagram
     text broker_token PK
     bigint instrument_id FK "unique per broker"
     text broker_symbol
+  }
+  oauth_codes {
+    bytea code_hash PK "sha256(code)"
+    text client_id "known client, in code"
+    bigint user_id FK "who approved"
+    text redirect_uri "must match at /oauth/token"
+    text code_challenge "PKCE S256"
+    timestamptz created_at
+    timestamptz expires_at "created_at + 1 min"
   }
   universe_instruments {
     bigint instrument_id PK "FK instruments.id, cash or index"
@@ -129,6 +140,7 @@ erDiagram
 | `00009_logs`                        | `logs` (hypertable, 1-day chunks, retention policy drops chunks older than 7 days; inserted by trader)                                                    |
 | `00010_broker_accounts_market_data` | `broker_accounts.market_data`: the one account marketd streams ticks from (partial unique index: at most one row true; set on the oldest Zerodha account) |
 | `00011_universe`                    | `universe_instruments`: the universe, app-wide; marketd streams and syncs candles for it                                                                  |
+| `00012_oauth_codes`                 | `oauth_codes`: one-time OAuth codes (hash only), valid 1 minute                                                                                           |
 
 ## NATS subjects and streams
 

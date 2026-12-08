@@ -20,6 +20,9 @@ Target architecture: [fail-safe architecture](https://claude.ai/artifact/8TXHft4
 and [AI layer](https://claude.ai/artifact/NAyywH5Fi1DZNt5wiLdGy2) (only a local MCP endpoint is built)
 (owner only: the links are private and open only for the repo owner).
 
+How Claude logs in to the MCP endpoint: [OAuth 2.1 flow](docs/architecture/oauth-flow.md)
+(built and planned steps marked).
+
 Four Go binaries from one repo, plus Postgres/TimescaleDB:
 
 ```
