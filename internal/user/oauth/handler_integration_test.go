@@ -25,7 +25,9 @@ const testEmail = "oauth-integration-test@example.com"
 // TestApprove runs consent and the code swap against Postgres: no session is
 // a 401; approve stores the code's hash for the session's user and hands the
 // code and state back; /oauth/token swaps it once for tokens, and refuses a
-// reused, unknown, expired or mismatched code (PKCE, client, redirect URL).
+// reused, unknown, expired or mismatched code (PKCE, client, redirect URL);
+// a refresh rotates the pair, a replaced refresh token used again revokes
+// the row, and an expired or other client's refresh token is refused.
 func TestApprove(t *testing.T) {
 	dbURL := os.Getenv("DB_URL")
 	if dbURL == "" {
@@ -210,5 +212,89 @@ func TestApprove(t *testing.T) {
 	var rows int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM oauth_tokens WHERE user_id = $1`, userID).Scan(&rows); err != nil || rows != 1 {
 		t.Errorf("token rows: %d, %v; want 1", rows, err)
+	}
+
+	// --- grant_type=refresh_token: rotation, reuse revokes, expiry.
+	refreshWith := func(token, clientID string) (int, map[string]any) {
+		form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {token}, "client_id": {clientID}}
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/oauth/token", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	rowExists := func() bool {
+		var n int
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM oauth_tokens WHERE user_id = $1`, userID).Scan(&n)
+		return n == 1
+	}
+	_, first := swap(newCode())
+	r1, _ := first["refresh_token"].(string)
+
+	status, second := refreshWith(r1, "claude")
+	if status != http.StatusOK || second["access_token"] == first["access_token"] || second["refresh_token"] == r1 {
+		t.Fatalf("refresh: %d %v; want a new pair", status, second)
+	}
+	r2, _ := second["refresh_token"].(string)
+	var accessAfter, refreshAfter time.Duration
+	if err := pool.QueryRow(ctx, `SELECT access_expires_at - refreshed_at, refresh_expires_at - refreshed_at
+		FROM oauth_tokens WHERE user_id = $1`, userID).Scan(&accessAfter, &refreshAfter); err != nil {
+		t.Fatal(err)
+	}
+	if accessAfter != accessTTL || refreshAfter != 7*24*time.Hour {
+		t.Errorf("lifetimes after refresh %s, %s; want %s (accessTTL), 1 week", accessAfter, refreshAfter, accessTTL)
+	}
+	var isPrev bool
+	if err := pool.QueryRow(ctx, `SELECT prev_refresh_hash = $2 AND access_hash = $3 FROM oauth_tokens WHERE user_id = $1`,
+		userID, hashSecret(r1), hashSecret(second["access_token"].(string))).Scan(&isPrev); err != nil || !isPrev {
+		t.Errorf("after refresh: prev_refresh_hash is r1 and access is the new one = %t, %v", isPrev, err)
+	}
+
+	// Another client cannot use the token, and that does not revoke anything.
+	if status, body := refreshWith(r2, "mcp-inspector"); status != http.StatusBadRequest || body["error"] != "invalid_grant" {
+		t.Errorf("other client: %d %v", status, body)
+	}
+	if !rowExists() {
+		t.Fatal("other client's attempt revoked the tokens")
+	}
+	if status, body := refreshWith("", "claude"); status != http.StatusBadRequest || body["error"] != "invalid_request" {
+		t.Errorf("no refresh token: %d %v", status, body)
+	}
+
+	// r2 → r3 works. r2 again at once is the same client racing itself:
+	// refused, but nothing is revoked.
+	status, third := refreshWith(r2, "claude")
+	if status != http.StatusOK {
+		t.Fatalf("second refresh: %d %v", status, third)
+	}
+	if status, body := refreshWith(r2, "claude"); status != http.StatusBadRequest || body["error"] != "invalid_grant" {
+		t.Errorf("r2 again at once: %d %v", status, body)
+	}
+	if !rowExists() {
+		t.Fatal("a refresh racing its own rotation revoked the tokens")
+	}
+	// r2 back after the grace window: someone else had it, everything goes.
+	if _, err := pool.Exec(ctx, `UPDATE oauth_tokens SET refreshed_at = now() - interval '11 seconds' WHERE user_id = $1`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := refreshWith(r2, "claude"); status != http.StatusBadRequest || body["error"] != "invalid_grant" {
+		t.Errorf("reused r2: %d %v", status, body)
+	}
+	if rowExists() {
+		t.Error("reused refresh token did not revoke the tokens")
+	}
+	if status, _ := refreshWith(third["refresh_token"].(string), "claude"); status != http.StatusBadRequest {
+		t.Errorf("r3 after revoke: %d, want 400", status)
+	}
+
+	// An expired refresh token is refused.
+	_, fresh := swap(newCode())
+	if _, err := pool.Exec(ctx, `UPDATE oauth_tokens SET refresh_expires_at = now() - interval '1 second' WHERE user_id = $1`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := refreshWith(fresh["refresh_token"].(string), "claude"); status != http.StatusBadRequest || body["error"] != "invalid_grant" {
+		t.Errorf("expired refresh token: %d %v", status, body)
 	}
 }

@@ -34,6 +34,55 @@ func (q *Queries) CreateOAuthCode(ctx context.Context, arg CreateOAuthCodeParams
 	return err
 }
 
+const deleteOAuthTokensByPrevRefresh = `-- name: DeleteOAuthTokensByPrevRefresh :execrows
+DELETE FROM oauth_tokens
+WHERE prev_refresh_hash = $1 AND refreshed_at < now() - interval '10 seconds'
+`
+
+// A replaced refresh token came back: someone else has a copy. Revoke all.
+// Not within 10 s of the rotation: that is the same client sending two
+// refreshes at once (its other request got the new pair).
+func (q *Queries) DeleteOAuthTokensByPrevRefresh(ctx context.Context, prevRefreshHash []byte) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOAuthTokensByPrevRefresh, prevRefreshHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const rotateOAuthTokens = `-- name: RotateOAuthTokens :one
+UPDATE oauth_tokens SET
+  prev_refresh_hash  = refresh_hash,
+  refresh_hash       = $1,
+  access_hash        = $2,
+  access_expires_at  = now() + interval '1 hour',
+  refresh_expires_at = now() + interval '7 days',
+  refreshed_at       = now()
+WHERE refresh_hash = $3 AND client_id = $4 AND refresh_expires_at > now()
+RETURNING user_id
+`
+
+type RotateOAuthTokensParams struct {
+	NewRefreshHash []byte
+	NewAccessHash  []byte
+	RefreshHash    []byte
+	ClientID       string
+}
+
+// Replaces both hashes in place and keeps the old refresh hash, in one
+// statement: of two requests with the same token, only one matches.
+func (q *Queries) RotateOAuthTokens(ctx context.Context, arg RotateOAuthTokensParams) (int64, error) {
+	row := q.db.QueryRow(ctx, rotateOAuthTokens,
+		arg.NewRefreshHash,
+		arg.NewAccessHash,
+		arg.RefreshHash,
+		arg.ClientID,
+	)
+	var user_id int64
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const takeOAuthCode = `-- name: TakeOAuthCode :one
 DELETE FROM oauth_codes WHERE code_hash = $1
 RETURNING client_id, user_id, redirect_uri, code_challenge, (expires_at > now())::boolean AS live

@@ -22,3 +22,23 @@ ON CONFLICT (user_id, client_id) DO UPDATE SET
   refresh_expires_at = EXCLUDED.refresh_expires_at,
   created_at         = now(),
   refreshed_at       = now();
+
+-- name: RotateOAuthTokens :one
+-- Replaces both hashes in place and keeps the old refresh hash, in one
+-- statement: of two requests with the same token, only one matches.
+UPDATE oauth_tokens SET
+  prev_refresh_hash  = refresh_hash,
+  refresh_hash       = @new_refresh_hash,
+  access_hash        = @new_access_hash,
+  access_expires_at  = now() + interval '1 hour',
+  refresh_expires_at = now() + interval '7 days',
+  refreshed_at       = now()
+WHERE refresh_hash = @refresh_hash AND client_id = @client_id AND refresh_expires_at > now()
+RETURNING user_id;
+
+-- name: DeleteOAuthTokensByPrevRefresh :execrows
+-- A replaced refresh token came back: someone else has a copy. Revoke all.
+-- Not within 10 s of the rotation: that is the same client sending two
+-- refreshes at once (its other request got the new pair).
+DELETE FROM oauth_tokens
+WHERE prev_refresh_hash = $1 AND refreshed_at < now() - interval '10 seconds';

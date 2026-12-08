@@ -235,6 +235,9 @@ func TestTokenInvalidRequest(t *testing.T) {
 	for _, field := range []string{"grant_type", "code", "code_verifier", "client_id", "redirect_uri"} {
 		cases["no "+field] = struct{ contentType, body string }{"application/x-www-form-urlencoded", without(field)}
 	}
+	form := "application/x-www-form-urlencoded"
+	cases["refresh: no refresh_token"] = struct{ contentType, body string }{form, "grant_type=refresh_token&client_id=claude"}
+	cases["refresh: no client_id"] = struct{ contentType, body string }{form, "grant_type=refresh_token&refresh_token=r"}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) { checkInvalidRequest(t, router, tc.contentType, tc.body) })
 	}

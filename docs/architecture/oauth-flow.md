@@ -70,11 +70,11 @@ sequenceDiagram
   end
 
   rect rgba(128,128,128,0.08)
-  Note over C,D: Refresh [planned]
-  C->>T: POST /oauth/token (grant_type=refresh_token)
-  T->>D: new pair, hashes replaced in place,<br/>old refresh hash kept as prev_refresh_hash
+  Note over C,D: Refresh [built]
+  C->>T: POST /oauth/token (grant_type=refresh_token, client_id)
+  T->>D: one UPDATE: same client, not expired → new pair,<br/>old refresh hash kept as prev_refresh_hash, expiries renewed
   T-->>C: new access_token and refresh_token
-  Note over T,D: an old refresh token used again →<br/>row deleted, Claude must reconnect
+  Note over T,D: the replaced refresh token used again<br/>(after 10 s) → row deleted, Claude must reconnect
   end
 ```
 

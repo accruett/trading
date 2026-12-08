@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// accessTTL is how long an access token works (set in UpsertOAuthTokens);
-// the client is told in expires_in.
+// accessTTL is how long an access token works (set in the SQL of
+// UpsertOAuthTokens and RotateOAuthTokens); the client is told in expires_in.
 const accessTTL = time.Hour
 
 // pkceMatches reports whether verifier is the secret behind challenge

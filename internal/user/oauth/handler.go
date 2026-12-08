@@ -170,22 +170,30 @@ func (h *handler) approve(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"redirect": redirect})
 }
 
-// token swaps a one-time code for an access and a refresh token
-// (grant_type=authorization_code). Clients post a form, not JSON.
+// token issues tokens: for a one-time code (authorization_code) or a refresh
+// token (refresh_token). Clients post a form, not JSON.
 // POST /oauth/token
 func (h *handler) token(c *gin.Context) {
 	c.Header("Cache-Control", "no-store") // tokens must never be cached
-	grant, raw, verifier := c.PostForm("grant_type"), c.PostForm("code"), c.PostForm("code_verifier")
-	clientID, redirectURI := c.PostForm("client_id"), c.PostForm("redirect_uri")
-	// Checked before the code is taken, so a malformed request (JSON instead
-	// of a form, a missing field) does not use the code up.
-	if grant == "" || (grant == "authorization_code" &&
-		(raw == "" || verifier == "" || clientID == "" || redirectURI == "")) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
-		return
-	}
-	if grant != "authorization_code" {
+	switch c.PostForm("grant_type") {
+	case "authorization_code":
+		h.swapCode(c)
+	case "refresh_token":
+		h.refresh(c)
+	case "":
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"}) // e.g. JSON instead of a form
+	default:
 		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported_grant_type"})
+	}
+}
+
+// swapCode swaps a one-time code for an access and a refresh token.
+func (h *handler) swapCode(c *gin.Context) {
+	raw, verifier := c.PostForm("code"), c.PostForm("code_verifier")
+	clientID, redirectURI := c.PostForm("client_id"), c.PostForm("redirect_uri")
+	// Checked before the code is taken, so a malformed request does not use it up.
+	if raw == "" || verifier == "" || clientID == "" || redirectURI == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
 		return
 	}
 	ctx := c.Request.Context()
@@ -221,6 +229,57 @@ func (h *handler) token(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "server_error"})
 		return
 	}
+	writeTokens(c, access, refresh)
+}
+
+// refresh swaps a refresh token for a new pair (rotation). The old refresh
+// token is remembered: if it is used again, all of the row's tokens are revoked.
+func (h *handler) refresh(c *gin.Context) {
+	raw, clientID := c.PostForm("refresh_token"), c.PostForm("client_id")
+	if raw == "" || clientID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	ctx := c.Request.Context()
+
+	access, accessHash := newSecret()
+	refresh, refreshHash := newSecret()
+	_, err := h.queries.RotateOAuthTokens(ctx, db.RotateOAuthTokensParams{
+		NewRefreshHash: refreshHash,
+		NewAccessHash:  accessHash,
+		RefreshHash:    hashSecret(raw),
+		ClientID:       clientID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		h.refreshRefused(c, raw)
+		return
+	}
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "server_error"})
+		return
+	}
+	writeTokens(c, access, refresh)
+}
+
+// refreshRefused answers a refresh token that is unknown, expired or for
+// another client. One that was already replaced revokes the row.
+func (h *handler) refreshRefused(c *gin.Context, raw string) {
+	revoked, err := h.queries.DeleteOAuthTokensByPrevRefresh(c.Request.Context(), hashSecret(raw))
+	if err != nil {
+		// Not invalid_grant: the client would drop working tokens over an outage.
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "server_error"})
+		return
+	}
+	if revoked > 0 {
+		_ = c.Error(errors.New("oauth: replaced refresh token used again; tokens revoked"))
+	}
+	c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_grant"})
+}
+
+// writeTokens answers a token request with a new pair.
+func writeTokens(c *gin.Context, access, refresh string) {
 	c.JSON(http.StatusOK, gin.H{
 		"access_token":  access,
 		"token_type":    "Bearer",

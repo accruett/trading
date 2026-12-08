@@ -29,6 +29,10 @@ sequenceDiagram
   O->>D: DELETE oauth_codes RETURNING (works once)
   O->>D: upsert oauth_tokens (hashes)
   O-->>C: access_token (1 h), refresh_token
+  C->>O: POST /oauth/token (grant_type=refresh_token, client_id)
+  O->>D: UPDATE oauth_tokens: rotate hashes, keep the old refresh hash
+  O-->>C: new access_token and refresh_token
+  Note over O,D: no match → was it the previous refresh token?<br/>then DELETE the row (stolen copy)
 ```
 
 Both documents are built from `PUBLIC_URL`, so they name the URL browsers
@@ -81,22 +85,39 @@ secrets; only their hashes are stored, in the one row per user and client
 (a new approval replaces it). If storing fails after the code was taken,
 the user approves again.
 
+A refresh (`grant_type=refresh_token` with `refresh_token` and
+`client_id`) is one `UPDATE` matching the refresh hash, the client and an
+unexpired refresh token: it stores a new pair, keeps the old refresh hash
+as `prev_refresh_hash`, and renews both expiries (1 week without use, then
+the user reconnects). Postgres locks the row, so of two requests with the
+same token only one matches. When nothing matches, the token is checked
+against `prev_refresh_hash`: a replaced refresh token coming back means
+someone else has a copy, so the row is deleted (logged through `c.Error`)
+and the client must reconnect. Not within 10 s of the rotation, though: that is
+the same client sending two refreshes at once, and its other request has the
+new pair. A client retrying a refresh whose answer it lost after that costs
+one reconnect. Only the last replaced token is remembered: one two
+rotations old just gets `invalid_grant`. Another client's
+token, an unknown one or an expired one only gets `invalid_grant`.
+
 ## Code path
 
 **trader**
 
-| #   | Function           | File                                                              | What                                                              |
-| --- | ------------------ | ----------------------------------------------------------------- | ----------------------------------------------------------------- |
-| 1   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)               | Mounts the routes when `PUBLIC_URL` is set.                       |
-| 2   | `resourceMetadata` | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Which server issues tokens for `/api/v1/mcp`.                     |
-| 3   | `serverMetadata`   | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Where to register, approve and get tokens.                        |
-| 4   | `register`         | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Known client for the redirect URL; stores nothing.                |
-| 5   | `knownClients`     | [`oauth/client.go`](../../../internal/user/oauth/client.go)       | The clients and their redirect URLs; Inspector outside prod only. |
-| 6   | `consent`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `check()` → client name for the page.                             |
-| 7   | `check`            | [`oauth/authorize.go`](../../../internal/user/oauth/authorize.go) | The authorize request rules.                                      |
-| 8   | `approve`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `check()` → `newSecret` → `CreateOAuthCode` → `redirectWithCode`. |
-| 9   | `token`            | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `TakeOAuthCode` → checks → `newSecret` ×2 → `UpsertOAuthTokens`.  |
-| 10  | `pkceMatches`      | [`oauth/token.go`](../../../internal/user/oauth/token.go)         | S256: verifier hashes to the stored challenge.                    |
+| #   | Function           | File                                                              | What                                                                                |
+| --- | ------------------ | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 1   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)               | Mounts the routes when `PUBLIC_URL` is set.                                         |
+| 2   | `resourceMetadata` | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Which server issues tokens for `/api/v1/mcp`.                                       |
+| 3   | `serverMetadata`   | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Where to register, approve and get tokens.                                          |
+| 4   | `register`         | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Known client for the redirect URL; stores nothing.                                  |
+| 5   | `knownClients`     | [`oauth/client.go`](../../../internal/user/oauth/client.go)       | The clients and their redirect URLs; Inspector outside prod only.                   |
+| 6   | `consent`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `check()` → client name for the page.                                               |
+| 7   | `check`            | [`oauth/authorize.go`](../../../internal/user/oauth/authorize.go) | The authorize request rules.                                                        |
+| 8   | `approve`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `check()` → `newSecret` → `CreateOAuthCode` → `redirectWithCode`.                   |
+| 9   | `token`            | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | Switch on `grant_type`.                                                             |
+| 9a  | `swapCode`         | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `TakeOAuthCode` → checks → `newSecret` ×2 → `UpsertOAuthTokens` → `writeTokens`.    |
+| 9b  | `refresh`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `RotateOAuthTokens`; no match → `refreshRefused`: `DeleteOAuthTokensByPrevRefresh`. |
+| 10  | `pkceMatches`      | [`oauth/token.go`](../../../internal/user/oauth/token.go)         | S256: verifier hashes to the stored challenge.                                      |
 
 **UI**
 
@@ -108,7 +129,8 @@ the user approves again.
 ## Data
 
 - Writes `oauth_codes` (approve); deletes them (token).
-- Writes `oauth_tokens` (token).
+- Writes `oauth_tokens` (token: upsert on a code, update on a refresh,
+  delete on a reused refresh token).
 
 ## Config
 
@@ -117,8 +139,6 @@ the user approves again.
 
 ## Gaps
 
-- Refresh (`grant_type=refresh_token`) is not built: tokens stop working
-  after 1 hour.
 - Expired codes and tokens are not cleaned up.
 - Cancel on `/connect` goes home without telling the client
   (`error=access_denied`); the client waits until it times out.
