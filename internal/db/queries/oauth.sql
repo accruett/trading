@@ -48,3 +48,14 @@ WHERE prev_refresh_hash = $1 AND refreshed_at < now() - interval '10 seconds';
 SELECT t.user_id, t.access_expires_at
 FROM oauth_tokens t JOIN users u ON u.id = t.user_id
 WHERE t.access_hash = $1 AND t.access_expires_at > now() AND u.disabled_at IS NULL;
+
+-- name: DeleteOAuthForUser :exec
+-- Disconnects all of the user's clients. Pending codes too: one could still
+-- be swapped for new tokens.
+WITH codes AS (DELETE FROM oauth_codes WHERE oauth_codes.user_id = @user_id)
+DELETE FROM oauth_tokens WHERE oauth_tokens.user_id = @user_id;
+
+-- name: DeleteExpiredOAuth :exec
+-- A token row lives as long as its refresh token; the access token is shorter.
+WITH codes AS (DELETE FROM oauth_codes WHERE oauth_codes.expires_at <= now())
+DELETE FROM oauth_tokens WHERE oauth_tokens.refresh_expires_at <= now();

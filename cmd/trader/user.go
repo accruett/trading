@@ -104,8 +104,8 @@ func userCreate(ctx context.Context, q *db.Queries, log *slog.Logger, args []str
 	return nil
 }
 
-// userSetPassword replaces a user's password and logs out all their sessions:
-// trader user set-password --email E.
+// userSetPassword replaces a user's password and logs out all their sessions
+// and AI clients: trader user set-password --email E.
 func userSetPassword(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, args []string) error {
 	u, err := userFromEmailFlag(ctx, db.New(pool), "user set-password", args)
 	if err != nil {
@@ -133,12 +133,15 @@ func userSetPassword(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, 
 		if err := q.DeleteUserSessionsForUser(ctx, u.ID); err != nil {
 			return fmt.Errorf("delete sessions: %w", err)
 		}
+		if err := q.DeleteOAuthForUser(ctx, u.ID); err != nil {
+			return fmt.Errorf("delete oauth tokens: %w", err)
+		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	log.Info("password updated; all sessions logged out", "id", u.ID, "email", u.Email)
+	log.Info("password updated; all sessions and AI clients logged out", "id", u.ID, "email", u.Email)
 	return nil
 }
 
@@ -164,6 +167,9 @@ func userSetDisabled(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, 
 		}
 		if err := q.DeleteUserSessionsForUser(ctx, u.ID); err != nil {
 			return fmt.Errorf("delete sessions: %w", err)
+		}
+		if err := q.DeleteOAuthForUser(ctx, u.ID); err != nil {
+			return fmt.Errorf("delete oauth tokens: %w", err)
 		}
 		return nil
 	})

@@ -78,12 +78,12 @@ sequenceDiagram
   end
 ```
 
-## Around the flow [planned]
+## Around the flow
 
 - `trader user set-password` and `disable` also delete the user's tokens and
-  pending codes.
-- A daily cleanup job removes expired codes and tokens.
-- A disconnect button per client deletes that client's token row.
+  pending codes. [built]
+- A daily cleanup job removes expired codes and tokens. [built]
+- A disconnect button per client deletes that client's token row. [planned]
 
 ## What each defence stops
 

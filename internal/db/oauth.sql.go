@@ -35,6 +35,29 @@ func (q *Queries) CreateOAuthCode(ctx context.Context, arg CreateOAuthCodeParams
 	return err
 }
 
+const deleteExpiredOAuth = `-- name: DeleteExpiredOAuth :exec
+WITH codes AS (DELETE FROM oauth_codes WHERE oauth_codes.expires_at <= now())
+DELETE FROM oauth_tokens WHERE oauth_tokens.refresh_expires_at <= now()
+`
+
+// A token row lives as long as its refresh token; the access token is shorter.
+func (q *Queries) DeleteExpiredOAuth(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteExpiredOAuth)
+	return err
+}
+
+const deleteOAuthForUser = `-- name: DeleteOAuthForUser :exec
+WITH codes AS (DELETE FROM oauth_codes WHERE oauth_codes.user_id = $1)
+DELETE FROM oauth_tokens WHERE oauth_tokens.user_id = $1
+`
+
+// Disconnects all of the user's clients. Pending codes too: one could still
+// be swapped for new tokens.
+func (q *Queries) DeleteOAuthForUser(ctx context.Context, userID int64) error {
+	_, err := q.db.Exec(ctx, deleteOAuthForUser, userID)
+	return err
+}
+
 const deleteOAuthTokensByPrevRefresh = `-- name: DeleteOAuthTokensByPrevRefresh :execrows
 DELETE FROM oauth_tokens
 WHERE prev_refresh_hash = $1 AND refreshed_at < now() - interval '10 seconds'

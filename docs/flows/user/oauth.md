@@ -100,6 +100,13 @@ one reconnect. Only the last replaced token is remembered: one two
 rotations old just gets `invalid_grant`. Another client's
 token, an unknown one or an expired one only gets `invalid_grant`.
 
+`trader user set-password` and `disable` disconnect all of the user's clients
+(`DeleteOAuthForUser`: tokens and pending codes), in the same transaction as
+the change to the user. After `enable` the user approves each client again.
+
+`oauth-cleanup` runs daily at 03:00 IST, also without `PUBLIC_URL`, and
+deletes expired codes and the token rows whose refresh token has expired.
+
 ## Code path
 
 **trader**
@@ -119,6 +126,7 @@ token, an unknown one or an expired one only gets `invalid_grant`.
 | 9b  | `refresh`          | [`oauth/handler.go`](../../../internal/user/oauth/handler.go)     | `RotateOAuthTokens`; no match → `refreshRefused`: `DeleteOAuthTokensByPrevRefresh`.                              |
 | 10  | `pkceMatches`      | [`oauth/token.go`](../../../internal/user/oauth/token.go)         | S256: verifier hashes to the stored challenge.                                                                   |
 | 10a | `RequireToken`     | [`oauth/bearer.go`](../../../internal/user/oauth/bearer.go)       | Wraps `/api/v1/mcp`: bearer token → `GetOAuthAccessUser` → user in `TokenInfo` (see [MCP server](../ai/mcp.md)). |
+| 10b | `ScheduleCleanup`  | [`oauth/cleanup.go`](../../../internal/user/oauth/cleanup.go)     | Wired in `scheduleJobs()` ([`trader/jobs.go`](../../../cmd/trader/jobs.go)): `DeleteExpiredOAuth`.               |
 
 **UI**
 
@@ -133,6 +141,9 @@ token, an unknown one or an expired one only gets `invalid_grant`.
 - Reads `oauth_tokens` and `users` on every MCP request (`RequireToken`).
 - Writes `oauth_tokens` (token: upsert on a code, update on a refresh,
   delete on a reused refresh token).
+- Deletes the user's `oauth_codes` and `oauth_tokens` on
+  `trader user set-password` and `disable`; `oauth-cleanup` deletes expired
+  rows.
 
 ## Config
 
@@ -141,7 +152,6 @@ token, an unknown one or an expired one only gets `invalid_grant`.
 
 ## Gaps
 
-- Expired codes and tokens are not cleaned up.
 - Cancel on `/connect` goes home without telling the client
   (`error=access_denied`); the client waits until it times out.
 - A refused request with a valid client and redirect URL (wrong
