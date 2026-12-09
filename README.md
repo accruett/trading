@@ -105,10 +105,12 @@ cmd/trader/routes.go     registerRoutes(): every /api/v1 route
 cmd/trader/migrate.go    `trader migrate up|down|status`
 cmd/trader/user.go       `trader user ...`: manage login users from the CLI
 cmd/trader/ask.go        `trader ask "question"`: ask the Assistant from the CLI
+cmd/trader/eval.go       `trader eval [case...]`: run Assistant eval cases
 internal/                features under <domain>/<feature>, shared infrastructure flat
   ai/                    read-only AI: tools, MCP server, Assistant
     assistant/           Provider interface (one agent loop per AI provider), saves every conversation
     claude/              Assistant on Claude (only Anthropic SDK importer)
+    eval/                Assistant evals: fixed tool results per case, checks the run
     mcpserver/           serves the tools over MCP at /api/v1/mcp
     tools/               read-only tools for AI models, no MCP or provider code
   broker/                everything about broker connections
@@ -187,6 +189,12 @@ go run ./cmd/trader ask "is my feed up?"
 
 Every conversation is saved in `ai_conversations` and `ai_messages`
 (read them with `make db-shell`).
+
+`make eval` runs the Assistant against the fixed scenarios in
+`internal/ai/eval/cases/` (each tool's result is frozen in the case; no
+database connection, though `.env` still needs `DB_URL`) and checks which tools it called; `make eval
+case=feed-stale-market-hours` runs one. It calls the model, so it costs a
+little each run.
 
 `make help` lists every target. The ones you'll use most:
 

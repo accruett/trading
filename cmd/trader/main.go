@@ -5,6 +5,7 @@
 //	trader version                  print build info
 //	trader user create|set-password|disable|enable|list   manage users
 //	trader ask "question"           ask the Assistant one question
+//	trader eval [case...]           run Assistant eval cases (calls the model)
 package main
 
 import (
@@ -72,8 +73,10 @@ func run() error {
 		return runUser(ctx, cfg, log, os.Args[2:])
 	case "ask":
 		return runAsk(ctx, cfg, log, os.Args[2:])
+	case "eval":
+		return runEval(ctx, cfg, log, os.Args[2:])
 	default:
-		return fmt.Errorf("unknown command %q (want: serve | migrate | user | ask | version)", cmd)
+		return fmt.Errorf("unknown command %q (want: serve | migrate | user | ask | eval | version)", cmd)
 	}
 }
 

@@ -13,6 +13,7 @@ flowchart LR
   subgraph ai
     internal_ai_assistant["ai/assistant"]
     internal_ai_claude["ai/claude"]
+    internal_ai_eval["ai/eval"]
     internal_ai_mcpserver["ai/mcpserver"]
     internal_ai_tools["ai/tools"]
   end
@@ -41,6 +42,8 @@ flowchart LR
   end
   internal_ai_claude --> internal_ai_assistant
   internal_ai_claude --> internal_ai_tools
+  internal_ai_eval --> internal_ai_assistant
+  internal_ai_eval --> internal_ai_tools
   internal_ai_mcpserver --> internal_ai_tools
   internal_ai_mcpserver --> internal_system_buildinfo
   internal_ai_mcpserver --> internal_user_oauth
@@ -81,6 +84,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | **ai** | |
 | `ai/assistant` | Answers a user's questions through an AI provider that runs the agent loop with the read-only tools. |
 | `ai/claude` | Runs the Assistant on Claude through the Anthropic SDK. |
+| `ai/eval` | Runs the Assistant against fixed scenarios and checks its answers. |
 | `ai/mcpserver` | Serves the AI tools over MCP (streamable HTTP). |
 | `ai/tools` | Holds the read-only tools an AI model can call. |
 | **broker** | |

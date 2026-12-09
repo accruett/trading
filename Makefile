@@ -21,7 +21,7 @@ WEB_OUT   := web/dist/web/browser
 EMBED_DIR := internal/ui/dist
 
 .PHONY: help up down pgadmin db-shell migrate-up migrate-down migrate-status migration \
-        sqlc sqlc-check arch arch-check web web-dev web-test build build-go dev run-natsd run-marketd run-engine run-trader debug-trader \
+        sqlc sqlc-check arch arch-check web web-dev web-test build build-go dev run-natsd run-marketd run-engine run-trader debug-trader eval \
         server-setup deploy server-user fmt lint test test-integration check security-check clean
 
 help: ## list targets
@@ -109,6 +109,9 @@ run-trader: ## run trader from source
 
 debug-trader: ## run trader under the Delve debugger (set breakpoints at the (dlv) prompt)
 	$(DLV) debug ./cmd/trader
+
+eval: ## run Assistant eval cases; calls the model and costs money: make eval [case=feed-stale-market-hours]
+	go run ./cmd/trader eval $(case)
 
 # ---------- deploy ----------
 services ?= natsd marketd engine trader
