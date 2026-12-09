@@ -12,6 +12,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 
+	"github.com/accruett/trading/internal/ai/assistant"
 	"github.com/accruett/trading/internal/ai/tools"
 )
 
@@ -30,6 +31,8 @@ type Client struct {
 	byName map[string]tools.Tool
 	log    *slog.Logger
 }
+
+var _ assistant.Provider = (*Client)(nil)
 
 // New returns a Client. The key is passed explicitly, never read from
 // ANTHROPIC_API_KEY.

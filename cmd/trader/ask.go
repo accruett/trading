@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/accruett/trading/internal/ai/assistant"
 	"github.com/accruett/trading/internal/ai/claude"
 	"github.com/accruett/trading/internal/ai/tools"
 	"github.com/accruett/trading/internal/broker/zerodha"
@@ -35,16 +36,31 @@ func runAsk(ctx context.Context, cfg config.Trader, log *slog.Logger, args []str
 	}
 
 	aiTools := tools.All(db.New(pool), zerodha.BrokerName)
-	client, err := claude.New(string(cfg.ClaudeAPIKey), aiTools, cfg.ClaudeModel, log.With("component", "assistant"))
+	provider, err := newProvider(cfg, aiTools, log.With("component", "assistant"))
 	if err != nil {
 		return err
 	}
 
-	answer, err := client.Ask(ctx, cliUserID, args[0])
+	answer, err := provider.Ask(ctx, cliUserID, args[0])
 	if err != nil {
 		return err
 	}
 
 	fmt.Println(answer)
 	return nil
+}
+
+// newProvider returns the Assistant's provider. Claude is the only one; another
+// provider would be chosen here.
+func newProvider(cfg config.Trader, aiTools []tools.Tool, log *slog.Logger) (assistant.Provider, error) {
+	if cfg.ClaudeAPIKey == "" {
+		return nil, errors.New("CLAUDE_API_KEY is not set")
+	}
+
+	client, err := claude.New(string(cfg.ClaudeAPIKey), aiTools, cfg.ClaudeModel, log)
+	if err != nil {
+		return nil, err
+	}
+
+	return client, nil
 }

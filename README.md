@@ -106,6 +106,7 @@ cmd/trader/user.go       `trader user ...`: manage login users from the CLI
 cmd/trader/ask.go        `trader ask "question"`: ask the Assistant from the CLI
 internal/                features under <domain>/<feature>, shared infrastructure flat
   ai/                    read-only AI: tools, MCP server, Assistant
+    assistant/           Provider interface: one agent loop per AI provider
     claude/              Assistant on Claude (only Anthropic SDK importer)
     mcpserver/           serves the tools over MCP at /api/v1/mcp
     tools/               read-only tools for AI models, no MCP or provider code

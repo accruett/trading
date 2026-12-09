@@ -129,9 +129,9 @@ Run `make fmt lint test` after Go changes; `make sqlc-check` if SQL changed.
   shutdown runs in reverse dependency order.
 - **Logging**: `log/slog`, pass `*slog.Logger` explicitly; structured key/value pairs.
 - **Abstractions**: use concrete types by default. Add an interface only for a
-  second real implementation or to keep a broker SDK out of a package, never
-  just for test fakes. Existing test-only interfaces are known debt: don't copy
-  them.
+  second real implementation or to keep a broker or AI provider SDK out of a
+  package, never just for test fakes. Existing test-only interfaces are known
+  debt: don't copy them.
 - **Errors**: wrap with `fmt.Errorf("...: %w", err)`; use `errors.Is/As` (errorlint).
 - **Imports**: three groups: stdlib / third-party / `github.com/accruett/trading`.
 - **Docs**: every package has a package comment and exported symbols are
