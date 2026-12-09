@@ -38,6 +38,7 @@ flowchart LR
     internal_user_auth["user/auth"]
     internal_user_oauth["user/oauth"]
   end
+  internal_ai_claude --> internal_ai_tools
   internal_ai_mcpserver --> internal_ai_tools
   internal_ai_mcpserver --> internal_system_buildinfo
   internal_ai_mcpserver --> internal_user_oauth

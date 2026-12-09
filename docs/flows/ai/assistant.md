@@ -12,8 +12,9 @@ sequenceDiagram
   participant C as claude.Client
   participant API as Anthropic API
   U->>A: trader ask "question"
+  A->>C: claude.New(tools.All): our tools → Claude tool definitions
   A->>C: Ask(ctx, userID, question)
-  C->>API: Messages.New (model, max_tokens, effort medium)
+  C->>API: Messages.New (model, max_tokens, effort medium, tools)
   API-->>C: message, stop reason, token usage
   C-->>A: text of the answer (error unless end_turn)
   A-->>U: prints the answer
@@ -25,18 +26,25 @@ never read from `ANTHROPIC_API_KEY`. Each reply logs the model, stop reason and
 input and output tokens. Any stop reason other than `end_turn` is an error.
 The question goes to Anthropic.
 
+`toolParams` turns each `tools.Tool` into Claude's tool definition. The input
+schema goes through JSON into the SDK's schema type, so keywords the SDK has
+no field for (`additionalProperties`) still reach the API. Claude sees the same
+tools as the [MCP server](mcp.md), but they are not run yet: a reply that asks
+for one stops with `tool_use`, which is an error for now.
+
 ## Code path
 
 **trader (CLI)**
 
-| # | Function | File                                                        | What                                                          |
-| - | -------- | ----------------------------------------------------------- | ------------------------------------------------------------- |
-| 1 | `runAsk` | [`trader/ask.go`](../../../cmd/trader/ask.go)               | Checks the key, builds `claude.Client`, prints the answer.    |
-| 2 | `Ask`    | [`claude/claude.go`](../../../internal/ai/claude/claude.go) | One `Messages.New` call → log line → text blocks of the reply. |
+| # | Function     | File                                                        | What                                                                |
+| - | ------------ | ----------------------------------------------------------- | ------------------------------------------------------------------- |
+| 1 | `runAsk`     | [`trader/ask.go`](../../../cmd/trader/ask.go)               | Checks the key, connects the DB, `tools.All` → `claude.New`, prints the answer. |
+| 2 | `New`        | [`claude/claude.go`](../../../internal/ai/claude/claude.go) | `toolParams`: each tool → `anthropic.ToolParam`.                    |
+| 3 | `Ask`        | [`claude/claude.go`](../../../internal/ai/claude/claude.go) | One `Messages.New` call with the tools → log line → text of the reply. |
 
 ## Data
 
-None: nothing is read or saved yet.
+None yet: the tools are offered but not run, and nothing is saved.
 
 ## Config
 
@@ -45,5 +53,5 @@ None: nothing is read or saved yet.
 
 ## Gaps
 
-- No tools yet: the model answers from its own knowledge only.
+- Tools are offered but not run: a question that needs one fails with `tool_use`.
 - The CLI passes user ID 0.

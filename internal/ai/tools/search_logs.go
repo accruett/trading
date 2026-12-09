@@ -95,7 +95,8 @@ func SearchLogs(queries *db.Queries) Tool {
 					more = true // the rest goes on the next page
 					break
 				}
-				b.WriteString(line + "\n")
+				b.WriteString(line)
+				b.WriteString("\n")
 				oldest = r.LoggedAt
 			}
 			if more {
