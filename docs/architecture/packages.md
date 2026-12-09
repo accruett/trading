@@ -11,6 +11,7 @@ Arrows mean "imports", between feature packages only
 ```mermaid
 flowchart LR
   subgraph ai
+    internal_ai_claude["ai/claude"]
     internal_ai_mcpserver["ai/mcpserver"]
     internal_ai_tools["ai/tools"]
   end
@@ -75,6 +76,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `cmd/natsd` | Runs the NATS server (with JetStream) that every other binary connects to. |
 | `cmd/trader` | Serves the API and UI and owns migrations. |
 | **ai** | |
+| `ai/claude` | Runs the Assistant on Claude through the Anthropic SDK. |
 | `ai/mcpserver` | Serves the AI tools over MCP (streamable HTTP). |
 | `ai/tools` | Holds the read-only tools an AI model can call. |
 | **broker** | |

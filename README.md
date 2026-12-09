@@ -103,7 +103,12 @@ cmd/trader/jobs.go       scheduleJobs(): every trader background job
 cmd/trader/routes.go     registerRoutes(): every /api/v1 route
 cmd/trader/migrate.go    `trader migrate up|down|status`
 cmd/trader/user.go       `trader user ...`: manage login users from the CLI
+cmd/trader/ask.go        `trader ask "question"`: ask the Assistant from the CLI
 internal/                features under <domain>/<feature>, shared infrastructure flat
+  ai/                    read-only AI: tools, MCP server, Assistant
+    claude/              Assistant on Claude (only Anthropic SDK importer)
+    mcpserver/           serves the tools over MCP at /api/v1/mcp
+    tools/               read-only tools for AI models, no MCP or provider code
   broker/                everything about broker connections
     account/             per-user broker API credentials (secret encrypted) + /api/v1/broker-accounts
     session/             broker login/callback, encrypted access token, connection status + /api/v1/broker-sessions

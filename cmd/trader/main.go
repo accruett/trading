@@ -4,6 +4,7 @@
 //	trader migrate up|down|status   manage the database schema
 //	trader version                  print build info
 //	trader user create|set-password|disable|enable|list   manage users
+//	trader ask "question"           ask the Assistant one question
 package main
 
 import (
@@ -69,8 +70,10 @@ func run() error {
 		return runMigrate(ctx, cfg, log, os.Args[2:])
 	case "user":
 		return runUser(ctx, cfg, log, os.Args[2:])
+	case "ask":
+		return runAsk(ctx, cfg, log, os.Args[2:])
 	default:
-		return fmt.Errorf("unknown command %q (want: serve | migrate | user | version)", cmd)
+		return fmt.Errorf("unknown command %q (want: serve | migrate | user | ask | version)", cmd)
 	}
 }
 

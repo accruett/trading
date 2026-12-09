@@ -27,6 +27,9 @@ var IST = mustLoadLocation("Asia/Kolkata")
 // fmt or slog.
 type SecretKey [32]byte
 
+// Secret is a string that never prints: logs and %v show [redacted].
+type Secret string
+
 // Common is shared by every binary.
 type Common struct {
 	Env        string `env:"APP_ENV" envDefault:"dev"` // dev | prod
@@ -74,9 +77,11 @@ type Engine struct {
 // Trader is the config for the trader binary.
 type Trader struct {
 	Common
-	HTTPAddr  string `env:"HTTP_ADDR" envDefault:":8080"`
-	NATSURL   string `env:"NATS_URL" envDefault:"nats://127.0.0.1:4222"` // NATS hosted by natsd
-	PublicURL string `env:"PUBLIC_URL"`                                  // the URL browsers use, no trailing slash; empty turns OAuth off
+	HTTPAddr     string `env:"HTTP_ADDR" envDefault:":8080"`
+	NATSURL      string `env:"NATS_URL" envDefault:"nats://127.0.0.1:4222"` // NATS hosted by natsd
+	PublicURL    string `env:"PUBLIC_URL"`                                  // the URL browsers use, no trailing slash; empty turns OAuth off
+	ClaudeAPIKey Secret `env:"CLAUDE_API_KEY"`                              // Anthropic API key; empty turns the Assistant off
+	ClaudeModel  string `env:"CLAUDE_MODEL" envDefault:"claude-opus-5-5"`   // chosen by evals later
 }
 
 // LoadNatsd reads the natsd config from the environment.
@@ -167,6 +172,14 @@ func (SecretKey) GoString() string { return "[redacted]" }
 
 // LogValue hides the key from slog.
 func (SecretKey) LogValue() slog.Value { return slog.StringValue("[redacted]") }
+
+func (Secret) String() string { return "[redacted]" }
+
+// GoString hides the value from %#v.
+func (Secret) GoString() string { return "[redacted]" }
+
+// LogValue hides the value from slog.
+func (Secret) LogValue() slog.Value { return slog.StringValue("[redacted]") }
 
 // IsProd reports whether APP_ENV is prod.
 func (c Common) IsProd() bool {
