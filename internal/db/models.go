@@ -8,6 +8,27 @@ import (
 	"time"
 )
 
+type AiConversation struct {
+	ID        int64
+	UserID    *int64
+	Provider  string
+	Error     *string
+	CreatedAt time.Time
+}
+
+type AiMessage struct {
+	ID             int64
+	ConversationID int64
+	Seq            int32
+	Role           string
+	Content        []byte
+	Model          *string
+	StopReason     *string
+	InputTokens    *int64
+	OutputTokens   *int64
+	CreatedAt      time.Time
+}
+
 type BrokerAccount struct {
 	ID           int64
 	UserID       int64

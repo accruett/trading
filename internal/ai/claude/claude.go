@@ -81,10 +81,25 @@ func toolParams(aiTools []tools.Tool) ([]anthropic.ToolUnionParam, error) {
 	return params, nil
 }
 
-// Ask sends one question and returns Claude's text answer.
-func (c *Client) Ask(ctx context.Context, userID int64, question string) (string, error) {
-	messages := []anthropic.MessageParam{
-		anthropic.NewUserMessage(anthropic.NewTextBlock(question)),
+// Name is the provider name saved with each conversation.
+func (c *Client) Name() string { return "claude" }
+
+// Ask answers one question, running the tools Claude asks for until it
+// gives its final answer or maxSteps API calls are used up.
+func (c *Client) Ask(ctx context.Context, userID int64, question string, save func(assistant.Message) error) (string, error) {
+	var messages []anthropic.MessageParam
+
+	add := func(param anthropic.MessageParam, reply *anthropic.Message) error {
+		messages = append(messages, param)
+		msg, err := toMessage(param, reply)
+		if err != nil {
+			return err
+		}
+		return save(msg)
+	}
+
+	if err := add(anthropic.NewUserMessage(anthropic.NewTextBlock(question)), nil); err != nil {
+		return "", err
 	}
 
 	for step := 1; step <= maxSteps; step++ {
@@ -111,13 +126,17 @@ func (c *Client) Ask(ctx context.Context, userID int64, question string) (string
 		)
 
 		// The whole reply goes back, thinking and tool calls included.
-		messages = append(messages, resp.ToParam())
+		if err := add(resp.ToParam(), resp); err != nil {
+			return "", err
+		}
 
 		switch resp.StopReason {
 		case anthropic.StopReasonEndTurn:
 			return answerText(resp), nil
 		case anthropic.StopReasonToolUse:
-			messages = append(messages, anthropic.NewUserMessage(c.runTools(ctx, userID, resp)...))
+			if err := add(anthropic.NewUserMessage(c.runTools(ctx, userID, resp)...), nil); err != nil {
+				return "", err
+			}
 		default:
 			return "", fmt.Errorf("claude stopped early: %s", resp.StopReason)
 		}
@@ -165,4 +184,22 @@ func answerText(resp *anthropic.Message) string {
 		}
 	}
 	return answer.String()
+}
+
+// toMessage turns one API message into an assistant.Message. Content is the
+// whole message as it goes to the API, so it can be sent back unchanged.
+func toMessage(param anthropic.MessageParam, reply *anthropic.Message) (assistant.Message, error) {
+	content, err := json.Marshal(param)
+	if err != nil {
+		return assistant.Message{}, fmt.Errorf("claude: encode message: %w", err)
+	}
+
+	msg := assistant.Message{Role: *param.GetRole(), Content: content}
+	if reply != nil {
+		msg.Model = reply.Model
+		msg.StopReason = string(reply.StopReason)
+		msg.InputTokens = reply.Usage.InputTokens
+		msg.OutputTokens = reply.Usage.OutputTokens
+	}
+	return msg, nil
 }

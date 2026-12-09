@@ -35,13 +35,15 @@ func runAsk(ctx context.Context, cfg config.Trader, log *slog.Logger, args []str
 		return err
 	}
 
-	aiTools := tools.All(db.New(pool), zerodha.BrokerName)
-	provider, err := newProvider(cfg, aiTools, log.With("component", "assistant"))
+	queries := db.New(pool)
+	aiTools := tools.All(queries, zerodha.BrokerName)
+	provider, err := newProvider(cfg, aiTools, log.With("component", "claude"))
 	if err != nil {
 		return err
 	}
 
-	answer, err := provider.Ask(ctx, cliUserID, args[0])
+	aiAssistant := assistant.New(provider, queries, log.With("component", "assistant"))
+	answer, err := aiAssistant.Ask(ctx, cliUserID, args[0])
 	if err != nil {
 		return err
 	}

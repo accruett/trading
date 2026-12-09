@@ -17,7 +17,7 @@ existing data may be dropped.
 For the system overview, packages, flows and data, see [docs/README.md](docs/README.md) (start there after a break).
 
 Target architecture: [fail-safe architecture](https://claude.ai/artifact/8TXHft4QtSBdwCubVW18Ch)
-and [AI layer](https://claude.ai/artifact/NAyywH5Fi1DZNt5wiLdGy2) (the MCP endpoint with OAuth login is built, not yet connected to Claude)
+and [AI layer](https://claude.ai/artifact/NAyywH5Fi1DZNt5wiLdGy2) (MCP endpoint with OAuth login connected to Claude; Assistant runs from the CLI, chat page planned)
 (owner only: the links are private and open only for the repo owner).
 
 How Claude logs in to the MCP endpoint: [OAuth 2.1 flow](docs/architecture/oauth-flow.md)
@@ -86,6 +86,7 @@ the SVG with `node docs/architecture/flow-map-export.mjs`.
 | Messaging  | NATS + JetStream, its own binary (natsd, embedded nats-server)               |
 | Scheduling | gocron v2 wrapper (IST, no overlapping runs, panic recovery)                 |
 | Logging    | `log/slog` to stdout (text in dev, JSON in prod) and as JSON to NATS (`LOGS`) |
+| AI         | official MCP Go SDK (MCP server), Anthropic Go SDK v2 (Assistant)            |
 | Config     | env vars (`caarlos0/env`), `.env` file in dev                                |
 | UI         | Angular 22 + Angular Material, built and embedded into the trader binary     |
 
@@ -106,7 +107,7 @@ cmd/trader/user.go       `trader user ...`: manage login users from the CLI
 cmd/trader/ask.go        `trader ask "question"`: ask the Assistant from the CLI
 internal/                features under <domain>/<feature>, shared infrastructure flat
   ai/                    read-only AI: tools, MCP server, Assistant
-    assistant/           Provider interface: one agent loop per AI provider
+    assistant/           Provider interface (one agent loop per AI provider), saves every conversation
     claude/              Assistant on Claude (only Anthropic SDK importer)
     mcpserver/           serves the tools over MCP at /api/v1/mcp
     tools/               read-only tools for AI models, no MCP or provider code
@@ -175,6 +176,17 @@ Personal plan has no live or historical market data)
 with redirect URL `http://localhost:8080/api/v1/broker-sessions/zerodha/callback`
 (your host in production), save its API key and secret under Settings → Brokers,
 then click Connect. Kite access tokens expire daily at 06:00 IST.
+
+To try the Assistant, put an Anthropic API key in `CLAUDE_API_KEY` in `.env`
+(not `ANTHROPIC_API_KEY`) and ask from the CLI; it uses the same read-only
+tools as MCP, and API calls are billed per token:
+
+```bash
+go run ./cmd/trader ask "is my feed up?"
+```
+
+Every conversation is saved in `ai_conversations` and `ai_messages`
+(read them with `make db-shell`).
 
 `make help` lists every target. The ones you'll use most:
 

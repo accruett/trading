@@ -155,3 +155,52 @@ func TestAnswerText(t *testing.T) {
 		t.Errorf("answerText = %q", got)
 	}
 }
+
+// TestToMessageRoundTrip checks that a saved reply decodes back into the same
+// API message, thinking signature included, so a saved conversation can be
+// sent again.
+func TestToMessageRoundTrip(t *testing.T) {
+	resp := reply(t, `[
+		{"type":"thinking","thinking":"","signature":"sig123"},
+		{"type":"text","text":"Checking."},
+		{"type":"tool_use","id":"tu_1","name":"ok","input":{"a":1}}
+	]`)
+	resp.Usage.InputTokens, resp.Usage.OutputTokens = 120, 30
+
+	msg, err := toMessage(resp.ToParam(), resp)
+	if err != nil {
+		t.Fatalf("toMessage: %v", err)
+	}
+	if msg.Role != "assistant" || msg.StopReason != "tool_use" || msg.Model != "m" ||
+		msg.InputTokens != 120 || msg.OutputTokens != 30 {
+		t.Errorf("reply fields = %+v", msg)
+	}
+
+	var back anthropic.MessageParam
+	if err := json.Unmarshal(msg.Content, &back); err != nil {
+		t.Fatalf("decode saved content: %v", err)
+	}
+	again, err := json.Marshal(back)
+	if err != nil {
+		t.Fatalf("encode again: %v", err)
+	}
+	if string(again) != string(msg.Content) {
+		t.Errorf("round trip changed the message:\n saved %s\n again %s", msg.Content, again)
+	}
+	if !strings.Contains(string(again), `"signature":"sig123"`) {
+		t.Errorf("thinking signature lost: %s", again)
+	}
+}
+
+func TestToMessageSent(t *testing.T) {
+	msg, err := toMessage(anthropic.NewUserMessage(anthropic.NewToolResultBlock("tu_1", "fine", false)), nil)
+	if err != nil {
+		t.Fatalf("toMessage: %v", err)
+	}
+	if msg.Role != "user" || msg.StopReason != "" || msg.InputTokens != 0 {
+		t.Errorf("sent message fields = %+v", msg)
+	}
+	if !strings.Contains(string(msg.Content), `"tool_use_id":"tu_1"`) {
+		t.Errorf("content = %s", msg.Content)
+	}
+}

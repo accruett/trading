@@ -69,6 +69,8 @@ erDiagram
   broker_accounts ||--o| broker_sessions : "logged in as"
   instruments ||--o{ broker_instruments : "mapped by (one per broker)"
   instruments ||--o| universe_instruments : "chosen into"
+  users ||--o{ ai_conversations : "asked (NULL: CLI)"
+  ai_conversations ||--o{ ai_messages : "seq order"
   service_heartbeats {
     text service PK
     text instance PK
@@ -147,6 +149,25 @@ erDiagram
     text msg
     jsonb attrs "every other key"
   }
+  ai_conversations {
+    bigint id PK
+    bigint user_id FK "NULL: asked from the CLI"
+    text provider "claude: messages in its API format"
+    text error "why the last run failed"
+    timestamptz created_at
+  }
+  ai_messages {
+    bigint id PK
+    bigint conversation_id FK "unique with seq"
+    integer seq "order of the messages, never created_at"
+    text role "user or assistant"
+    jsonb content "blocks as the API sent or received them"
+    text model "replies only"
+    text stop_reason "replies only"
+    bigint input_tokens "replies only"
+    bigint output_tokens "replies only"
+    timestamptz created_at
+  }
 ```
 
 | Migration                           | Adds                                                                                                                                                      |
@@ -165,6 +186,7 @@ erDiagram
 | `00012_oauth_codes`                 | `oauth_codes`: one-time OAuth codes (hash only), valid 1 minute                                                                                           |
 | `00013_oauth_tokens`                | `oauth_tokens`: one row per user + client, token hashes only                                                                                              |
 | `00014_candle_syncs`                | `candle_syncs`: up to when each instrument and timeframe was synced from the broker; written by marketd                                                   |
+| `00015_ai_conversations`            | `ai_conversations`, `ai_messages`: every Assistant conversation, one row per API message, for debugging; written by trader                                |
 
 ## NATS subjects and streams
 

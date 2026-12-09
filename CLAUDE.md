@@ -7,7 +7,8 @@ setup and deployment; this file covers the rules and workflows for changing code
 
 Algorithmic trading platform for Indian markets (Zerodha Kite). Go module
 `github.com/accruett/trading`, four binaries plus Postgres 17/TimescaleDB and an
-Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles.
+Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles,
+AI tools over MCP, the Assistant from the CLI (`trader ask`).
 
 - `cmd/natsd`: the NATS + JetStream server (`:4222`) every binary connects to;
   health is the server's own `/healthz` on `:8222`. No app logic.
@@ -24,7 +25,9 @@ Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles.
 - `internal/<domain>/<feature>`: features, grouped by business domain:
   `broker/account` (broker API credentials), `user/auth` (app login and
   sessions), `system/{heartbeat,buildinfo}` (process health and version),
-  `ai/{tools,mcpserver}` (read-only AI tools, served over MCP).
+  `ai/{tools,mcpserver}` (read-only AI tools, served over MCP),
+  `ai/{assistant,claude}` (the Assistant: saved conversations, provider
+  interface; the Claude agent loop, only Anthropic SDK importer).
   A new domain gets a directory with its first feature. The package name is
   the leaf directory name; leaf names are unique across `internal/`.
 - `docs/`: start at `docs/README.md`. `architecture/` (`overview.md` system +

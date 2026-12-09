@@ -42,6 +42,7 @@ where something comes from, start at `serve()` and follow the argument.
 | `cmd/trader/jobs.go`               | `scheduleJobs()`: every trader job                                                                               |
 | `cmd/trader/routes.go`             | `registerRoutes()`: every API route group; `brokerLogins()`: broker login factories                              |
 | `cmd/trader/migrate.go`, `user.go` | CLI: `trader migrate ...`, `trader user ...`                                                                     |
+| `cmd/trader/ask.go`                | CLI: `trader ask "question"`; `newProvider()`: the Assistant's provider (Claude)                                 |
 | `cmd/marketd/main.go`              | `serve()`: start-up, in order                                                                                    |
 | `cmd/engine/main.go`               | `serve()`: start-up, in order                                                                                    |
 | `cmd/engine/jobs.go`               | `scheduleJobs()`: every engine job                                                                               |
