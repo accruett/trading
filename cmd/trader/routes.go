@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 
+	"github.com/accruett/trading/internal/ai/assistant"
 	"github.com/accruett/trading/internal/ai/mcpserver"
 	"github.com/accruett/trading/internal/ai/tools"
 	"github.com/accruett/trading/internal/broker/account"
@@ -30,7 +31,7 @@ import (
 
 // registerRoutes mounts every feature's API under /api/v1, one line per
 // feature. /healthz and /readyz live on router itself, so they stay public.
-func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, queries *db.Queries, nc *nats.Conn, quotes *quote.Cache, log *slog.Logger) {
+func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, queries *db.Queries, nc *nats.Conn, quotes *quote.Cache, log *slog.Logger) error {
 	api := router.Group("/api/v1", auth.CrossOrigin())
 	auth.RegisterRoutes(api, queries, queries, cfg.IsProd(), time.Now)
 
@@ -48,12 +49,23 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 	sessions := session.NewStore(queries, cfg.SecretsKey.Key())
 	session.RegisterRoutes(authed, sessions, accounts, logins, cfg.IsProd(), time.Now)
 
+	aiTools := tools.All(queries, zerodha.BrokerName)
+	if cfg.ClaudeAPIKey != "" {
+		provider, err := newProvider(cfg, aiTools, log.With("component", "claude"))
+		if err != nil {
+			return err
+		}
+		assistant.RegisterRoutes(authed, assistant.New(provider, queries, log.With("component", "assistant")))
+	}
+
 	if cfg.PublicURL != "" {
 		oauth.RegisterRoutes(router, authed, queries, cfg.PublicURL, cfg.IsProd())
 		// MCP takes an OAuth access token, not the session cookie: on api, not authed.
-		mcp := mcpserver.Handler(tools.All(queries, zerodha.BrokerName), log.With("component", "mcp"))
+		mcp := mcpserver.Handler(aiTools, log.With("component", "mcp"))
 		api.Any("/mcp", gin.WrapH(oauth.RequireToken(queries, cfg.PublicURL, log)(mcp)))
 	}
+
+	return nil
 }
 
 // brokerLogins maps each broker a user can log in to onto its session.Factory.

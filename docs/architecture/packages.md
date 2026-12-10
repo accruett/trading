@@ -40,6 +40,7 @@ flowchart LR
     internal_user_auth["user/auth"]
     internal_user_oauth["user/oauth"]
   end
+  internal_ai_assistant --> internal_user_auth
   internal_ai_claude --> internal_ai_assistant
   internal_ai_claude --> internal_ai_tools
   internal_ai_eval --> internal_ai_assistant

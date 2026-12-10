@@ -1,7 +1,8 @@
 # Assistant
 
-**Trigger:** `trader ask "question"` on the command line. **Runs in:** trader
-(CLI), only when `CLAUDE_API_KEY` is set.
+**Trigger:** `trader ask "question"` on the command line, or
+`POST /api/v1/ai/ask` from a logged-in user. **Runs in:** trader (CLI or HTTP
+server), only when `CLAUDE_API_KEY` is set.
 
 ## How it works
 
@@ -43,6 +44,17 @@ leaves it. The API key is passed to the SDK explicitly from `CLAUDE_API_KEY`,
 never read from `ANTHROPIC_API_KEY`. The question and the tool results go to
 Anthropic.
 
+Over HTTP, `POST /api/v1/ai/ask` takes `{"question": "..."}` and answers
+`{"answer": "..."}` once the whole loop is done (no streaming). It runs behind
+the session login and passes the logged-in user's ID, so the conversation is
+saved for that user; the CLI saves it with `user_id` NULL. Both share one
+`Assistant`, built in `registerRoutes` from `newProvider`; the MCP server gets
+the same `tools.All` list. A failed run answers 500 with a generic message:
+the error itself is logged and saved on the conversation. When the client
+disconnects, the request context stops the loop and the conversation keeps
+the cancellation as its error, as Ctrl+C does on the CLI. `claude.New`
+failing (a tool schema that does not marshal) stops trader from starting.
+
 `toolParams` turns each `tools.Tool` into Claude's tool definition. The input
 schema goes through JSON into the SDK's schema type, so keywords the SDK has
 no field for (`additionalProperties`) still reach the API. Claude gets the same
@@ -73,18 +85,19 @@ conversation id and its total input and output tokens.
 
 ## Code path
 
-**trader (CLI)**
+**trader (CLI or HTTP)**
 
-| #   | Function      | File                                                                    | What                                                                                                            |
-| --- | ------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 1   | `runAsk`      | [`trader/ask.go`](../../../cmd/trader/ask.go)                           | Connects the DB, `tools.All` → `newProvider` → `assistant.New(...).Ask`, prints the answer.                     |
-| 1a  | `newProvider` | [`trader/ask.go`](../../../cmd/trader/ask.go)                           | Checks `CLAUDE_API_KEY`, returns `claude.New` as an `assistant.Provider`.                                       |
-| 2   | `Ask`         | [`assistant/assistant.go`](../../../internal/ai/assistant/assistant.go) | `CreateAIConversation` → `Provider.Ask` with a `save` that runs `AddAIMessage` (`toRow`); on error `saveError`. |
-| 3   | `New`         | [`claude/claude.go`](../../../internal/ai/claude/claude.go)             | `toolParams`: each tool → `anthropic.ToolParam`; tools by name for the loop.                                    |
-| 4   | `Ask`         | [`claude/claude.go`](../../../internal/ai/claude/claude.go)             | The loop: `add` (history + `toMessage` + `save`) → `Messages.New` → log line → stop reason decides.             |
-| 5   | `runTools`    | [`claude/claude.go`](../../../internal/ai/claude/claude.go)             | One `runTool` per `tool_use` block → one user message of results.                                               |
-| 6   | `runTool`     | [`claude/claude.go`](../../../internal/ai/claude/claude.go)             | `Tool.Call` → result block; failure or unknown tool → `is_error` result.                                        |
-| 7   | `answerText`  | [`claude/claude.go`](../../../internal/ai/claude/claude.go)             | Joins the text blocks of the final reply.                                                                       |
+| #   | Function      | File                                                                    | What                                                                                                                  |
+| --- | ------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 1   | `runAsk`      | [`trader/ask.go`](../../../cmd/trader/ask.go)                           | Connects the DB, `tools.All` → `newProvider` → `assistant.New(...).Ask`, prints the answer.                           |
+| 1a  | `newProvider` | [`trader/ask.go`](../../../cmd/trader/ask.go)                           | Checks `CLAUDE_API_KEY`, returns `claude.New` as an `assistant.Provider`.                                             |
+| 1b  | `ask`         | [`assistant/handler.go`](../../../internal/ai/assistant/handler.go)     | HTTP entry: checks the body, `Assistant.Ask` with `auth.CurrentUser(c).ID`, answers JSON (route in `registerRoutes`). |
+| 2   | `Ask`         | [`assistant/assistant.go`](../../../internal/ai/assistant/assistant.go) | `CreateAIConversation` → `Provider.Ask` with a `save` that runs `AddAIMessage` (`toRow`); on error `saveError`.       |
+| 3   | `New`         | [`claude/claude.go`](../../../internal/ai/claude/claude.go)             | `toolParams`: each tool → `anthropic.ToolParam`; tools by name for the loop.                                          |
+| 4   | `Ask`         | [`claude/claude.go`](../../../internal/ai/claude/claude.go)             | The loop: `add` (history + `toMessage` + `save`) → `Messages.New` → log line → stop reason decides.                   |
+| 5   | `runTools`    | [`claude/claude.go`](../../../internal/ai/claude/claude.go)             | One `runTool` per `tool_use` block → one user message of results.                                                     |
+| 6   | `runTool`     | [`claude/claude.go`](../../../internal/ai/claude/claude.go)             | `Tool.Call` → result block; failure or unknown tool → `is_error` result.                                              |
+| 7   | `answerText`  | [`claude/claude.go`](../../../internal/ai/claude/claude.go)             | Joins the text blocks of the final reply.                                                                             |
 
 ## Data
 
@@ -100,6 +113,7 @@ conversation id and its total input and output tokens.
 
 ## Gaps
 
-- No way to continue a saved conversation yet: each `trader ask` starts a new one.
+- No way to continue a saved conversation yet: each question starts a new one.
+- The HTTP answer arrives only when the whole loop is done; nothing streams.
 - Tools read with trader's own database role, not a read-only one.
 - The CLI passes user ID 0.

@@ -17,7 +17,7 @@ existing data may be dropped.
 For the system overview, packages, flows and data, see [docs/README.md](docs/README.md) (start there after a break).
 
 Target architecture: [fail-safe architecture](https://claude.ai/artifact/8TXHft4QtSBdwCubVW18Ch)
-and [AI layer](https://claude.ai/artifact/NAyywH5Fi1DZNt5wiLdGy2) (MCP endpoint with OAuth login connected to Claude; Assistant runs from the CLI, chat page planned)
+and [AI layer](https://claude.ai/artifact/NAyywH5Fi1DZNt5wiLdGy2) (MCP endpoint with OAuth login connected to Claude; Assistant runs from the CLI and `POST /api/v1/ai/ask`, chat page planned)
 (owner only: the links are private and open only for the repo owner).
 
 How Claude logs in to the MCP endpoint: [OAuth 2.1 flow](docs/architecture/oauth-flow.md)
@@ -187,8 +187,9 @@ tools as MCP, and API calls are billed per token:
 go run ./cmd/trader ask "is my feed up?"
 ```
 
-Every conversation is saved in `ai_conversations` and `ai_messages`
-(read them with `make db-shell`).
+Logged-in users can ask the same way over HTTP with `POST /api/v1/ai/ask`
+(`{"question": "..."}`). Every conversation is saved in `ai_conversations`
+and `ai_messages` (read them with `make db-shell`).
 
 `make eval` runs the Assistant against the fixed scenarios in
 `internal/ai/eval/cases/` (each tool's result is frozen in the case; no

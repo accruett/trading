@@ -28,6 +28,7 @@ in the same commit as the change.
 | `POST /oauth/token` (form; `grant_type=authorization_code` or `refresh_token`: 200 new pair, 400 `invalid_grant` / `unsupported_grant_type` / `invalid_request`; `no-store`) | public (code + PKCE, or refresh token) | `user/oauth`            |
 | `GET /api/v1/oauth/consent?<authorize query>` (client name, or 400 why refused), `POST` same query (stores a code; returns `redirect` with code and state)                   | session                                | `user/oauth`            |
 | `GET /api/v1/oauth/connections` (the user's connected apps), `DELETE /api/v1/oauth/connections/:client` (204, also when not connected); only when `PUBLIC_URL` is set        | session                                | `user/oauth`            |
+| `POST /api/v1/ai/ask` (`{"question"}` → `{"answer"}`, whole answer, new conversation each time; only when `CLAUDE_API_KEY` is set)                                           | session                                | `ai/assistant`          |
 | `/api/v1/mcp` (MCP, JSON-RPC over `POST`; only when `PUBLIC_URL` is set; 401 with `WWW-Authenticate: Bearer resource_metadata=...` without a valid token)                    | OAuth access token (`Bearer`)          | `ai/mcpserver`          |
 | anything else `GET`                                                                                                                                                          | public                                 | `ui` (embedded Angular) |
 
