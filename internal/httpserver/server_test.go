@@ -124,3 +124,34 @@ func TestBodyLimit(t *testing.T) {
 		})
 	}
 }
+
+func TestClientIP(t *testing.T) {
+	router := New(slog.New(slog.NewTextHandler(io.Discard, nil)), true, nil)
+	router.GET("/ip", func(c *gin.Context) { c.String(http.StatusOK, c.ClientIP()) })
+
+	for _, tc := range []struct {
+		name    string
+		remote  string
+		headers map[string]string
+		want    string
+	}{
+		{"direct, no proxy", "203.0.113.9:4000", nil, "203.0.113.9"},
+		{"via Caddy on loopback", "127.0.0.1:4000", map[string]string{"X-Forwarded-For": "203.0.113.9"}, "203.0.113.9"},
+		{"via Caddy on IPv6 loopback", "[::1]:4000", map[string]string{"X-Forwarded-For": "203.0.113.9"}, "203.0.113.9"},
+		{"forwarded header from a non-proxy is ignored", "203.0.113.9:4000", map[string]string{"X-Forwarded-For": "198.51.100.1"}, "203.0.113.9"},
+		{"X-Real-IP is never trusted", "127.0.0.1:4000", map[string]string{"X-Real-IP": "198.51.100.1"}, "127.0.0.1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/ip", nil)
+			req.RemoteAddr = tc.remote
+			for k, v := range tc.headers {
+				req.Header.Set(k, v)
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if got := rec.Body.String(); got != tc.want {
+				t.Errorf("ClientIP = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

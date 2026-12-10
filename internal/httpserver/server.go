@@ -26,7 +26,11 @@ func New(log *slog.Logger, prod bool, ui http.Handler, checks ...Check) *gin.Eng
 		gin.SetMode(gin.ReleaseMode)
 	}
 	router := gin.New()
-	_ = router.SetTrustedProxies(nil) // not behind a proxy: ClientIP is the socket address
+	// In prod Caddy proxies trader on loopback and sets X-Forwarded-For to the
+	// client's address, so trust that header only from loopback. X-Real-IP is
+	// not trusted: Caddy passes it through from the client unchanged.
+	_ = router.SetTrustedProxies([]string{"127.0.0.1", "::1"}) // fixed valid IPs: cannot fail
+	router.RemoteIPHeaders = []string{"X-Forwarded-For"}
 	router.Use(recovery(log), requestLogger(log), limitBody)
 
 	router.GET("/healthz", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
