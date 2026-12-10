@@ -407,3 +407,77 @@ a.button {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+// Rendered markdown (ui/markdown): the Assistant's answers. Global, because
+// component styles don't reach HTML inserted with [innerHTML].
+.markdown {
+  overflow-wrap: anywhere;
+  > :first-child {
+    margin-top: 0;
+  }
+  > :last-child {
+    margin-bottom: 0;
+  }
+  p,
+  ul,
+  ol,
+  pre,
+  table {
+    margin: 0 0 10px;
+  }
+  ul,
+  ol {
+    padding-left: 20px;
+  }
+  li + li {
+    margin-top: 3px;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    margin: 14px 0 6px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  code {
+    font: 12.5px var(--mono);
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+  }
+  pre {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    overflow-x: auto;
+    code {
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+  }
+  table {
+    display: block; // scrolls sideways in a narrow panel instead of overflowing it
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th,
+  td {
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    white-space: nowrap; // long cells (log messages) wrap; headers stay on one line
+    background: var(--surface-2);
+    font-weight: 600;
+  }
+  a {
+    color: var(--accent);
+  }
+}

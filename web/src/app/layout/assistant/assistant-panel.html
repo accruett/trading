@@ -37,7 +37,7 @@
   @for (ex of exchanges(); track $index) {
     <p class="question">{{ ex.question }}</p>
     @if (ex.answer !== undefined) {
-      <p class="answer">{{ ex.answer || 'No answer.' }}</p>
+      <div class="answer markdown" [innerHTML]="ex.answer || 'No answer.' | markdown"></div>
     }
     @if (ex.error) {
       <p class="error" role="alert">{{ ex.error }}</p>

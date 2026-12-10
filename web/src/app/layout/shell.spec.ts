@@ -22,48 +22,55 @@ describe('Shell: the Assistant', () => {
   const panel = () => el.querySelector('app-assistant-panel');
   const button = () => el.querySelector('button.ask') as HTMLButtonElement | null;
 
+  /** Renders, then waits for the panel's @defer block to load. */
+  async function settle(): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
   /** Presses a key on the page, as the user would anywhere. */
-  function press(key: string, mods: KeyboardEventInit = {}): KeyboardEvent {
+  async function press(key: string, mods: KeyboardEventInit = {}): Promise<KeyboardEvent> {
     const event = new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true, ...mods });
     document.dispatchEvent(event);
-    fixture.detectChanges();
+    await settle();
     return event;
   }
 
-  it('shows the button and no panel at first; the button opens the panel', () => {
+  it('shows the button and no panel at first; the button opens the panel', async () => {
     expect(panel()).toBeNull();
     button()!.click();
-    fixture.detectChanges();
+    await settle();
     expect(panel()).not.toBeNull();
     expect(button()).toBeNull();
   });
 
-  it('toggles the panel with Ctrl+K and ⌘K, keeping the browser away from its own Ctrl+K', () => {
-    const event = press('k', { ctrlKey: true });
+  it('toggles the panel with Ctrl+K and ⌘K, keeping the browser away from its own Ctrl+K', async () => {
+    const event = await press('k', { ctrlKey: true });
     expect(panel()).not.toBeNull();
     expect(event.defaultPrevented).toBe(true);
-    press('k', { metaKey: true });
+    await press('k', { metaKey: true });
     expect(panel()).toBeNull();
   });
 
-  it('closes the panel on Esc and on its close button', () => {
-    press('k', { ctrlKey: true });
-    press('Escape');
+  it('closes the panel on Esc and on its close button', async () => {
+    await press('k', { ctrlKey: true });
+    await press('Escape');
     expect(panel()).toBeNull();
 
-    press('k', { ctrlKey: true });
+    await press('k', { ctrlKey: true });
     (panel()!.querySelector('button.icon') as HTMLButtonElement).click();
-    fixture.detectChanges();
+    await settle();
     expect(panel()).toBeNull();
     expect(button()).not.toBeNull();
   });
 
-  it('leaves the panel open on an Esc a Material select or autocomplete already handled', () => {
-    press('k', { ctrlKey: true });
+  it('leaves the panel open on an Esc a Material select or autocomplete already handled', async () => {
+    await press('k', { ctrlKey: true });
     const esc = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
     esc.preventDefault();
     document.dispatchEvent(esc);
-    fixture.detectChanges();
+    await settle();
     expect(panel()).not.toBeNull();
   });
 });

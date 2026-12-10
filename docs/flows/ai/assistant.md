@@ -60,9 +60,16 @@ shell shows a floating button bottom-right on every page, and the button or
 Ctrl+K (⌘K) opens the panel on the right, 30% of the screen wide (at least
 360px). Esc or Ctrl+K closes it. Enter sends, Shift+Enter is a new line;
 suggestion chips ask a question at once. The panel lists this session's
-questions and answers as plain text (Claude's markdown shows raw) and
-`core/assistant`'s `ask` waits for the whole answer, with the progress bar
-showing. The list lives in the panel: it survives page changes, since the
+questions (plain text, as typed) and answers, and `core/assistant`'s `ask`
+waits for the whole answer, with the progress bar showing. Answers go through
+the `markdown` pipe (`ui/markdown`, the `marked` library, GitHub-flavoured,
+`breaks: true` so plain-text answers keep their line breaks) into
+`[innerHTML]`, where Angular's sanitizer removes scripts, event handlers and
+`javascript:` links. Their styles are the global `.markdown` block in
+`styles.scss`, since component styles do not reach `[innerHTML]`. The panel's
+code and `marked` are a `@defer` chunk, downloaded the first time the panel
+opens, so they are not in the first download; each open still creates a new
+panel. The list lives in the panel: it survives page changes, since the
 shell stays, and is gone when the panel closes. Each question is still its own
 conversation on the server, so Claude does not see the earlier ones.
 Closing the panel while a question runs cancels the request, so trader
@@ -119,6 +126,7 @@ conversation id and its total input and output tokens.
 | 1   | `toggleAssistant` | [`layout/shell.ts`](../../../web/src/app/layout/shell.ts)                                         | Ctrl+K / ⌘K or the floating button opens the panel; Esc (`closeOverlays`) closes it.                   |
 | 2   | `ask`             | [`layout/assistant/assistant-panel.ts`](../../../web/src/app/layout/assistant/assistant-panel.ts) | Adds the question to `exchanges`, calls `AssistantService.ask`, `finish` fills in the answer or error. |
 | 3   | `ask`             | [`core/assistant/assistant.service.ts`](../../../web/src/app/core/assistant/assistant.service.ts) | `POST /api/v1/ai/ask`, returns the answer text.                                                        |
+| 4   | `transform`       | [`ui/markdown/markdown.pipe.ts`](../../../web/src/app/ui/markdown/markdown.pipe.ts)               | The answer's markdown → HTML for `[innerHTML]` (sanitized there).                                      |
 
 ## Data
 
@@ -136,6 +144,5 @@ conversation id and its total input and output tokens.
 
 - No way to continue a saved conversation yet: each question starts a new one.
 - The HTTP answer arrives only when the whole loop is done; nothing streams.
-- The panel shows answers as plain text: Claude's markdown (`**bold**`, lists) shows raw.
 - Tools read with trader's own database role, not a read-only one.
 - The CLI passes user ID 0.

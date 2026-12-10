@@ -60,7 +60,10 @@
   <router-outlet />
 </main>
 @if (assistantOpen()) {
-  <app-assistant-panel (closed)="assistantOpen.set(false)" />
+  <!-- Loaded on first open: the panel and marked stay out of the first download. -->
+  @defer (on immediate) {
+    <app-assistant-panel (closed)="assistantOpen.set(false)" />
+  }
 } @else {
   <button
     type="button"

@@ -14,6 +14,7 @@ import { finalize } from 'rxjs';
 
 import { AssistantService } from '../../core/assistant/assistant.service';
 import { apiError } from '../../ui/api-error';
+import { MarkdownPipe } from '../../ui/markdown/markdown.pipe';
 
 /** One question of this panel session and what came back. */
 interface Exchange {
@@ -31,6 +32,7 @@ interface Exchange {
   templateUrl: './assistant-panel.html',
   styleUrl: './assistant-panel.scss',
   host: { role: 'complementary', 'aria-label': 'Assistant' },
+  imports: [MarkdownPipe],
 })
 export class AssistantPanel {
   readonly closed = output<void>();

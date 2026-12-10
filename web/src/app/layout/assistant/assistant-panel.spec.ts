@@ -59,6 +59,31 @@ describe('AssistantPanel', () => {
     expect(text('.thinking')).toEqual([]);
   });
 
+  it('renders the answer as markdown, without scripts or event handlers', () => {
+    type('are all services up?');
+    http.expectOne(ASK).flush({
+      answer: '- **marketd**: up\n\n<script>alert(1)</script><img src="x" onerror="alert(1)">',
+    });
+    fixture.detectChanges();
+    const answer = el.querySelector('.answer') as HTMLElement;
+    expect(answer.querySelector('li strong')?.textContent).toBe('marketd');
+    expect(answer.querySelector('script')).toBeNull();
+    expect(answer.querySelector('img')).toBeNull();
+  });
+
+  it('keeps target on links after sanitizing, so they open in a new tab', () => {
+    type('docs?');
+    http.expectOne(ASK).flush({ answer: '[Kite](https://kite.trade)' });
+    fixture.detectChanges();
+    expect(el.querySelector('.answer a')?.getAttribute('target')).toBe('_blank');
+  });
+
+  it('shows the question as typed, never as markdown', () => {
+    type('is **this** bold?');
+    expect(text('.question')).toEqual(['is **this** bold?']);
+    http.expectOne(ASK).flush({ answer: 'No.' });
+  });
+
   it('keeps Shift+Enter as a new line and never sends an empty question', () => {
     type('line one', 'Enter', true);
     type('   ');

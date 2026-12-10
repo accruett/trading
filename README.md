@@ -88,7 +88,7 @@ the SVG with `node docs/architecture/flow-map-export.mjs`.
 | Logging    | `log/slog` to stdout (text in dev, JSON in prod) and as JSON to NATS (`LOGS`) |
 | AI         | official MCP Go SDK (MCP server), Anthropic Go SDK v2 (Assistant)            |
 | Config     | env vars (`caarlos0/env`), `.env` file in dev                                |
-| UI         | Angular 22 + Angular Material, built and embedded into the trader binary     |
+| UI         | Angular 22 + Material, marked (answers), embedded in trader                  |
 
 ## Layout
 
