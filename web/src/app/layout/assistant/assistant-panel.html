@@ -1,0 +1,90 @@
+<header>
+  <span class="mark" aria-hidden="true">
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" />
+    </svg>
+  </span>
+  <div class="title">
+    <strong>Assistant</strong>
+    <span>Read-only · same tools as MCP</span>
+  </div>
+  <button type="button" class="icon" aria-label="Close the Assistant" (click)="closed.emit()">
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      aria-hidden="true"
+    >
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  </button>
+</header>
+
+<div class="thread" #thread>
+  @for (ex of exchanges(); track $index) {
+    <p class="question">{{ ex.question }}</p>
+    @if (ex.answer !== undefined) {
+      <p class="answer">{{ ex.answer || 'No answer.' }}</p>
+    }
+    @if (ex.error) {
+      <p class="error" role="alert">{{ ex.error }}</p>
+    }
+  } @empty {
+    <div class="empty">
+      <p>
+        Ask about the feed, services, logs or candles. Each question starts fresh: earlier ones are
+        not remembered yet.
+      </p>
+      <div class="chips">
+        @for (s of suggestions; track s) {
+          <button type="button" class="chip" (click)="ask(s)">{{ s }}</button>
+        }
+      </div>
+    </div>
+  }
+  @if (asking()) {
+    <p class="thinking">Thinking…</p>
+  }
+</div>
+
+<form class="composer" (submit)="$event.preventDefault(); send()">
+  <label for="assistant-question" class="visually-hidden">Question</label>
+  <textarea
+    #input
+    id="assistant-question"
+    rows="2"
+    placeholder="Ask about the feed, logs, candles…"
+    [value]="question()"
+    (input)="question.set(input.value)"
+    (keydown)="onKeydown($event)"
+  ></textarea>
+  <button type="submit" class="send" aria-label="Send" [disabled]="asking() || !question().trim()">
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  </button>
+</form>
+<p class="keys"><kbd>Enter</kbd> send · <kbd>Shift Enter</kbd> new line · <kbd>Esc</kbd> close</p>

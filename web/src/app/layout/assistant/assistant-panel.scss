@@ -1,0 +1,161 @@
+:host {
+  // Over the page, under the progress bar (10) and the phone drawer (20).
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 8;
+  // 30% of the screen, at least 360px, and never wider than the screen (phones).
+  width: min(max(30vw, 360px), 100vw);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: -12px 0 32px rgb(20 32 49 / 10%);
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 12px 12px 16px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.title {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+}
+button.icon {
+  min-height: 36px;
+  width: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+button.icon:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.thread {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.answer {
+  margin: 0;
+  white-space: pre-wrap; // Claude's line breaks and lists, until markdown is rendered
+}
+.thinking {
+  margin: 0;
+  color: var(--muted);
+}
+.question {
+  align-self: flex-end;
+  max-width: 85%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--accent);
+  color: var(--accent-text);
+  white-space: pre-wrap;
+}
+.error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.empty {
+  color: var(--muted);
+  p {
+    margin: 0 0 12px;
+  }
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+button.chip {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+button.chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0 16px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.composer:focus-within {
+  border-color: var(--accent);
+}
+textarea {
+  flex: 1;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  color: var(--text);
+  font: 14px/1.5 var(--font);
+}
+button.send {
+  width: 40px;
+  padding: 0;
+  border-radius: 10px;
+}
+.keys {
+  margin: 8px 16px 14px;
+  font-size: 11px;
+  color: var(--muted);
+}
+kbd {
+  font: 11px var(--mono);
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text-2);
+}
+// Read by screen readers, not shown.
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

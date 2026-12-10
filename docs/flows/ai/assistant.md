@@ -1,7 +1,7 @@
 # Assistant
 
 **Trigger:** `trader ask "question"` on the command line, or
-`POST /api/v1/ai/ask` from a logged-in user. **Runs in:** trader (CLI or HTTP
+`POST /api/v1/ai/ask` from a logged-in user (the UI's Assistant panel). **Runs in:** trader (CLI or HTTP
 server), only when `CLAUDE_API_KEY` is set.
 
 ## How it works
@@ -55,6 +55,19 @@ disconnects, the request context stops the loop and the conversation keeps
 the cancellation as its error, as Ctrl+C does on the CLI. `claude.New`
 failing (a tool schema that does not marshal) stops trader from starting.
 
+In the UI the Assistant is a panel (`layout/assistant`), not a page: the
+shell shows a floating button bottom-right on every page, and the button or
+Ctrl+K (⌘K) opens the panel on the right, 30% of the screen wide (at least
+360px). Esc or Ctrl+K closes it. Enter sends, Shift+Enter is a new line;
+suggestion chips ask a question at once. The panel lists this session's
+questions and answers as plain text (Claude's markdown shows raw) and
+`core/assistant`'s `ask` waits for the whole answer, with the progress bar
+showing. The list lives in the panel: it survives page changes, since the
+shell stays, and is gone when the panel closes. Each question is still its own
+conversation on the server, so Claude does not see the earlier ones.
+Closing the panel while a question runs cancels the request, so trader
+stops the loop (the conversation keeps the cancellation as its error).
+
 `toolParams` turns each `tools.Tool` into Claude's tool definition. The input
 schema goes through JSON into the SDK's schema type, so keywords the SDK has
 no field for (`additionalProperties`) still reach the API. Claude gets the same
@@ -99,6 +112,14 @@ conversation id and its total input and output tokens.
 | 6   | `runTool`     | [`claude/claude.go`](../../../internal/ai/claude/claude.go)             | `Tool.Call` → result block; failure or unknown tool → `is_error` result.                                              |
 | 7   | `answerText`  | [`claude/claude.go`](../../../internal/ai/claude/claude.go)             | Joins the text blocks of the final reply.                                                                             |
 
+**web (Angular)**
+
+| #   | Function          | File                                                                                              | What                                                                                                   |
+| --- | ----------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 1   | `toggleAssistant` | [`layout/shell.ts`](../../../web/src/app/layout/shell.ts)                                         | Ctrl+K / ⌘K or the floating button opens the panel; Esc (`closeOverlays`) closes it.                   |
+| 2   | `ask`             | [`layout/assistant/assistant-panel.ts`](../../../web/src/app/layout/assistant/assistant-panel.ts) | Adds the question to `exchanges`, calls `AssistantService.ask`, `finish` fills in the answer or error. |
+| 3   | `ask`             | [`core/assistant/assistant.service.ts`](../../../web/src/app/core/assistant/assistant.service.ts) | `POST /api/v1/ai/ask`, returns the answer text.                                                        |
+
 ## Data
 
 - Reads what the tools read: see the [MCP server](mcp.md#data).
@@ -115,5 +136,6 @@ conversation id and its total input and output tokens.
 
 - No way to continue a saved conversation yet: each question starts a new one.
 - The HTTP answer arrives only when the whole loop is done; nothing streams.
+- The panel shows answers as plain text: Claude's markdown (`**bold**`, lists) shows raw.
 - Tools read with trader's own database role, not a read-only one.
 - The CLI passes user ID 0.

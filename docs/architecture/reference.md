@@ -59,6 +59,10 @@ shell, one route per sidebar entry in
 Every other entry (strategies, orders, positions,
 backtests, kill switch, traces) has no page yet and opens `ui/planned`.
 
+The Assistant has no route: `layout/assistant` is a panel on the right of
+every shell page, opened by the floating button or Ctrl+K (⌘K) and closed by
+Esc. It calls `POST /api/v1/ai/ask`.
+
 ## Tables (`internal/db/migrations`)
 
 ```mermaid

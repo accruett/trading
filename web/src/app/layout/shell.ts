@@ -2,11 +2,13 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 
 import { AuthService } from '../core/auth/auth.service';
 import { ProgressService } from '../core/progress/progress';
+import { AssistantPanel } from './assistant/assistant-panel';
 import { NAV } from './nav';
 
 /**
@@ -15,10 +17,22 @@ import { NAV } from './nav';
  */
 @Component({
   selector: 'app-shell',
-  imports: [NgTemplateOutlet, RouterOutlet, RouterLink, RouterLinkActive, MatProgressBarModule],
+  imports: [
+    NgTemplateOutlet,
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    MatProgressBarModule,
+    AssistantPanel,
+    MatTooltipModule,
+  ],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
-  host: { '(document:keydown.escape)': 'menuOpen.set(false)' },
+  host: {
+    '(document:keydown.escape)': 'closeOverlays($event)',
+    '(document:keydown.control.k)': 'toggleAssistant($event)',
+    '(document:keydown.meta.k)': 'toggleAssistant($event)',
+  },
 })
 export class Shell {
   protected readonly auth = inject(AuthService);
@@ -27,6 +41,8 @@ export class Shell {
   protected readonly loggingOut = signal(false);
   /** The drawer on narrow screens; ignored by the always-visible sidebar on wide ones. */
   protected readonly menuOpen = signal(false);
+  /** The Assistant panel; it stays open while the user moves between pages. */
+  protected readonly assistantOpen = signal(false);
   private readonly router = inject(Router);
 
   constructor() {
@@ -37,6 +53,21 @@ export class Shell {
         takeUntilDestroyed(),
       )
       .subscribe(() => this.menuOpen.set(false));
+  }
+
+  /** Esc closes whatever is over the page: the phone drawer and the Assistant. */
+  protected closeOverlays(event: Event): void {
+    if (event.defaultPrevented) {
+      return; // a Material select or autocomplete already closed itself on this Esc
+    }
+    this.menuOpen.set(false);
+    this.assistantOpen.set(false);
+  }
+
+  /** Ctrl+K (⌘K on a Mac) opens or closes the Assistant from any page. */
+  protected toggleAssistant(event: Event): void {
+    event.preventDefault(); // otherwise the browser focuses its own search bar
+    this.assistantOpen.update((open) => !open);
   }
 
   logout(): void {
