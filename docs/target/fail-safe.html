@@ -1,0 +1,639 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Accruett Fail-Safe Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+/* Layout: one reading column, a deployment diagram with a v1/target toggle, then failure
+   tables. Same process colours as the first architecture page: marketd teal, engine copper,
+   trader cobalt, guardian red (last line of defence), infrastructure slate. */
+:root{
+  --bg:#F2F4F7; --surface:#FFFFFF; --ink:#142031; --muted:#556275; --line:#D3DAE4;
+  --mkt:#0B7A75; --eng:#B0521B; --trd:#2C55C9; --grd:#B83246; --bt:#6A4CB8; --infra:#4A5A70;
+  --edge:#7A8698; --hl:#D9480F;
+  --ok:#1F8A4C; --warn:#A86A12; --bad:#C23B3B;
+  --f-display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0D131B; --surface:#141C27; --ink:#E3E9F1; --muted:#97A4B6; --line:#283445;
+  --mkt:#3CC2B9; --eng:#F08A4B; --trd:#7E9CFF; --grd:#FF6B82; --bt:#AC8EFF; --infra:#8FA0B8;
+  --edge:#6F7C8F; --hl:#FF8A4C;
+  --ok:#4CC57E; --warn:#E0A643; --bad:#F06B6B; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0D131B; --surface:#141C27; --ink:#E3E9F1; --muted:#97A4B6; --line:#283445;
+  --mkt:#3CC2B9; --eng:#F08A4B; --trd:#7E9CFF; --grd:#FF6B82; --bt:#AC8EFF; --infra:#8FA0B8;
+  --edge:#6F7C8F; --hl:#FF8A4C;
+  --ok:#4CC57E; --warn:#E0A643; --bad:#F06B6B; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:56px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:clamp(30px,4.4vw,44px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:26px;font-weight:600}
+h3{font-size:17px;font-weight:600}
+p{margin:0;max-width:70ch}
+code{font-family:var(--f-mono);font-size:.86em}
+a{color:var(--trd)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--hl);outline-offset:2px}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+section{display:flex;flex-direction:column;gap:18px}
+header{display:flex;flex-direction:column;gap:14px}
+.lede{font-size:17px}
+.sub{color:var(--muted)}
+
+.rule{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--grd);border-radius:6px;padding:14px 18px;display:flex;flex-direction:column;gap:6px;max-width:90ch}
+.rule b{font-family:var(--f-display);font-size:19px;font-weight:600}
+
+.rank{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.rank div{border-top:3px solid var(--c);padding-top:10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.rank b{font-family:var(--f-display);font-size:17px;font-weight:600}
+.rank span{font-size:14px;color:var(--muted)}
+.rank em{font-style:normal;font-family:var(--f-mono);font-size:11.5px;color:var(--c);text-transform:uppercase;letter-spacing:.06em}
+
+.toggle{display:flex;flex-wrap:wrap;gap:8px}
+.toggle button{font:500 13px var(--f-body);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;cursor:pointer}
+.toggle button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.caption{color:var(--ink);border-left:3px solid var(--hl);padding:2px 0 2px 12px;max-width:90ch;min-height:3.2em}
+.diagram{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px}
+.diagram svg{display:block;min-width:940px;width:100%;height:auto}
+svg text{font-family:var(--f-body);fill:var(--ink)}
+svg .t{font-size:12.5px;font-weight:600}
+svg .s{font-size:10.5px;fill:var(--muted)}
+svg .ht{font-family:var(--f-display);font-size:18px;font-weight:700}
+svg .hs{font-size:11px;fill:var(--muted)}
+svg .mono{font-family:var(--f-mono);font-size:10.5px;fill:var(--muted)}
+svg .el{font-size:10.5px;fill:var(--muted);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+svg .edge{fill:none;stroke:var(--edge);stroke-width:1.4;stroke-dasharray:4 3}
+svg .arrow{fill:var(--edge)}
+svg g{transition:opacity .2s}
+svg .ghost{opacity:.28}
+svg .gone{display:none}
+@media (prefers-reduced-motion:reduce){svg g{transition:none}}
+
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-family:var(--f-mono);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:500;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600;white-space:nowrap}
+.pill{display:inline-block;font:500 11px var(--f-mono);padding:1px 7px;border-radius:3px;border:1px solid currentColor;margin-right:6px;white-space:nowrap}
+.safe{color:var(--ok)} .deg{color:var(--warn)} .risk{color:var(--bad)}
+
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px}
+.cols>div{display:flex;flex-direction:column;gap:12px;min-width:0}
+ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px;max-width:70ch}
+.steps{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{font:500 12.5px var(--f-mono);padding:5px 10px;border-radius:4px;background:var(--surface);border:1px solid var(--line)}
+.chip.c-mkt{border-color:var(--mkt);color:var(--mkt)} .chip.c-eng{border-color:var(--eng);color:var(--eng)} .chip.c-inf{border-color:var(--infra);color:var(--infra)} .chip.c-ok{border-color:var(--ok);color:var(--ok)} .chip.c-grd{border-color:var(--grd);color:var(--grd)}
+.arr{color:var(--muted);font-family:var(--f-mono)}
+.steplabel{font-family:var(--f-mono);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);width:100%}
+
+pre{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 16px;overflow-x:auto;font:13px/1.55 var(--f-mono);color:var(--ink)}
+pre .c{color:var(--muted)} pre .k{color:var(--trd)}
+
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.box{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.box h3{font-size:20px}
+.box li b{font-weight:600}
+
+.note{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:6px;padding:12px 16px;font-size:14px;max-width:90ch}
+
+/* host A service map */
+svg .pt{font-family:var(--f-display);font-size:18px;font-weight:700}
+svg .ps{font-size:10.5px;fill:var(--muted)}
+svg .e path{fill:none;stroke:var(--edge);stroke-width:1.4}
+svg .e.dash path{stroke-dasharray:4 3}
+svg .arrow-hl{fill:var(--hl)}
+svg .dim{opacity:.13}
+svg .e.on path{stroke:var(--hl);stroke-width:2.2}
+svg .e.on text{fill:var(--hl)}
+.procs{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+.proc{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.proc h3{color:var(--c);font-size:21px}
+.proc dl{margin:0;display:grid;grid-template-columns:5.6em 1fr;gap:6px 12px;font-size:14px}
+.proc dt{font-family:var(--f-mono);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding-top:2px}
+.proc dd{margin:0;min-width:0}
+</style>
+
+<div class="wrap">
+
+<header>
+  <span class="eyebrow">accruett/trading · fail-safe design · follows the target architecture page</span>
+  <h1>Built to fail safe, one instance first</h1>
+  <p class="lede">v1 runs one instance of each service on one host. The failure behaviour is in place from day one: leases, fencing, persist-before-send, stops resting at the broker, and a guardian. Adding a second instance later is a deployment change, not a redesign.</p>
+  <div class="rule">
+    <b>Every failure falls back to: no new entries, and open positions stay protected.</b>
+    <span class="sub">A failure may cost an opportunity. It must never leave a position unmanaged or double an order.</span>
+  </div>
+</header>
+
+<section>
+  <span class="eyebrow">What a failure costs</span>
+  <h2>Rank failures by money at risk</h2>
+  <div class="rank">
+    <div style="--c:var(--warn)"><em>bad, safe</em><b>marketd down</b><span>No data, so the engine blocks entries. Missed trades, nothing lost.</span></div>
+    <div style="--c:var(--bad)"><em>dangerous</em><b>engine down with open positions</b><span>Nothing manages exits. Stops resting at the broker cover this.</span></div>
+    <div style="--c:var(--grd)"><em>worst</em><b>two engines think they lead</b><span>Doubled orders. Fencing on the order insert makes it impossible.</span></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">Deployment</span>
+  <h2>One host now, three later</h2>
+  <div class="toggle" role="group" aria-label="Deployment stage">
+    <button type="button" id="s-v1" data-stage="v1" aria-pressed="true">v1 · one host</button>
+    <button type="button" id="s-target" data-stage="target" aria-pressed="false">Target · three hosts</button>
+  </div>
+  <p class="caption" id="caption"></p>
+  <div class="diagram"><svg id="dep" viewBox="0 0 1200 640" role="img" aria-label="Deployment diagram showing host A in v1 and hosts B and C added later"></svg></div>
+</section>
+
+<section id="host-a">
+  <span class="eyebrow">Inside host A · v1</span>
+  <h2>Every service and what runs in it</h2>
+  <div class="toggle" role="group" aria-label="Highlight a flow">
+    <button type="button" id="h-all" data-flow="all" aria-pressed="true">Everything</button>
+    <button type="button" id="h-ticks" data-flow="ticks" aria-pressed="false">Live ticks + candles</button>
+    <button type="button" id="h-orders" data-flow="orders" aria-pressed="false">Orders</button>
+    <button type="button" id="h-safety" data-flow="safety" aria-pressed="false">Guardian + kill switch</button>
+    <button type="button" id="h-backtest" data-flow="backtest" aria-pressed="false">Backtest</button>
+    <button type="button" id="h-data" data-flow="data" aria-pressed="false">Instruments + history</button>
+    <button type="button" id="h-observe" data-flow="observe" aria-pressed="false">Logs + live view</button>
+  </div>
+  <p class="caption" id="hcaption"></p>
+  <div class="diagram"><svg id="hosta" viewBox="0 0 1200 700" role="img" aria-label="Host A: marketd, engine, guardian and trader with their components, NATS and Postgres"></svg></div>
+
+  <div class="procs">
+    <div class="proc" style="--c:var(--mkt)">
+      <h3>marketd</h3>
+      <dl>
+        <dt>Owns</dt><dd>The Zerodha feed (a backup feed from another broker is yet to come), the feed check, the only candle builder (closed bars + forming bar), instrument sync from Zerodha into platform ids, after-close history sync, feed status, JetStream stream definitions.</dd>
+        <dt>Talks to</dt><dd>Zerodha Kite (websockets + REST for instruments and history). Connects to natsd as a client like every other service, and is still the only one that defines streams. Publishes ticks, candles and feed status. Writes instruments, broker_instruments, candles (directly, from the builder) and feed_status.</dd>
+        <dt>Deploy</dt><dd>Outside market hours.</dd>
+        <dt>Restart</dt><dd>Takes the marketd lease, reconnects the feed and resumes publishing. The after-close history sync repairs the gap.</dd>
+        <dt>If hung</dt><dd>The engine sees stale ticks and blocks entries. The lease expires, so a standby can take over later.</dd>
+      </dl>
+    </div>
+    <div class="proc" style="--c:var(--eng)">
+      <h3>engine</h3>
+      <dl>
+        <dt>Owns</dt><dd>Strategy runtime (live + paper, one actor per deployment with its own queue and panic recovery), candle cache, input log, risk gate, OMS, the Kite order gateway with order updates, positions, reconciler.</dd>
+        <dt>Talks to</dt><dd>NATS in: candles, ticks, commands. NATS out: inputs to ENGINE_INPUT, order and strategy events. Brokers: orders out, order updates in, from the static IP. Writes orders, order_events, fills, positions, renews the engine lease.</dd>
+        <dt>Deploy</dt><dd>Outside market hours.</dd>
+        <dt>Restart</dt><dd>Takes the lease (epoch + 1), loads orders and positions, reconciles every account, fills the cache from Postgres (closed bars) and the latest candle per subject from the SNAPSHOT stream, then resumes strategies.</dd>
+        <dt>If hung</dt><dd>Its lease expires, and the fenced order insert stops it sending. The guardian alerts and can cancel and exit.</dd>
+      </dl>
+    </div>
+    <div class="proc" style="--c:var(--grd)">
+      <h3>guardian</h3>
+      <dl>
+        <dt>Owns</dt><dd>Lease watcher, kill switch executor, two emergency actions (cancel all, exit all), its own broker sessions, alerts.</dd>
+        <dt>Talks to</dt><dd>Postgres only for its decisions: leases, positions, kill_switches. Brokers for emergency actions. It doesn't depend on NATS.</dd>
+        <dt>Deploy</dt><dd>Rarely. It's the smallest and most reviewed code in the repo.</dd>
+        <dt>Restart</dt><dd>Stateless. Re-reads leases and kill switches and carries on.</dd>
+        <dt>If hung</dt><dd>Its pings to the dead-man monitor stop and you are paged. Broker stops still hold positions.</dd>
+      </dl>
+    </div>
+    <div class="proc" style="--c:var(--trd)">
+      <h3>trader</h3>
+      <dl>
+        <dt>Owns</dt><dd>REST API, embedded UI, auth and broker accounts, migrations, the live view (SSE), commands to the engine, audit and P&amp;L views, the kill switch button, the backtest pool (CPU-capped in v1).</dd>
+        <dt>Talks to</dt><dd>Browsers over HTTPS + SSE. NATS: request/reply commands to the engine, subscribes to events. Writes users, strategy_deployments, risk_limits, kill_switches, backtest_runs.</dd>
+        <dt>Deploy</dt><dd>Any time.</dd>
+        <dt>Restart</dt><dd>Browsers reconnect. Nothing trading stops. A kill switch already written to Postgres stays in force.</dd>
+        <dt>If hung</dt><dd>No UI. Trading continues. The kill switch is still reachable from the CLI, which writes the same row.</dd>
+      </dl>
+    </div>
+    <div class="proc" style="--c:var(--infra)">
+      <h3>NATS</h3>
+      <dl>
+        <dt>Holds</dt><dd>Core subjects for ticks, feed status, commands and system events. The SNAPSHOT stream (built) keeps the last few full candles per subject, on disk. ENGINE_INPUT, order and strategy events will be on disk too. Candles reach Postgres directly from marketd, not through a stream.</dd>
+        <dt>Runs as</dt><dd>A standalone server, natsd (built), not embedded in marketd. A marketd deploy or crash then never takes the bus down with it. JetStream storage isn't tied to the feed process, and a standby marketd or a 3-node cluster can be added without moving the bus.</dd>
+        <dt>Deploy</dt><dd>Its own systemd unit and config file. Upgraded on purpose, outside market hours, never as a side effect of a marketd release.</dd>
+        <dt>If down</dt><dd>The engine reads candles from Postgres instead, a few seconds behind. systemd restarts it and the disk streams, SNAPSHOT included, survive.</dd>
+      </dl>
+    </div>
+    <div class="proc" style="--c:var(--infra)">
+      <h3>Postgres + TimescaleDB</h3>
+      <dl>
+        <dt>Holds</dt><dd>Everything durable, including leases and kill_switches. One writer per table. Synchronous commit for orders.</dd>
+        <dt>Backups</dt><dd>WAL archive + daily base backup with another provider, restore tested.</dd>
+        <dt>If down</dt><dd>No new orders, because persist-before-send can't commit. Exits rely on broker stops.</dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">Day one vs later</span>
+  <h2>What v1 must already have</h2>
+  <div class="split">
+    <div class="box" style="--c:var(--grd)">
+      <h3>In v1, even with one instance</h3>
+      <ul class="plain">
+        <li><b>Protective stop at the broker</b> after every entry fill. It holds the position when everything of ours is down.</li>
+        <li><b>Persist-before-send</b>: the order row is committed before the broker call, with a client order id.</li>
+        <li><b>Lease + epoch fencing</b> for engine and marketd. With one instance it always wins. It still blocks an accidental second process, for example from an overlapping deploy or a manual run.</li>
+        <li><b>Guardian</b>: the only backup for a single engine, and the path for the emergency kill switch.</li>
+        <li><b>One Zerodha feed</b> inside marketd, with a stale-feed check that blocks entries. A backup feed from another broker is yet to come.</li>
+        <li><b>Engine input log</b> on JetStream, so any day can be replayed exactly.</li>
+        <li><b>External dead-man alert</b>: each service pings an outside monitor that pages your phone when the pings stop. It works when the whole host is gone.</li>
+        <li><b>Standalone NATS server</b> (built: natsd), out of marketd, with file storage. Plus systemd <code>Restart=always</code> and no deploys in market hours.</li>
+        <li><b>Postgres WAL archive + daily base backup</b> off the host, with another provider.</li>
+      </ul>
+    </div>
+    <div class="box" style="--c:var(--infra)">
+      <h3>Added later, one at a time</h3>
+      <ul class="plain">
+        <li><b>Host B</b> with the backup static IP registered at Zerodha.</li>
+        <li><b>Standby engine</b> in shadow mode on host B.</li>
+        <li><b>Standby marketd</b> on host B, feeds warm.</li>
+        <li><b>Guardian moves to host B</b>, so it outlives host A.</li>
+        <li><b>Postgres streaming replica</b> on host B. Promotion stays manual at first.</li>
+        <li><b>NATS three-node cluster</b>, streams at R3. Host C is a small VM for the third node.</li>
+        <li><b>Backtester as its own process</b> on host B or C. In v1 it runs inside trader with a CPU cap.</li>
+        <li><b>trader on host B</b>, so the UI and kill switch stay reachable if host A dies.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">Failure by failure</span>
+  <h2>What happens, now and later</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Failure</th><th>v1 · one host</th><th>Target · three hosts</th></tr></thead>
+    <tbody>
+      <tr><td>Zerodha feed down</td><td><span class="pill deg">degraded</span>The engine sees a stale feed and blocks entries; open positions keep their broker stops. The after-close history sync repairs the gap. A backup feed from another broker is yet to come.</td><td>Same, until the backup feed comes.</td></tr>
+      <tr><td>marketd crash</td><td><span class="pill deg">degraded</span>systemd restarts it in seconds. The engine sees a stale feed and blocks entries. Candles are repaired after the close.</td><td><span class="pill safe">safe</span>The standby takes the lease and keeps publishing. The JetStream dedupe window absorbs overlap.</td></tr>
+      <tr><td>engine crash</td><td><span class="pill deg">degraded</span>systemd restarts it. It reloads orders and positions, reconciles with brokers and warms the candle cache, then resumes. Broker stops hold positions meanwhile. The guardian alerts if there is no lease for 30 s.</td><td><span class="pill safe">safe</span>The standby already has current state. It takes the lease (epoch + 1), reconciles and goes live in seconds.</td></tr>
+      <tr><td>engine hung, still alive</td><td><span class="pill deg">degraded</span>Its lease expires and fencing blocks its order inserts. The guardian alerts, and can cancel and square off if configured to.</td><td><span class="pill safe">safe</span>The standby takes over. The hung one can't write orders.</td></tr>
+      <tr><td>Second engine started by mistake</td><td><span class="pill safe">safe</span>Only the epoch holder can insert orders. The other gets zero rows and stays passive.</td><td>Same. This is the normal standby case.</td></tr>
+      <tr><td>One broker's order API down</td><td><span class="pill deg">degraded</span>Accounts on that broker are marked degraded and their entries blocked. Other brokers' users are unaffected.</td><td>Same.</td></tr>
+      <tr><td>NATS down</td><td><span class="pill deg">degraded</span>No live ticks or candles. The engine falls back to Postgres for candles, a few seconds behind; how strategies treat that delay is still open. systemd restarts natsd and the disk streams survive. A marketd restart doesn't cause this.</td><td><span class="pill safe">safe</span>The cluster survives losing one node.</td></tr>
+      <tr><td>Postgres down</td><td><span class="pill deg">degraded</span>No new orders, because persist-before-send can't commit. Exits rely on broker stops.</td><td><span class="pill deg">degraded</span>You promote the replica, then the engine resumes. This can be automated later.</td></tr>
+      <tr><td>Host A gone</td><td><span class="pill risk">manual</span>Nothing of ours runs. Broker stops hold positions. The dead-man monitor pages you, and you act in the broker's own app.</td><td><span class="pill safe">safe</span>Host B takes over engine, marketd, guardian and the UI.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <span class="eyebrow">Fencing</span>
+  <h2>The order insert is the fence</h2>
+  <div class="cols">
+    <div>
+      <p>Each role (engine, marketd) has one lease row in Postgres with a holder, an epoch and an expiry. The leader renews it every few seconds. A new holder can only take it after it expires, and taking it bumps the epoch.</p>
+      <p>An order is committed before it is sent. That insert succeeds only while the instance holds the current epoch. An old leader that is paused, hung or cut off therefore can't create an order row, so it has nothing to send. It also stops itself as soon as it can't renew.</p>
+      <p class="sub">marketd uses the same lease to decide who publishes. A stale publisher there costs duplicate messages, not money, and the JetStream dedupe window drops them.</p>
+    </div>
+<pre><span class="c">-- one lease row per role</span>
+<span class="k">CREATE TABLE</span> leases (
+  role       text <span class="k">PRIMARY KEY</span>,   <span class="c">-- 'engine', 'marketd'</span>
+  holder     text <span class="k">NOT NULL</span>,      <span class="c">-- instance id</span>
+  epoch      bigint <span class="k">NOT NULL</span>,
+  expires_at timestamptz <span class="k">NOT NULL</span>
+);
+
+<span class="c">-- the order insert carries the fence</span>
+<span class="k">INSERT INTO</span> orders (client_order_id, ..., epoch)
+<span class="k">SELECT</span> $1, ..., $epoch
+<span class="k">WHERE EXISTS</span> (
+  <span class="k">SELECT</span> 1 <span class="k">FROM</span> leases
+  <span class="k">WHERE</span> role = 'engine' <span class="k">AND</span> holder = $me
+    <span class="k">AND</span> epoch = $epoch <span class="k">AND</span> expires_at > now()
+);
+<span class="c">-- 0 rows: no longer leader. Send nothing, step down.</span></pre>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">Candles in the engine</span>
+  <h2>Cache them, don't build them</h2>
+  <div class="cols">
+    <div>
+      <div class="steps">
+        <span class="steplabel">live</span>
+        <span class="chip c-mkt">ticks</span><span class="arr">→</span>
+        <span class="chip c-mkt">marketd builder</span><span class="arr">→</span>
+        <span class="chip c-inf">SNAPSHOT stream: full candle, last per subject</span><span class="arr">→</span>
+        <span class="chip c-eng">engine cache</span>
+      </div>
+      <div class="steps">
+        <span class="steplabel">engine start</span>
+        <span class="chip c-inf">Postgres: last N closed bars</span><span class="arr">+</span>
+        <span class="chip c-inf">SNAPSHOT: latest per subject, then live</span><span class="arr">→</span>
+        <span class="chip c-ok">cache complete, live</span>
+      </div>
+      <div class="steps">
+        <span class="steplabel">NATS down</span>
+        <span class="chip c-inf">Postgres: latest candles, seconds behind</span><span class="arr">→</span>
+        <span class="chip c-eng">engine cache</span>
+      </div>
+    </div>
+    <ul class="plain">
+      <li>marketd is the only source of truth for bars. The engine, UI and backtests see the same numbers.</li>
+      <li>No snapshot request to marketd. The SNAPSHOT stream keeps the last few messages per subject, so a new consumer gets the current candle of every instrument and timeframe first, then each update.</li>
+      <li>Every message is the full candle, not a change, so a lost or repeated message is fixed by the next one.</li>
+      <li>marketd writes the candles table itself, in batches; no stream sits in that path.</li>
+      <li>The cache is a rolling window per instrument and timeframe, sized by the longest look-back any deployed strategy needs.</li>
+      <li>The forming bar lets strategies act inside a minute without building bars themselves.</li>
+      <li>A standby engine fills its cache from the same streams, so it is warm when it takes over.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">Later · engine failover</span>
+  <h2>Takeover in seconds, not a cold start</h2>
+  <div class="steps">
+    <span class="chip c-eng">leader stops renewing</span><span class="arr">→</span>
+    <span class="chip">lease expires</span><span class="arr">→</span>
+    <span class="chip c-eng">standby takes lease · epoch + 1</span><span class="arr">→</span>
+    <span class="chip">reconcile every Kite account</span><span class="arr">→</span>
+    <span class="chip c-ok">live: state already warm</span><span class="arr">→</span>
+    <span class="chip c-grd">audit event + alert</span>
+  </div>
+  <p class="sub">In shadow mode the standby consumes the same candles, ticks, commands and the leader's published order events, so its strategy state matches. It sends nothing until it holds the lease. Reconciling before the first order catches anything the old leader sent in its last seconds.</p>
+</section>
+
+<section>
+  <span class="eyebrow">Guardian</span>
+  <h2>The last line of defence is small on purpose</h2>
+  <div class="cols">
+    <ul class="plain">
+      <li>Watches the engine lease and whether positions are open.</li>
+      <li>No valid lease for 30 s with positions open: alert. Optionally cancel open orders and square off, per user setting.</li>
+      <li>Runs the emergency kill switch. trader or the CLI writes a <code>kill_switches</code> row, and the guardian and engine both act on it. It works when the engine is the thing that's broken, and it survives restarts.</li>
+      <li>Has its own broker sessions and only two actions: cancel all, exit all.</li>
+    </ul>
+    <ul class="plain">
+      <li>Small enough to review line by line. It has no strategies, no candles and no NATS dependency for its own decisions.</li>
+      <li>It uses the same lease table to confirm the engine has stopped before it acts, so it never races a live engine.</li>
+      <li>Every action goes to <code>audit_events</code> and pages you.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">Services</span>
+  <h2>Instance count, now and later</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Service</th><th>v1</th><th>Target</th><th>Owns</th></tr></thead>
+    <tbody>
+      <tr><td>engine</td><td>1</td><td>2 · lease</td><td>strategies, OMS, risk, candle cache, reconciliation, broker order updates</td></tr>
+      <tr><td>guardian</td><td>1 · host A</td><td>1 · host B</td><td>no-engine detection, kill switch, emergency exits</td></tr>
+      <tr><td>marketd</td><td>1</td><td>2 · lease</td><td>Zerodha feed, candles, instruments, history sync, stream definitions</td></tr>
+      <tr><td>trader</td><td>1</td><td>2</td><td>API, UI, auth, migrations, backtest jobs (v1: runs them)</td></tr>
+      <tr><td>backtester</td><td>inside trader</td><td>1+</td><td>work-queue backtests and parameter sweeps</td></tr>
+      <tr><td>NATS</td><td>1</td><td>3 · R3</td><td>bus, SNAPSHOT, LOGS, engine input log, order and strategy events</td></tr>
+      <tr><td>Postgres</td><td>1 + off-box backups</td><td>primary + replica</td><td>everything durable, leases</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>Check with Zerodha:</b> whether a backup static IP can be registered for order APIs (secondary sources disagree), and which stop-loss order types API algo orders may use, since market-type orders may be restricted.</div>
+</section>
+
+</div>
+
+<script>
+(function(){
+  var svg=document.getElementById('dep'), NS='http://www.w3.org/2000/svg';
+  function el(t,a,p){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
+  function tx(p,x,y,c,s,anc){var t=el('text',{x:x,y:y,'class':c},p);if(anc)t.setAttribute('text-anchor',anc);t.textContent=s;return t;}
+  var defs=el('defs',{},svg), mk=el('marker',{id:'ar',viewBox:'0 0 10 10',refX:'9',refY:'5',markerWidth:'7',markerHeight:'7',orient:'auto-start-reverse'},defs);
+  el('path',{d:'M0,0 L10,5 L0,10 z','class':'arrow'},mk);
+
+  function box(p,x,y,w,h,c,t,s,dashed){
+    el('rect',{x:x,y:y,width:w,height:h,rx:4,fill:'color-mix(in srgb, '+c+' 9%, var(--surface))',stroke:c,'stroke-width':1,'stroke-dasharray':dashed?'5 3':'none'},p);
+    tx(p,x+10,y+16,'t',t); tx(p,x+10,y+31,'s',s);
+  }
+
+  // stage groups: always, target (ghost in v1), v1only (gone in target), targetonly (gone in v1)
+  var always=el('g',{},svg), target=el('g',{'data-st':'target'},svg), v1only=el('g',{'data-st':'v1only'},svg), tonly=el('g',{'data-st':'tonly'},svg);
+
+  // externals
+  box(always,20,20,600,50,'var(--infra)','Zerodha Kite','feeds, REST, order APIs · order APIs accept only whitelisted static IPs');
+  box(always,640,20,260,50,'var(--trd)','Users','browser · UI · kill switch');
+  box(always,920,20,260,50,'var(--grd)','External dead-man monitor','pages your phone when pings stop');
+
+  // hosts
+  function host(p,x,w,title,sub,dashed){
+    el('rect',{x:x,y:100,width:w,height:400,rx:8,fill:'none',stroke:'var(--line)','stroke-width':1.5,'stroke-dasharray':dashed?'6 4':'none'},p);
+    tx(p,x+16,126,'ht',title); tx(p,x+16,142,'hs',sub);
+  }
+  host(always,20,380,'Host A','primary · static IP 1 · Mumbai region');
+  host(target,420,380,'Host B','standby · static IP 2 (backup, registered)',true);
+  host(target,820,360,'Host C','small VM · NATS quorum, spare CPU',true);
+
+  // host A services
+  var A=40,W=340;
+  box(always,A,160,W,40,'var(--trd)','trader','API · UI · auth · migrations · backtests (CPU-capped in v1)');
+  box(always,A,210,W,40,'var(--mkt)','marketd · leader','lease · Zerodha feed · candles · instruments');
+  box(always,A,260,W,40,'var(--eng)','engine · leader','lease + epoch · strategies · OMS · risk · candle cache');
+  box(v1only,A,310,W,40,'var(--grd)','guardian','watches engine lease · kill switch · cancel all / exit all');
+  box(always,A,360,W,40,'var(--infra)','natsd','own systemd unit, not in marketd · file storage · later node 1 of 3');
+  box(always,A,410,W,40,'var(--infra)','Postgres primary','sync commit for orders · leases · WAL archived off-box');
+  tx(always,A,478,'mono','systemd Restart=always · chrony · no deploys 09:00–15:45 IST');
+
+  // host B
+  var B=440;
+  box(target,B,160,W,40,'var(--trd)','trader','second UI · reads replica · kill switch via guardian',true);
+  box(target,B,210,W,40,'var(--mkt)','marketd · standby','feed warm · publishes only with the lease',true);
+  box(target,B,260,W,40,'var(--eng)','engine · standby','shadow mode · same inputs · sends nothing',true);
+  box(tonly,B,310,W,40,'var(--grd)','guardian','moved here so it outlives host A');
+  box(target,B,360,W,40,'var(--infra)','NATS node 2','streams replicated R3',true);
+  box(target,B,410,W,40,'var(--infra)','Postgres replica','streaming · promote by hand at first',true);
+
+  // host C
+  var Cx=840,CW=320;
+  box(target,Cx,310,CW,40,'var(--bt)','backtester workers','JetStream work queue · scale by adding workers',true);
+  box(target,Cx,360,CW,40,'var(--infra)','NATS node 3','quorum member',true);
+
+  // edges (target only)
+  el('path',{d:'M380,280 H440','class':'edge','marker-end':'url(#ar)','marker-start':'url(#ar)'},target);
+  tx(target,410,274,'el','lease','middle');
+  el('path',{d:'M380,430 H440','class':'edge','marker-end':'url(#ar)'},target);
+  tx(target,410,424,'el','WAL','middle');
+  el('path',{d:'M380,380 H440 M780,380 H840','class':'edge'},target);
+  tx(target,810,374,'el','cluster','middle');
+
+  // bottom: safety net outside our hosts
+  box(always,20,530,560,50,'var(--infra)','Off-box backups','WAL archive + daily base backup · another provider · restore tested');
+  box(always,600,530,580,50,'var(--grd)','Protective stops resting at the broker','hold every open position when everything above is down');
+  tx(always,20,612,'mono','dashed = added later · each addition is a deployment change, the code already speaks lease, epoch and shadow mode');
+
+  var caps={
+    v1:'One host runs one instance of every service. The safety net sits outside it: stops resting at the broker, off-box backups and an external dead-man alert. Leases and epoch fencing already run with a single holder.',
+    target:'Host B carries warm standbys for marketd and engine, the guardian, a second UI and a Postgres replica, on the backup static IP. Host C completes the NATS quorum and runs backtests away from the engine.'
+  };
+  var cap=document.getElementById('caption'), btns=document.querySelectorAll('.toggle button');
+  function show(st){
+    cap.textContent=caps[st];
+    btns.forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute('data-stage')===st?'true':'false');});
+    target.classList.toggle('ghost',st==='v1');
+    v1only.classList.toggle('gone',st==='target');
+    tonly.classList.toggle('gone',st==='v1');
+  }
+  btns.forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-stage'));});});
+  show('v1');
+})();
+
+(function(){
+  var svg=document.getElementById('hosta'), NS='http://www.w3.org/2000/svg';
+  function el(t,a,p){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
+  function tx(p,x,y,c,s,anc){var t=el('text',{x:x,y:y,'class':c},p);if(anc)t.setAttribute('text-anchor',anc);t.textContent=s;return t;}
+  var defs=el('defs',{},svg);
+  [['har','arrow'],['harh','arrow-hl']].forEach(function(m){
+    var mk=el('marker',{id:m[0],viewBox:'0 0 10 10',refX:'9',refY:'5',markerWidth:'7',markerHeight:'7',orient:'auto-start-reverse'},defs);
+    el('path',{d:'M0,0 L10,5 L0,10 z','class':m[1]},mk);
+  });
+  var C={mkt:'var(--mkt)',eng:'var(--eng)',trd:'var(--trd)',grd:'var(--grd)',bt:'var(--bt)',inf:'var(--infra)'};
+
+  el('rect',{x:8,y:120,width:1184,height:550,rx:8,fill:'none',stroke:'var(--line)','stroke-dasharray':'6 4'},svg);
+  tx(svg,24,664,'mono','host A · static IP 1 · Mumbai region · systemd Restart=always · chrony · every service pings the dead-man monitor');
+
+  var procs=[
+    {x:20,w:280,t:'marketd',s:'market data · leader via lease',c:C.mkt,f:'ticks data backtest observe'},
+    {x:320,w:320,t:'engine',s:'strategies · orders · lease + epoch fencing',c:C.eng,f:'ticks orders safety observe'},
+    {x:660,w:200,t:'guardian',s:'last line of defence',c:C.grd,f:'safety'},
+    {x:880,w:300,t:'trader',s:'API + UI · deploy any time',c:C.trd,f:'ticks orders safety backtest data observe'}
+  ];
+  var pg=el('g',{},svg);
+  procs.forEach(function(p){
+    var g=el('g',{'class':'node','data-f':p.f},pg);
+    el('rect',{x:p.x,y:130,width:p.w,height:320,rx:6,fill:'var(--surface)',stroke:p.c,'stroke-width':1.5},g);
+    el('rect',{x:p.x,y:130,width:p.w,height:4,fill:p.c},g);
+    var t=tx(g,p.x+16,156,'pt',p.t); t.style.fill=p.c;
+    tx(g,p.x+16,170,'ps',p.s);
+  });
+
+  function node(n,parent){
+    var g=el('g',{'class':'node','data-f':n.f},parent);
+    el('rect',{x:n.x,y:n.y,width:n.w,height:n.h||40,rx:4,fill:'color-mix(in srgb, '+n.c+' 9%, var(--surface))',stroke:n.c,'stroke-width':1},g);
+    tx(g,n.x+9,n.y+16,'t',n.t); tx(g,n.x+9,n.y+31,'s',n.s);
+  }
+  // externals
+  [
+    {x:20,y:20,w:720,h:70,t:'Zerodha Kite',s:'WS ticks + order updates · REST',c:C.inf,f:'ticks orders data safety'},
+    {x:760,y:20,w:125,h:70,t:'Dead-man',s:'monitor · pages phone',c:C.grd,f:'safety observe'},
+    {x:900,y:20,w:280,h:70,t:'Users (a handful)',s:'browser · UI · live view · kill switch',c:C.trd,f:'ticks orders safety backtest data observe'}
+  ].forEach(function(n){node(n,svg);});
+
+  var R=[178,230,282,334,386];
+  var edges=[
+    // marketd
+    {d:'M95,90 V178',f:'ticks',l:'WS ticks',lx:101,ly:106},
+    {d:'M292,90 V354 H284 M292,302 H284',f:'data backtest',l:'REST',lx:297,ly:124},
+    {d:'M95,218 V230',f:'ticks'},{d:'M225,218 V230',f:'ticks',dash:1},{d:'M95,270 V282',f:'ticks'},
+    {d:'M160,270 V490',f:'ticks',l:'ticks',lx:165,ly:472},
+    {d:'M36,302 H28 V490',f:'ticks',l:'candles',lx:32,ly:472},
+    {d:'M95,426 V490',f:'ticks observe',l:'feed status',lx:100,ly:462},
+    {d:'M225,374 V590',f:'data backtest',l:'instruments · candles',lx:230,ly:570,dash:1},
+    // engine
+    {d:'M328,490 V198 H336',f:'ticks orders',l:'candles · ticks · commands',lx:334,ly:444},
+    {d:'M405,218 V230',f:'orders'},
+    {d:'M474,250 H486',f:'orders'},
+    {d:'M624,250 H632 V344 H624',f:'orders'},
+    {d:'M624,364 H650 V90',f:'orders',l:'orders ⇅ updates',lx:644,ly:106,a:'end',both:1},
+    {d:'M555,426 V490',f:'orders observe',l:'events · input log',lx:550,ly:472,a:'end'},
+    {d:'M405,426 V590',f:'orders safety',l:'orders · fills · positions · lease',lx:410,ly:570,dash:1},
+    // guardian
+    {d:'M668,590 V198 H676',f:'safety',l:'leases · positions · kill',lx:672,ly:444,dash:1},
+    {d:'M844,354 H852 V110 H700 V90',f:'safety',l:'emergency: cancel · exit',lx:706,ly:124},
+    // trader
+    {d:'M960,90 V178',f:'orders safety backtest data observe',l:'HTTPS',lx:966,ly:112,both:1},
+    {d:'M1100,178 V90',f:'ticks orders observe',l:'SSE push',lx:1106,ly:112},
+    {d:'M896,302 H888 V490',f:'orders',l:'commands',lx:892,ly:472},
+    {d:'M1172,490 V198 H1164',f:'ticks orders observe',l:'events · ticks',lx:1168,ly:472,a:'end'},
+    {d:'M960,426 V590',f:'safety observe',l:'audit · P&L · kill switch',lx:965,ly:558,dash:1},
+    {d:'M1100,374 V590',f:'backtest',l:'candles → results',lx:1094,ly:580,a:'end',dash:1,both:1}
+  ];
+  var eg=el('g',{},svg);
+  edges.forEach(function(e){
+    var g=el('g',{'class':'e'+(e.dash?' dash':''),'data-f':e.f},eg);
+    var p=el('path',{d:e.d,'marker-end':'url(#har)'},g);
+    if(e.both)p.setAttribute('marker-start','url(#har)');
+    e._p=p;
+    if(e.l)tx(g,e.lx,e.ly,'el',e.l,e.a);
+  });
+
+  var bus=el('g',{'class':'node','data-f':'ticks orders observe'},svg);
+  el('rect',{x:20,y:490,width:1160,height:50,rx:4,fill:'color-mix(in srgb, var(--infra) 16%, var(--surface))',stroke:'var(--infra)'},bus);
+  tx(bus,36,520,'t','NATS + JetStream');
+  tx(bus,160,520,'s','single node · file storage · own systemd unit');
+  tx(bus,1164,520,'mono','SNAPSHOT · LOGS · ENGINE_INPUT · order + strategy events · ticks · system events','end');
+  var db=el('g',{'class':'node','data-f':'orders safety backtest data observe'},svg);
+  el('rect',{x:20,y:590,width:1160,height:56,rx:4,fill:'color-mix(in srgb, var(--infra) 10%, var(--surface))',stroke:'var(--infra)'},db);
+  tx(db,36,613,'t','Postgres 17 + TimescaleDB');
+  tx(db,36,632,'mono','instruments · broker_instruments · candles · feed_status · leases · orders · order_events · fills · positions · kill_switches · strategy_deployments · risk_limits · backtest_runs · audit_events');
+
+  var M=[36,166], E=[336,486], T=[896,1036];
+  var nodes=[
+    {x:M[0],y:R[0],w:118,t:'Feed',s:'Kite WS',c:C.mkt,f:'ticks'},
+    {x:M[1],y:R[0],w:118,t:'Backup feed',s:'other broker · to come',c:C.mkt,f:'ticks'},
+    {x:M[0],y:R[1],w:248,t:'Feed check',s:'stale → block entries · platform ids',c:C.mkt,f:'ticks'},
+    {x:M[0],y:R[2],w:118,t:'Candle builder',s:'closed + forming',c:C.mkt,f:'ticks'},
+    {x:M[1],y:R[2],w:118,t:'Instrument sync',s:'Kite → platform ids',c:C.mkt,f:'data'},
+    {x:M[0],y:R[3],w:118,t:'Lease',s:'publish only if held',c:C.mkt,f:'ticks'},
+    {x:M[1],y:R[3],w:118,t:'History sync',s:'after close',c:C.mkt,f:'data backtest'},
+    {x:M[0],y:R[4],w:118,t:'Feed status',s:':8081',c:C.mkt,f:'ticks observe'},
+
+    {x:E[0],y:R[0],w:288,t:'Strategy runtime',s:'live + paper · one actor per deployment · Env',c:C.eng,f:'ticks orders'},
+    {x:E[0],y:R[1],w:138,t:'Risk gate',s:'limits · <10 OPS · kill',c:C.eng,f:'orders safety'},
+    {x:E[1],y:R[1],w:138,t:'OMS',s:'persist before send',c:C.eng,f:'orders'},
+    {x:E[0],y:R[2],w:138,t:'Candle cache',s:'rolling window · warm',c:C.eng,f:'ticks'},
+    {x:E[1],y:R[2],w:138,t:'Input log',s:'ENGINE_INPUT · replay',c:C.eng,f:'observe'},
+    {x:E[0],y:R[3],w:288,t:'Order gateways',s:'Kite · simulator · order updates',c:C.eng,f:'orders'},
+    {x:E[0],y:R[4],w:138,t:'Positions',s:'from fills · per account',c:C.eng,f:'orders safety'},
+    {x:E[1],y:R[4],w:138,t:'Reconciler',s:'broker vs DB',c:C.eng,f:'orders observe'},
+
+    {x:676,y:R[0],w:168,t:'Lease watcher',s:'no lease 30 s + positions',c:C.grd,f:'safety'},
+    {x:676,y:R[1],w:168,t:'Kill switch',s:'reads kill_switches rows',c:C.grd,f:'safety'},
+    {x:676,y:R[2],w:168,t:'Emergency actions',s:'cancel all · exit all',c:C.grd,f:'safety'},
+    {x:676,y:R[3],w:168,t:'Broker sessions',s:'its own, per account',c:C.grd,f:'safety'},
+    {x:676,y:R[4],w:168,t:'Alerts',s:'phone · audit_events',c:C.grd,f:'safety observe'},
+
+    {x:T[0],y:R[0],w:128,t:'REST API',s:'/api/v1 · Gin',c:C.trd,f:'orders safety backtest data observe'},
+    {x:T[1],y:R[0],w:128,t:'Live view',s:'SSE · NATS → browser',c:C.trd,f:'ticks orders observe'},
+    {x:T[0],y:R[1],w:128,t:'Auth + accounts',s:'sessions · brokers',c:C.trd,f:''},
+    {x:T[1],y:R[1],w:128,t:'Migrations',s:'only trader migrates',c:C.trd,f:''},
+    {x:T[0],y:R[2],w:268,t:'Commands to engine',s:'start/stop deployment · manual order (req/reply)',c:C.trd,f:'orders'},
+    {x:T[0],y:R[3],w:128,t:'Audit + P&L views',s:'events · orders · logs',c:C.trd,f:'observe'},
+    {x:T[1],y:R[3],w:128,t:'Backtest pool',s:'CPU-capped · same code',c:C.bt,f:'backtest'},
+    {x:T[0],y:R[4],w:128,t:'Kill switch',s:'writes row · CLI too',c:C.grd,f:'safety'}
+  ];
+  var ng=el('g',{},svg);
+  nodes.forEach(function(n){node(n,ng);});
+
+  var caps={
+    all:'Four services on host A, linked only by NATS and Postgres. Pick a flow to trace it.',
+    ticks:'marketd streams the Zerodha feed and publishes only while it holds its lease; a stale feed blocks entries. A backup feed from another broker is yet to come. The single candle builder publishes closed and forming bars. The engine fills its candle cache from them, and the live view streams them to the browser.',
+    orders:'A strategy actor signals. The risk gate checks it, the OMS commits the order with the current epoch, and the Kite gateway sends it. Broker updates come back to the OMS. Positions and order events go to Postgres and NATS. Manual orders arrive from trader as commands.',
+    safety:'trader or the CLI writes a kill_switches row. The guardian reads leases, positions and kill switches from Postgres only. If the engine has no lease for 30 s with positions open, or a kill switch is set, it cancels and exits through its own broker sessions and pages you.',
+    backtest:'A user starts a run. trader’s CPU-capped pool loads candles from TimescaleDB, runs the same strategy code with a simulated clock and fills, and stores the results. NATS and brokers are not involved.',
+    data:'marketd pulls Kite’s instrument list into one platform id table. After the close it re-syncs the day’s candles from broker history, overwriting the live-built ones.',
+    observe:'Feed status, reconcile results, order and strategy events reach NATS and audit_events. The engine records every input in ENGINE_INPUT for replay. trader streams events to the browser and serves the audit views.'
+  };
+  var cap=document.getElementById('hcaption'), btns=document.querySelectorAll('#host-a .toggle button');
+  function show(flow){
+    cap.textContent=caps[flow];
+    btns.forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute('data-flow')===flow?'true':'false');});
+    svg.querySelectorAll('.node,.e').forEach(function(g){
+      var on=flow!=='all'&&(g.getAttribute('data-f')||'').split(' ').indexOf(flow)>=0;
+      g.classList.toggle('dim',flow!=='all'&&!on);
+      g.classList.toggle('on',on);
+    });
+    edges.forEach(function(e){
+      var on=flow!=='all'&&e.f.split(' ').indexOf(flow)>=0, m=on?'url(#harh)':'url(#har)';
+      e._p.setAttribute('marker-end',m); if(e.both)e._p.setAttribute('marker-start',m);
+    });
+  }
+  btns.forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-flow'));});});
+  show('all');
+})();
+</script>
+
+</body></html>

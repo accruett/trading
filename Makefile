@@ -21,7 +21,7 @@ WEB_OUT   := web/dist/web/browser
 EMBED_DIR := internal/ui/dist
 
 .PHONY: help up down pgadmin db-shell migrate-up migrate-down migrate-status migration \
-        sqlc sqlc-check arch arch-check web web-dev web-test build build-go dev run-natsd run-marketd run-engine run-trader debug-trader eval \
+        sqlc sqlc-check arch arch-check flowmap web web-dev web-test build build-go dev run-natsd run-marketd run-engine run-trader debug-trader eval \
         server-setup deploy server-user fmt lint test test-integration check security-check clean
 
 help: ## list targets
@@ -63,11 +63,15 @@ sqlc-check: ## fail if generated sqlc code is out of date
 	sqlc diff
 
 # ---------- docs ----------
-arch: ## regenerate the generated sections of docs/architecture/packages.md
+arch: ## regenerate the generated sections of docs/packages.md
 	go run scripts/archdoc/main.go
 
-arch-check: ## fail if docs/architecture/packages.md generated sections are stale
+arch-check: ## fail if docs/packages.md generated sections are stale
 	go run scripts/archdoc/main.go -check
+
+flowmap: ## regenerate docs/flow-map/flow-map.svg from flow-map.html
+	@test -d web/node_modules || (cd web && npm ci)
+	node docs/flow-map/export.mjs
 
 # ---------- web ----------
 web: ## build Angular and copy it into the embed dir

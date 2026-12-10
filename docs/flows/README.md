@@ -1,66 +1,52 @@
 # Flows
 
-One file per feature package: how its requests, jobs or ticks move through
-the code, from trigger to stored data. Files live in `flows/<domain>/`, where
-`<domain>` matches `internal/<domain>`; a package with several triggers (a job
-and a route, say) gets one section per trigger in the same file. A new domain
-gets a folder with its first flow. This page is the only index; folders have
-no README. Trigger and binary are in each file's header, not repeated here.
+How each feature works, one file per feature package. Folders match
+`internal/<domain>`.
 
 - **ai/**: [MCP server](ai/mcp.md) (`ai/mcpserver`, `ai/tools`),
   [Assistant](ai/assistant.md) (`ai/assistant`, `ai/claude`),
   [Assistant evals](ai/eval.md) (`ai/eval`)
-- **user/**: [login and an authenticated request](user/login.md) (`user/auth`),
+- **user/**: [login](user/login.md) (`user/auth`),
   [OAuth for MCP clients](user/oauth.md) (`user/oauth`)
-- **broker/**: [saving broker credentials](broker/credentials.md)
-  (`broker/account`), [connecting a broker account](broker/connect.md)
-  (`broker/session`)
-- **market/**: [instruments sync](market/instruments-sync.md)
-  (`market/instrument`), [live ticks and ticker status](market/ticker.md)
-  (`market/ticker`), [live prices in trader](market/live-prices.md)
-  (`market/quote`), [live candles](market/candles.md)
-  (`market/candle`), [instrument universe](market/universe.md)
-  (`market/universe`)
-- **system/**: [heartbeat and system status](system/heartbeat.md)
-  (`system/heartbeat`), [logs: publish, store and read](system/logs.md)
-  (`system/logs`), [scheduled jobs: list and run now](system/jobs.md)
-  (`system/jobs`)
+- **broker/**: [broker credentials](broker/credentials.md) (`broker/account`),
+  [connecting a broker account](broker/connect.md) (`broker/session`)
+- **market/**: [instruments sync](market/instruments-sync.md) (`market/instrument`),
+  [instrument universe](market/universe.md) (`market/universe`),
+  [live ticks](market/ticker.md) (`market/ticker`),
+  [live prices](market/live-prices.md) (`market/quote`),
+  [candles](market/candles.md) (`market/candle`)
+- **system/**: [heartbeat and status](system/heartbeat.md) (`system/heartbeat`),
+  [logs](system/logs.md) (`system/logs`),
+  [scheduled jobs](system/jobs.md) (`system/jobs`)
 
-## Template for a new flow file
+## Template
 
-```markdown
-# <Flow name>
+Keep a flow file short: what a reader needs to find their way in the code.
+Values that live in code (intervals, limits, columns, payloads) stay in code.
 
-**Trigger:** route, job schedule or NATS subject. **Runs in:** trader / marketd.
+````markdown
+# <Feature>
 
-## How it works
+**Trigger:** route, job or NATS subject. **Runs in:** binary.
 
-One mermaid sequence diagram, then the notes a diagram cannot show.
+One or two paragraphs: what it does and why it is built this way.
+
+```mermaid
+sequenceDiagram
+  ...
+```
 
 ## Code path
 
-One table per binary (and UI / CLI) under a bold heading; step numbers carry on
-across tables. Link text is `<binary|package|folder>/<file>`, the link the full
-path relative to `docs/flows/<domain>/`, no line anchors.
-
-**trader**
-
-| # | Function | File | What |
-| --- | ------------------ | -----------------------------------------------------------------------
-| 1 | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go) | where it is wired |
-| 2 | `<func>` | [`<feature>/<file>.go`](../../../internal/<domain>/<feature>/<file>.go) | what it does |
+1. `cmd/<binary>`: `serve()` / `scheduleJobs()` / `registerRoutes()` wires it.
+2. `<package>.<Func>`: what it does, in a few words.
 
 ## Data
 
-Names of the tables read / written and NATS subjects published / subscribed.
-Columns, payloads and stream settings live in `architecture/reference.md`
-only.
-
-## Config
-
-Env vars it uses.
+Tables and NATS subjects it reads and writes (names only; see
+[reference.md](../../reference.md)).
 
 ## Gaps
 
 What is not done yet or known to be rough.
-```
+````

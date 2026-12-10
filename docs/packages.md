@@ -5,7 +5,7 @@ if they are stale); the rest is hand-written.
 
 Arrows mean "imports", between feature packages only
 (`internal/<domain>/<feature>`). How the binaries wire them together:
-[`overview.md`](overview.md).
+[architecture.md](architecture.md#where-things-are-wired).
 
 <!-- BEGIN GENERATED:graph -->
 ```mermaid
@@ -117,11 +117,3 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `scheduler` | Wraps gocron v2: IST, no overlapping runs, logging and panic recovery. |
 | `ui` | Serves the Angular build that `make web` copies into dist/. |
 <!-- END GENERATED:table -->
-
-Hand-written notes the generator cannot know:
-
-- `internal/db` also holds sqlc output (`*.sql.go`, `models.go`, `db.go`).
-  Never edit those; change `queries/*.sql` or add a migration, then `make sqlc`.
-- `internal/system/heartbeat` is the reference layout for a new feature package.
-- Features live under `internal/<domain>/<feature>` (`broker`, `market`, `user`,
-  `system`); shared infrastructure stays flat at `internal/<name>`.

@@ -1,0 +1,202 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accruett AI Layer</title>
+<meta name="claude:search" content="Architecture page for an AI layer inside a trading app: a shared set of read-only tools reached by Claude over MCP and by an in-app Assistant with its own Claude agent loop. Interactive diagram with flow highlighting, OAuth decision table, package layout, data limits and build order. Technical design document.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Companion to the fail-safe architecture page: same type, ground and process colours.
+   trader cobalt, MCP teal, assistant copper, shared tools violet, auth red, storage slate. */
+:root{color-scheme:light dark;
+--bg:light-dark(#F2F4F7,#0D131B);--surface:light-dark(#fff,#141C27);--ink:light-dark(#142031,#E3E9F1);--muted:light-dark(#556275,#97A4B6);--line:light-dark(#D3DAE4,#283445);
+--mcp:light-dark(#0B7A75,#3CC2B9);--cop:light-dark(#B0521B,#F08A4B);--trd:light-dark(#2C55C9,#7E9CFF);--auth:light-dark(#B83246,#FF6B82);--tool:light-dark(#6A4CB8,#AC8EFF);--infra:light-dark(#4A5A70,#8FA0B8);--edge:light-dark(#7A8698,#6F7C8F);--hl:light-dark(#D9480F,#FF8A4C);
+--disp:"IBM Plex Sans Condensed","Arial Narrow",sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;padding:32px 16px 64px}
+main{max-width:1180px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:52px}
+section,header{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+h1,h2,h3{font-family:var(--disp);margin:0;line-height:1.12;text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,44px)}h2{font-size:26px}h3{font-size:19px}
+p{margin:0;max-width:72ch}.sub{color:var(--muted)}
+code,pre{font-family:var(--mono);font-size:.87em}code{overflow-wrap:anywhere}
+a{color:var(--trd)}
+.rule{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 18px;max-width:90ch}
+.rule b{font:600 19px var(--disp);display:block}
+.toggle{display:flex;flex-wrap:wrap;gap:8px}
+button{font:500 14px "IBM Plex Sans",sans-serif;min-height:44px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 16px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--hl);outline-offset:2px}
+#cap{min-height:4.7em;max-width:90ch}
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+svg{display:block;min-width:940px;width:100%;height:auto}
+svg text{fill:var(--ink)}svg .t{font-size:14px;font-weight:600}svg .s{font-size:11.5px;fill:var(--muted)}
+svg .l{font-size:12px;fill:var(--muted);paint-order:stroke;stroke:var(--surface);stroke-width:4px}
+svg .e path{fill:none;stroke:var(--edge);stroke-width:1.5}
+.dim{opacity:.16}svg .e.on path{stroke:var(--hl);stroke-width:2.4}svg .e.on .l{fill:var(--hl)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:500;font-size:14px;color:var(--muted);background:var(--bg)}tr:last-child td{border-bottom:0}td:first-child{font-weight:600}
+.pick td{background:color-mix(in srgb,var(--mcp) 11%,var(--surface))}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:28px}
+ul,ol{margin:0;padding-left:20px;display:grid;gap:8px;max-width:72ch}
+pre{margin:0;padding:14px 16px;overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px;line-height:1.55}
+@media(max-width:600px){#cap{min-height:8em}thead{display:none}tr{display:grid;padding:10px 12px;border-bottom:1px solid var(--line)}td{border:0;padding:2px 0}td[data-l]::before{content:attr(data-l) ": ";color:var(--muted)}}
+</style></head><body><main>
+<header>
+<h1>One set of read-only tools, two ways to ask</h1>
+<p>The AI layer lives inside trader. Claude's app reaches the tools over MCP, and the Assistant reaches the same tools through your own agent loop. Design agreed on 7 December 2026; Assistant design revised on 9 December. <b>Built:</b> MCP with OAuth and four tools (Claude connected on 8 December), the Assistant on Claude from the CLI and a chat panel, and evals (10 December).</p>
+<div class="rule"><b>AI can read and explain. It can never trade.</b>There are no write tools, no raw SQL tool and no path to order commands. If the AI layer fails, marketd, engine and guardian don't notice.</div>
+</header>
+
+<section>
+<h2>How it fits together</h2>
+<div class="toggle" role="group" aria-label="Highlight a flow">
+<button id="f-all" data-f="all" aria-pressed="true">Everything</button><button id="f-connect" data-f="connect" aria-pressed="false">Connect Claude</button><button id="f-mcp" data-f="mcp" aria-pressed="false">Ask in Claude</button><button id="f-cop" data-f="cop" aria-pressed="false">Ask the Assistant</button></div>
+<p id="cap" aria-live="polite"></p>
+<div class="scroll"><svg id="d" viewBox="0 0 1200 700" role="img" aria-label="Claude's app and the Assistant both call one shared tool package inside trader, which reads selected Postgres tables through a read-only role"></svg></div>
+</section>
+
+<section>
+<h2>Auth: OAuth 2.1 with a known-clients list</h2>
+<p>Claude registers itself, so a self-hoster pastes only the URL. trader keeps a short list of known clients in code, each with an ID, a name and its allowed redirect URL. <code>POST /oauth/register</code> finds the entry that matches the redirect URL and returns its client ID. It stores nothing, and an unknown redirect gets a 400. The list starts with only Claude.</p>
+<div class="scroll"><table><thead><tr><th>Option</th><th>Self-hoster does</th><th>You build</th><th>Verdict</th></tr></thead><tbody>
+<tr class="pick"><td>Self-registration, known clients</td><td data-l="Self-hoster does">Pastes the URL, logs in, approves</td><td data-l="You build">Two metadata documents, a register handler that stores nothing, consent page, token endpoint, revoke</td><td data-l="Verdict">Chosen</td></tr>
+<tr><td>Client ID typed by hand</td><td data-l="Self-hoster does">Pastes the URL and client ID, logs in, approves</td><td data-l="You build">The same, without the register handler</td><td data-l="Verdict">No: an extra setup step to save one small handler</td></tr>
+<tr><td>Registration open to any client</td><td data-l="Self-hoster does">Pastes the URL, logs in, approves</td><td data-l="You build">All of the chosen option, plus a clients table, rate limits and cleanup</td><td data-l="Verdict">Only if self-hosters ask for it</td></tr>
+<tr><td>Static bearer token</td><td data-l="Self-hoster does">Copies a secret into Claude</td><td data-l="You build">One comparison</td><td data-l="Verdict">No: no expiry, no per-user revoke</td></tr>
+<tr><td>External identity provider</td><td data-l="Self-hoster does">Creates and configures an account elsewhere</td><td data-l="You build">Token checks and account mapping</td><td data-l="Verdict">No: too much setup for self-hosters</td></tr>
+</tbody></table></div>
+<div class="cols">
+<div><h3>Connecting, step by step</h3><br><ol>
+<li>Claude calls <code>/api/v1/mcp</code> and gets a 401 that points to the metadata.</li>
+<li>It reads the metadata and gets its client ID from <code>/oauth/register</code>.</li>
+<li>It opens <code>/oauth/authorize</code> in your browser.</li>
+<li>You log in with your normal app login and click Approve.</li>
+<li>trader redirects to Claude with a one-time code.</li>
+<li>Claude swaps the code and its PKCE verifier for tokens.</li>
+<li>Every tool call carries the access token.</li></ol></div>
+<div><h3>Rules that keep it safe</h3><br><ul>
+<li>Redirects go only to the known client's URL, matched exactly. For Claude that is <code>https://claude.ai/api/mcp/auth_callback</code>.</li>
+<li>Codes and tokens store the client ID, so one client can be disconnected without touching another.</li>
+<li>PKCE S256 is required. Codes work once and last about a minute.</li>
+<li>Access tokens last 1 hour. Refresh tokens rotate, and reusing an old one revokes the whole connection.</li>
+<li>Tokens are random strings stored as SHA-256 hashes, like your session cookies. No JWTs, no signing keys.</li>
+<li>An MCP token works only on the MCP endpoint, never on the rest of the API. Disabling a user cuts their tokens off.</li>
+<li>Approve always needs a click, so a link alone can't connect someone else's Claude.</li></ul></div></div>
+</section>
+
+<section>
+<h2>Tools: defined once, used by both</h2>
+<div class="cols"><pre>// internal/ai/tools: knows nothing about MCP
+// or any model provider
+type Tool struct {
+    Name        string
+    Description string
+    InputSchema *jsonschema.Schema
+    Run func(ctx context.Context, userID int64,
+        args json.RawMessage) (string, error)
+}</pre>
+<ul><li>The schema is generated from each tool's Go input struct.</li>
+<li><code>Run</code> validates its input, because neither side does it for you here.</li>
+<li>Output is short text: IST times, rupees, capped rows, and a note when rows were cut.</li>
+<li>Gap detection and maths happen in Go. The model only explains.</li>
+<li>One wrapper adds a timeout and logs every call, for both callers.</li>
+<li><code>userID</code> comes from the login or token, never from the model. With several users later, system tools become admin-only and personal tools return only the caller's rows.</li></ul></div>
+<div class="scroll"><table><thead><tr><th>Tool</th><th>Answers</th><th>Reads</th></tr></thead><tbody>
+<tr><td><code>get_ticker_status</code></td><td>Is my feed up? (built)</td><td data-l="Reads">ticker_status</td></tr>
+<tr><td><code>get_system_status</code></td><td>Which services are alive, and on what version? (built)</td><td data-l="Reads">service_heartbeats</td></tr>
+<tr><td><code>search_logs</code></td><td>What went wrong around 10:15? (built)</td><td data-l="Reads">logs</td></tr>
+<tr><td><code>get_candles</code></td><td>What did it do today? (built)</td><td data-l="Reads">candles</td></tr>
+<tr><td><code>find_instrument</code></td><td>Which instrument is RELIANCE? (planned)</td><td data-l="Reads">instruments, broker_instruments</td></tr>
+<tr><td><code>candle_gaps</code></td><td>Which bars are missing? (planned)</td><td data-l="Reads">candles</td></tr>
+</tbody></table></div>
+</section>
+
+<section>
+<h2>Assistant: your own loop, on Claude</h2>
+<div class="cols"><ul>
+<li><b>Claude only</b>, through Anthropic's API, billed per token. The second, OpenAI-compatible adapter was dropped on 8 December.</li>
+<li>The loop sends history and tools to the model, runs any tool calls, sends all results back in one message, and repeats until the model finishes.</li>
+<li>It stops at a step cap, a token cap, or when you cancel. A failed tool goes back to the model as an error result.</li>
+<li>Refusals and cut-off replies are shown as such, never as a normal answer.</li>
+<li><b>No wrapper.</b> The loop uses the Anthropic SDK's own types inside <code>ai/claude</code>, so thinking blocks go back unchanged and every Claude feature is usable.</li></ul>
+<ul><li><b>One loop per provider, behind one interface</b>, as in the broker: <code>ai/assistant</code> declares it, like <code>session.Authenticator</code>, and <code>ai/claude</code> implements it, like <code>zerodha</code>. The interface covers a whole loop (answer this question with this history), so <code>ai/assistant</code> never sees a tool call or a stop reason. No SDK type crosses it. Another provider would be a sibling package with its own loop.</li>
+<li><b>Saved conversations</b>, for debugging: <code>ai_conversations</code> plus one <code>ai_messages</code> row per API message, holding the provider's raw JSON, ordered by <code>seq</code>. Saved as it happens, so a failed run is there too.</li>
+<li><code>CLAUDE_API_KEY</code> and <code>CLAUDE_MODEL</code> are config. With no key the Assistant is off, and MCP still works. Not <code>ANTHROPIC_API_KEY</code>, which Claude Code would pick up from a shell.</li>
+<li><code>trader ask "question"</code> asks from the command line, and the chat panel (Ctrl+K on every page) asks through <code>POST /api/v1/ai/ask</code>, which returns the whole answer at once. <code>trader eval</code> runs the Assistant against fixed tool results and checks which tools it called.</li></ul></div>
+</section>
+
+<section>
+<h2>Packages</h2>
+<h3>Your code</h3>
+<div class="scroll"><table><thead><tr><th>Package</th><th>Does</th><th>Built with</th></tr></thead><tbody>
+<tr><td><code>internal/ai/tools</code></td><td>Tool type, the tools, timeout and logging wrapper</td><td data-l="Built with">MCP server</td></tr>
+<tr><td><code>internal/ai/mcpserver</code></td><td>Registers the tools with the MCP SDK and serves <code>/api/v1/mcp</code></td><td data-l="Built with">MCP server</td></tr>
+<tr><td><code>internal/user/oauth</code></td><td>Known clients, metadata, registration, consent, codes, tokens, revoke. Sits beside <code>user/auth</code> because it is login, not AI</td><td data-l="Built with">MCP server</td></tr>
+<tr><td><code>internal/ai/claude</code></td><td>The only package that imports the Anthropic SDK: client, the Claude loop, tools in Claude's format. Implements the provider interface</td><td data-l="Built with">Assistant</td></tr>
+<tr><td><code>internal/ai/assistant</code></td><td>Provider interface, saved conversations, the <code>/api/v1/ai/ask</code> endpoint. No loop and no SDK</td><td data-l="Built with">Assistant</td></tr>
+</tbody></table></div>
+<pre>cmd/trader ──&gt; ai/claude ──&gt; anthropic SDK
+     │            ├──&gt; ai/tools
+     │            └──&gt; ai/assistant   (interface types)
+     └──&gt; ai/assistant ──&gt; db         (never imports ai/claude)</pre>
+<h3>Libraries to add</h3>
+<div class="scroll"><table><thead><tr><th>Module</th><th>Used for</th><th>Latest on 7 Dec 2026</th></tr></thead><tbody>
+<tr><td><code>github.com/modelcontextprotocol/go-sdk</code></td><td>MCP over HTTP (<code>mcp</code>), bearer check and resource metadata (<code>auth</code>), metadata types (<code>oauthex</code>)</td><td data-l="Latest">v1.9.0</td></tr>
+<tr><td><code>github.com/google/jsonschema-go</code></td><td>Tool schemas from Go structs, and input validation. The MCP SDK already depends on it</td><td data-l="Latest">v0.4.3</td></tr>
+<tr><td><code>github.com/anthropics/anthropic-sdk-go/v2</code></td><td>The Claude loop (Assistant only, in <code>ai/claude</code>)</td><td data-l="Latest">v2.19.0 (9 Dec)</td></tr>
+</tbody></table></div>
+<p><b>Already in the repo:</b> Gin for routes, pgx and sqlc for queries, goose for migrations, Angular Material for the consent page and the chat panel.</p>
+<p><b>Not adding:</b> an OAuth server library. The MCP SDK checks tokens but doesn't issue them, and with a fixed list of clients the issuing side is small enough for the standard library. ory/fosite is the fallback if it grows, though its last release was in December 2024.</p>
+</section>
+
+<section>
+<h2>Data and limits</h2>
+<div class="cols"><ul>
+<li><b>Read-only role</b> (planned). A migration will create <code>ai_reader</code> with SELECT on the listed tables only, and the tools will use a separate small pool that switches to it on connect. Until then the tools read with trader's own role.</li>
+<li><b>New tables.</b> <code>oauth_codes</code> and <code>oauth_tokens</code> come with MCP; tool calls are logged, not stored in a table. <code>ai_conversations</code> and <code>ai_messages</code> come with the Assistant.</li>
+<li><b>New settings.</b> <code>PUBLIC_URL</code> for MCP, then <code>CLAUDE_API_KEY</code> and <code>CLAUDE_MODEL</code> for the Assistant.</li></ul>
+<ul><li><b>Logs are untrusted text.</b> Strangers can put words in your logs through request paths. The model may read them, so it gets no tool that writes or fetches URLs, and the chat panel never loads images from model output (answers are sanitized markdown).</li>
+<li><b>Data leaves the server.</b> Tool results go to the AI provider in both paths. Check log attributes for secrets and emails before adding <code>search_logs</code>.</li>
+<li><b>Two wiring traps.</b> Behind Caddy, set the MCP SDK's <code>DisableLocalhostProtection</code>, or it rejects requests. Register the <code>/.well-known</code> routes explicitly, or the UI fallback answers them with HTML.</li></ul></div>
+</section>
+
+<section>
+<h2>Build order</h2>
+<ol><li><b>Tools and MCP</b> with <code>get_ticker_status</code>, tested locally with MCP Inspector. Done.</li><li><b>OAuth</b>, then connect Claude to the test server. Done.</li><li><b>Three more tools</b>, noting real questions and correct answers as evals. Done.</li><li><b>Assistant loop</b> on Claude, conversations saved, run against those evals. Done.</li><li><b>Chat endpoint</b> and <b>chat panel</b>. Done.</li></ol>
+<p>The base is done: the chat panel on the test server answers "is my feed up?" with the same tools as MCP. From here, tools arrive with core features.</p>
+<p class="sub">Related: <a href="fail-safe.html">fail-safe architecture</a>. Connector rules: <a href="https://claude.com/docs/connectors/building/authentication">authentication</a>, <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">custom connectors</a>.</p>
+</section>
+</main>
+<script>{
+const s=document.getElementById('d'),v=n=>`var(--${n})`;
+const box=(x,y,w,h,c,t,sub,f,dash)=>`<g class="n" data-f="${f}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" style="fill:color-mix(in srgb,${v(c)} 10%,var(--surface));stroke:${v(c)}" ${dash?'stroke-dasharray="5 4"':''}/><text class="t" x="${x+11}" y="${y+21}">${t}</text>${sub.split('|').map((l,i)=>`<text class="s" x="${x+11}" y="${y+38+i*16}">${l}</text>`).join('')}</g>`;
+const edge=(d,f,l,x,y,both)=>`<g class="e" data-f="${f}"><path d="${d}" marker-end="url(#a)" ${both?'marker-start="url(#a)"':''}/>${l?`<text class="l" x="${x}" y="${y}">${l}</text>`:''}</g>`;
+s.innerHTML=`<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:var(--edge);stroke:none"/></marker></defs>
+<rect x="20" y="140" width="1160" height="370" rx="8" style="fill:none;stroke:var(--trd);stroke-width:1.5"/><text class="t" x="640" y="163" style="fill:var(--trd)">trader, behind Caddy HTTPS</text>`
++box(20,20,340,60,'mcp',"Claude web, desktop, mobile","calls come from Anthropic's cloud",'connect mcp')
++box(380,20,360,60,'trd','Your browser','app UI: login, consent page, Assistant chat','connect cop')
++box(860,20,320,60,'cop','Anthropic API','Claude only, billed per token','cop')
++edge('M110,80V180','mcp connect','tool calls',117,112,1)+edge('M260,80V180','connect','get tokens',267,112,1)
++edge('M400,80V158H340V180','connect','log in, approve',407,112)+edge('M620,80V180','cop','question, whole answer',627,112,1)
++box(40,180,160,64,'mcp','MCP endpoint','ai/mcpserver|/api/v1/mcp','mcp connect')
++box(220,180,160,64,'auth','OAuth 2.1','user/oauth|known clients only','connect')
++edge('M200,212H220','mcp connect')
++box(410,180,330,50,'cop','Chat endpoint','ai/assistant: POST /ai/ask, saves messages, no loop','cop')+edge('M575,230V275','cop','provider interface',582,258,1)
++box(410,275,330,50,'cop','Claude loop','ai/claude: SDK types, step and token caps','cop')
++edge('M740,300H800V50H860','cop','messages + tools',752,262,1)
++box(860,275,310,64,'cop','Another provider','not planned: own sibling package,|own loop, same interface','cop',1)
++edge('M120,244V385','mcp','Run(args)',127,350,1)+edge('M575,325V385','cop','Run(args)',582,360,1)
++`<g class="n" data-f="mcp cop"><rect x="40" y="385" width="1130" height="106" rx="5" style="fill:color-mix(in srgb,var(--tool) 10%,var(--surface));stroke:var(--tool);stroke-width:2"/><text class="t" x="54" y="408">Shared tools</text><text class="s" x="150" y="408">ai/tools: read-only, capped output, timeout, every call logged</text>${['get_ticker_status','get_system_status','search_logs','find_instrument','get_candles','candle_gaps'].map((t,i)=>`<rect x="${54+i*185}" y="426" width="175" height="46" rx="4" style="fill:var(--surface);stroke:var(--tool)${i==3||i==5?';stroke-dasharray:5 3;opacity:.6':''}"/><text x="${141+i*185}" y="454" text-anchor="middle" style="font:500 13px var(--mono)">${t}</text>`).join('')}</g>`
++edge('M290,491V590','mcp cop','SELECT only',297,548)+edge('M740,510V590','mcp cop connect','tokens, chats',747,548)
++`<text class="l" x="1040" y="548" text-anchor="middle">read-only role: planned</text>`
++box(20,590,540,84,'infra','Postgres: tools can read','ticker_status, service_heartbeats, logs, candles,|instruments, broker_instruments','mcp cop')
++box(580,590,300,84,'infra',"Postgres: AI layer's own tables",'oauth_codes, oauth_tokens,|ai_conversations, ai_messages','mcp cop connect')
++box(900,590,280,84,'auth','Postgres: tools can never read','users, user_sessions,|broker_accounts, broker_sessions','',1);
+const caps={all:'Both paths meet at the shared tools. Everything above them is how a question arrives, and everything below is what it may read. Pick a flow to trace it.',
+connect:'Done once. Claude finds the OAuth metadata, registers itself, then sends your browser to the consent page, and you approve with your normal app login. Claude then gets tokens that work only on the MCP endpoint.',
+mcp:"Claude's app runs the agent loop on your subscription. It calls the MCP endpoint with its access token, the endpoint runs the tool, and the result goes back into your Claude chat.",
+cop:'trader runs the loop and pays per token. The chat endpoint hands the question and saved history to the Claude loop through the provider interface. The loop calls Anthropic, runs the tools the model asks for, and hands each message to be saved as it goes; the endpoint returns the whole answer to the chat panel.'};
+const bs=[...document.querySelectorAll('.toggle button')],cap=document.getElementById('cap');
+const show=f=>{cap.textContent=caps[f];bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===f));s.querySelectorAll('.n,.e').forEach(g=>{const on=g.dataset.f.split(' ').includes(f);g.classList.toggle('dim',f!=='all'&&!on);g.classList.toggle('on',on)})};
+bs.forEach(b=>b.onclick=()=>show(b.dataset.f));show('all');
+}</script></body></html>

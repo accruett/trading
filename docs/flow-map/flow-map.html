@@ -76,91 +76,44 @@ const BANDS = [
 ];
 
 // id, lane, band, col, row, status, shape, text ("|" = new line)
+// One box per capability, not per step: the big picture. Details live in docs/flows/.
 const N = [
   // ---- band 0 start-up
-  ["m_pool","M",0,0,0,"done","box","Postgres pool"],
-  ["m_schema","M",0,1,0,"done","box","schema check|refuse if pending"],
-  ["m_nats","M",0,0,1,"done","box","NATS client|creates streams"],
-  ["m_sched","M",0,1,1,"done","job","scheduler"],
-  ["m_tick0","M",0,0,2,"done","box","start ticker"],
-  ["m_http","M",0,1,2,"done","box","health HTTP|/healthz · /readyz"],
-  ["m_logs","M",0,0,3,"done","box","log sink|stdout + NATS JSON"],
+  ["m_start","M",0,1,0,"done","box","start-up|schema check · creates streams"],
   ["s_pg","S",0,0,0,"done","db","Postgres 17|+ TimescaleDB"],
-  ["s_nats","S",0,0,1,"done","stream","natsd: NATS server|JetStream · :4222"],
-  ["s_logs","S",0,0,2,"done","stream","LOGS|system.v1.log.<service>"],
-  ["t_pool","T",0,0,0,"done","box","Postgres pool"],
-  ["t_schema","T",0,1,0,"done","box","schema check|refuse if pending"],
-  ["t_natsc","T",0,0,1,"done","box","NATS client|reconnects"],
-  ["t_sub","T",0,1,1,"done","box","tick subscription"],
-  ["t_sched","T",0,0,2,"done","job","scheduler|heartbeat · session + OAuth cleanup"],
-  ["t_http","T",0,1,2,"done","box","HTTP :8080|API + embedded UI"],
-  ["t_mig","T",0,0,3,"done","box","trader migrate|up · down · status"],
-  ["t_logsink","T",0,1,3,"done","box","log sink|stdout + NATS JSON"],
-
-  ["e_pool","E",0,0,0,"done","box","Postgres pool|+ schema check"],
-  ["e_natsc","E",0,0,1,"done","box","NATS client|reconnects"],
-  ["e_sched","E",0,0,2,"done","job","scheduler|heartbeat · cache refresh"],
-  ["e_http","E",0,0,3,"done","box","health HTTP|/healthz · /readyz"],
-  ["e_logs","E",0,0,4,"done","box","log sink|stdout + NATS JSON"],
+  ["s_nats","S",0,0,1,"done","stream","natsd|NATS + JetStream"],
+  ["t_start","T",0,0,0,"done","box","start-up|schema check · HTTP + UI"],
+  ["t_mig","T",0,0,1,"done","box","migrations|trader migrate"],
+  ["e_start","E",0,0,0,"done","box","start-up|schema check · health"],
 
   // ---- band 1 reference data | login + broker
-  ["m_isync","M",1,0,0,"done","job","instruments-sync|on start + 08:30 IST"],
-  ["m_kinst","M",1,0,1,"done","ext","Zerodha Kite|instruments file"],
-  ["m_instr","M",1,0,2,"done","db","instruments|our id · broker tokens"],
-  ["m_cal","M",1,1,0,"done","box","market/calendar|NSE holidays|session phases"],
-  ["s_bacc","S",1,0,1,"done","db","broker_accounts|secret encrypted"],
-  ["s_bsess","S",1,0,4,"done","db","broker_sessions|access token encrypted"],
-  ["s_univ","S",1,0,2,"done","db","universe_instruments|cash + index · app-wide"],
-  ["t_login","T",1,0,0,"done","ui","/login"],
-  ["t_auth","T",1,0,1,"done","box","POST /auth/login"],
-  ["t_users","T",1,0,2,"done","db","users|user_sessions"],
-  ["t_cookie","T",1,0,3,"done","box","session cookie|authGuard"],
-  ["t_kite","T",1,0,4,"done","ext","Zerodha Kite login|request → access token"],
-  ["t_cli","T",1,0,5,"done","box","trader user CLI|create users"],
-  ["t_brk","T",1,1,0,"done","ui","/settings/brokers"],
-  ["t_put","T",1,1,1,"done","box","PUT /broker-accounts|crypt: encrypt secret"],
-  ["t_univ","T",1,1,2,"done","ui","/market/instruments|search · add · remove"],
-  ["t_conn","T",1,1,3,"done","box","Connect|GET /broker-sessions/:broker/login"],
-  ["t_cb","T",1,1,4,"done","box","callback|crypt: encrypt token"],
-  ["t_disc","T",1,1,5,"done","box","status · disconnect|GET · DELETE"],
+  ["m_isync","M",1,1,0,"done","job","instruments sync|daily"],
+  ["m_cal","M",1,0,1,"done","box","market calendar|holidays · sessions"],
+  ["m_kite","M",1,0,0,"done","ext","Zerodha Kite|instruments · websocket · history"],
+  ["s_ref","S",1,0,0,"done","db","instruments · universe|broker accounts · sessions"],
+  ["t_login","T",1,1,0,"done","ui","login|users · sessions"],
+  ["t_broker","T",1,0,0,"done","ui","broker connect|credentials · Kite login"],
+  ["t_univ","T",1,0,1,"done","ui","instrument universe"],
 
-  // ---- band 2 live ticks | home page
-  ["m_src","M",2,0,0,"done","box","ticker source|kite"],
-  ["m_key","M",2,0,1,"done","box","read API key + token|market-data account"],
-  ["m_kws","M",2,0,2,"done","ext","Zerodha Kite|websocket"],
-  ["m_conn","M",2,0,3,"done","box","connect in session only|reconnect on drop"],
-  ["m_pub","M",2,0,4,"done","box","publish tick JSON|Kite token → our id"],
-  ["m_tstat","M",2,1,0,"done","job","ticker-status|every 15 s"],
-  ["m_hb","M",2,1,1,"done","job","heartbeat|every 15 s"],
-  ["s_tstat","S",2,0,0,"done","db","ticker_status|state · last tick · count"],
-  ["s_hb","S",2,0,1,"done","db","service_heartbeats|every app binary"],
-  ["s_aiconv","S",2,0,2,"done","db","ai_conversations · ai_messages|one row per API message"],
-  ["s_tick","S",2,0,4,"done","stream","market.v1.tick.<id>|core NATS · JSON"],
-  ["t_tapi","T",2,1,0,"done","box","GET /market/ticker"],
-  ["t_sapi","T",2,0,1,"done","box","GET /system/status"],
-  ["t_hb","T",2,0,2,"done","job","heartbeat|every 15 s"],
-  ["t_home","T",2,1,3,"done","ui","dashboard|overview · quotes · services"],
-  ["t_mcp","T",2,0,3,"wip","box","/api/v1/mcp|AI tools · OAuth bearer token"],
-  ["t_oauth","T",2,1,1,"done","box","OAuth for MCP|/.well-known metadata|register: known clients|/connect consent: oauth_codes|/oauth/token: oauth_tokens · refresh rotates|/settings/apps: disconnect"],
-  ["t_asst","T",2,1,4,"done","box","Assistant|trader ask · POST /ai/ask|chat panel: Ctrl+K on every page|Claude loop · AI tools|trader eval: fixed tool results"],
-  ["t_quote","T",2,0,4,"done","box","quote cache|latest tick per instrument"],
-  ["t_qapi","T",2,0,5,"done","box","GET /market/quotes"],
+  // ---- band 2 live ticks | dashboard + AI
+  ["m_ticker","M",2,1,0,"done","box","live ticker|in market hours"],
+  ["m_health","M",2,0,0,"done","job","health jobs|heartbeat · ticker status"],
+  ["s_tick","S",2,0,0,"done","stream","ticks|core NATS"],
+  ["s_logs","S",2,0,1,"done","stream","logs|every binary"],
+  ["t_dash","T",2,0,0,"done","ui","dashboard|quotes · services"],
+  ["t_obs","T",2,0,1,"done","ui","jobs · logs pages"],
+  ["t_mcp","T",2,1,1,"done","box","MCP + OAuth|AI tools for Claude"],
+  ["t_asst","T",2,1,0,"done","box","Assistant|CLI · chat panel"],
 
-  // ---- band 3: modules not built yet, one empty box each (detail is added as they are built)
-  ["m_c1d","M",3,0,0,"done","job","candle-history|16:00, 18:00, 20:00 IST|Kite historical API"],
-  ["m_cbuild","M",3,1,0,"done","box","candle builder|1m · 5m · 15m · 1h · 1d|closes on rollover or bucket end"],
-  ["m_csnap","M",3,1,1,"done","box","candle snapshotter|publish 100 ms · save 1 s"],
-  ["s_snap","S",3,0,1,"done","stream","SNAPSHOT|market.v1.candle.<tf>.<id>|last 5 per subject"],
-  ["m_csess","M",3,0,1,"done","job","candle-session|on start + 08:00 IST"],
-  ["s_candles","S",3,0,2,"done","db","candles · candle_syncs|by instrument id · upsert per bar"],
-  ["t_bt","T",3,0,0,"plan","box","Backtesting"],
-  ["t_ops","T",3,1,0,"plan","box","Operations"],
-  ["t_jobs","T",3,0,1,"done","ui","/observability/jobs|GET /system/jobs · run now"],
-  ["t_candles","T",3,0,2,"done","ui","/market/candles|GET /market/candles · chart · table"],
-  ["t_logs","T",3,1,1,"done","ui","/observability/logs|GET /system/logs · filters"],
-  ["t_lstore","T",3,1,2,"done","box","log store|durable · batch COPY"],
-  ["s_logtbl","S",3,0,3,"done","db","logs|7 days · 1-day chunks"],
-  ["e_cache","E",3,0,0,"done","box","candle cache|live candles · in memory|cleared 08:00 IST"],
+  // ---- band 3 candles | backtesting, operations | trading | safety
+  ["m_cbuild","M",3,1,0,"done","box","candle builder|1m to 1d from ticks"],
+  ["m_chist","M",3,1,1,"done","job","candle history|daily from Kite"],
+  ["s_snap","S",3,0,0,"done","stream","candle snapshots|SNAPSHOT stream"],
+  ["s_candles","S",3,0,1,"done","db","candles"],
+  ["t_candles","T",3,0,1,"done","ui","candles page|chart · table"],
+  ["t_bt","T",3,0,2,"plan","box","Backtesting"],
+  ["t_ops","T",3,1,2,"plan","box","Operations"],
+  ["e_cache","E",3,0,0,"done","box","candle cache|in memory"],
   ["e_strat","E",3,0,1,"plan","box","Strategies"],
   ["e_paper","E",3,0,2,"plan","box","Paper trading"],
   ["e_risk","E",3,0,3,"plan","box","Risk controls"],
@@ -170,33 +123,18 @@ const N = [
 
 // from, to, label
 const E = [
-  ["m_pool","m_schema"],["m_schema","m_nats"],["m_nats","m_sched"],["m_sched","m_tick0"],["m_tick0","m_http"],
-  ["m_pool","s_pg"],["m_nats","s_nats","connects"],
-  ["t_pool","t_schema"],["t_schema","t_natsc"],["t_natsc","t_sub"],["t_sub","t_sched"],["t_sched","t_http"],
-  ["t_pool","s_pg"],["t_natsc","s_nats","connects"],["t_mig","s_pg","migrations"],
-  ["e_pool","e_natsc"],["e_natsc","e_sched"],["e_sched","e_http"],
-  ["e_pool","s_pg"],["e_natsc","s_nats"],["e_logs","s_logs"],["e_sched","s_hb"],
-  ["m_logs","s_logs","publish"],["t_logsink","s_logs","publish"],["s_nats","s_logs","own logs"],["s_logs","t_lstore"],["t_lstore","s_logtbl","inserts"],["s_logtbl","t_logs"],
-
-  ["m_isync","m_kinst"],["m_kinst","m_instr"],
-  ["t_login","t_auth"],["t_auth","t_users"],["t_users","t_cookie"],
-  ["t_brk","t_put"],["t_put","s_bacc","writes"],
-  ["t_univ","s_univ","writes"],["s_univ","m_conn","every connect"],["s_univ","m_c1d","every run"],
-  ["t_conn","t_kite","302"],["t_kite","t_cb"],["t_cb","s_bsess","writes"],["t_disc","s_bsess"],
-
-  ["m_src","m_key"],["s_bsess","m_key","API key + token"],["m_key","m_kws","login"],["m_kws","m_conn","ticks"],["m_conn","m_pub"],["m_instr","m_pub","token map"],
-  ["m_cal","m_conn","session window"],
-  ["m_tstat","s_tstat","writes"],["m_hb","s_hb"],["m_pub","s_tick","publish"],
-  ["s_tstat","t_tapi","reads"],["s_tstat","t_mcp"],["s_logtbl","t_mcp"],["s_hb","t_mcp"],["s_candles","t_mcp"],["s_univ","t_mcp"],["t_oauth","t_mcp","metadata · token check"],["t_asst","s_aiconv","saves each message"],["s_hb","t_sapi","reads"],["t_hb","s_hb"],
-  ["s_tick","t_quote"],["m_conn","m_cbuild","ticks, in process"],["m_cbuild","m_csnap","snapshot, in process"],["m_csnap","s_snap","publish"],["s_snap","e_cache","last, then live"],["m_csnap","s_candles","batch upsert"],["m_cal","m_csess"],["m_csess","m_cbuild","SetSession"],["s_candles","m_cbuild","restore on start"],["m_c1d","s_candles","overwrite from broker"],["s_candles","t_candles","reads"],["t_quote","t_qapi"],
-  ["t_jobs","m_sched","list · run now"],["t_jobs","t_sched","list · run now"],["t_jobs","e_sched","list · run now"],
-  ["t_tapi","t_home"],["t_sapi","t_home"],["t_qapi","t_home"],
+  ["m_start","s_nats","creates streams"],["m_start","s_pg"],["t_start","s_pg"],["t_start","s_nats"],["t_mig","s_pg","migrations"],
+    ["m_kite","m_isync"],["m_isync","s_ref","writes"],["t_broker","s_ref","writes"],["t_univ","s_ref","writes"],
+  ["m_kite","m_ticker"],["s_ref","m_ticker","token + universe"],["m_cal","m_ticker"],
+  ["m_ticker","s_tick","publish"],["s_tick","t_dash"],["s_logs","t_obs"],
+  ["m_ticker","m_cbuild","ticks"],["m_cbuild","s_snap","publish"],["m_cbuild","s_candles","save"],["m_chist","s_candles","overwrite"],
+  ["s_snap","e_cache","last, then live"],["s_candles","t_candles"],
 ];
 
 // Color group for boxes that are not tables, streams, UI pages or jobs by shape.
 const GROUP = {
-  pg: ["e_pool", "m_pool", "m_schema", "t_pool", "t_schema", "t_mig"],
-  nats: ["e_natsc", "m_nats", "t_natsc", "t_sub", "m_pub", "m_logs", "t_logsink", "e_logs"],
+  pg: ["t_mig"],
+  nats: [],
   cron: [],
   ui: [],
 };
@@ -264,7 +202,7 @@ const laneTop = TOP - 30;
 LANES.forEach(l => {
   el("rect", { x: l.x, y: laneTop - 10, width: l.w, height: HEIGHT - laneTop - 10, rx: 12, class: "lane" });
   el("text", { x: l.x + 16, y: laneTop + 10, class: "lane-title" }).textContent = l.title;
-  el("text", { x: l.x + 16 + (l.title.length * 9.6) + 10, y: laneTop + 10, class: "lane-sub" }).textContent = l.sub;
+  el("text", { x: l.x + 16 + (l.title.length * 10.4) + 12, y: laneTop + 10, class: "lane-sub" }).textContent = l.sub;
 });
 BANDS.forEach(([mt, tt, et, gt], b) => {
   const yy = bandTop[b];

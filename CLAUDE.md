@@ -1,48 +1,40 @@
 # CLAUDE.md
 
-Guidance for Claude Code in this repo. Read `README.md` for architecture, stack,
-setup and deployment; this file covers the rules and workflows for changing code.
+Guidance for Claude Code in this repo. `README.md` and `docs/` cover
+architecture, setup and deployment; this file covers the rules and workflows
+for changing code.
 
 ## What this is
 
 Algorithmic trading platform for Indian markets (Zerodha Kite). Go module
 `github.com/accruett/trading`, four binaries plus Postgres 17/TimescaleDB and an
-Angular UI. Built: infrastructure, broker login, live ticks, in-memory candles,
-AI tools over MCP, the Assistant from the CLI (`trader ask`).
+Angular UI. What each binary owns and the rules between them:
+`docs/architecture.md`; every package: `docs/packages.md` (generated).
 
-- `cmd/natsd`: the NATS + JetStream server (`:4222`) every binary connects to;
-  health is the server's own `/healthz` on `:8222`. No app logic.
-- `cmd/marketd`: owns market data. Health on `:8081`.
-- `cmd/engine`: will own strategies, orders, risk and reconciliation; so far
-  only its live candle cache. Health on `:8082`.
-- `cmd/trader`: Gin API (`/api/v1`) + embedded Angular UI on `:8080`, owns
-  migrations (`trader migrate up|down|status`); backtests will run here.
-- Planned, not built: `cmd/guardian` (kill switch, emergency exits). Trading
-  logic goes into engine and guardian, never into trader, so trader deploys never interrupt live
-  trading.
-- `internal/<name>`: shared infrastructure, flat (`config`, `crypt`, `db`,
-  `httpserver`, `logger`, `messaging`, `scheduler`, `ui`).
-- `internal/<domain>/<feature>`: features, grouped by business domain:
-  `broker/account` (broker API credentials), `user/auth` (app login and
-  sessions), `system/{heartbeat,buildinfo}` (process health and version),
-  `ai/{tools,mcpserver}` (read-only AI tools, served over MCP),
-  `ai/{assistant,claude}` (the Assistant: saved conversations, provider
-  interface; the Claude agent loop, only Anthropic SDK importer).
-  A new domain gets a directory with its first feature. The package name is
-  the leaf directory name; leaf names are unique across `internal/`.
-- `docs/`: start at `docs/README.md`. `architecture/` (`overview.md` system +
-  wiring, `packages.md`, `reference.md` routes/tables/NATS subjects),
-  `flows/<domain>/` (one file per feature package, folders match
-  `internal/<domain>`; index in `flows/README.md`). Write each fact once:
-  columns, payloads and stream settings only in `reference.md`.
-  Keep them current: any change to a flow, route, table, NATS subject or package
-  responsibility updates the matching flow file and `reference.md` in the
-  same commit; `make arch` refreshes the generated sections of
-  `packages.md` and `make check` fails if they are stale. The same commit
-  updates the flow map in `docs/architecture/flow-map.html` (a box's status
-  `plan` → `wip` → `done`, new boxes and arrows), then
-  `node docs/architecture/flow-map-export.mjs` regenerates the
-  `flow-map.svg` shown in `README.md`.
+- `cmd/<binary>`: `natsd` (NATS server, no app logic), `marketd` (market
+  data), `engine` (strategies, orders, risk; so far its candle cache),
+  `trader` (API + UI on `:8080`, AI layer, migrations). Planned: `guardian`.
+  Trading logic goes into engine and guardian, never into trader, so trader
+  deploys never interrupt live trading.
+- `internal/<name>`: shared infrastructure, flat (`config`, `db`, `messaging`, ...).
+- `internal/<domain>/<feature>`: features, grouped by business domain. A new
+  domain gets a directory with its first feature. The package name is the leaf
+  directory name; leaf names are unique across `internal/`.
+- `docs/`: index in `docs/README.md`. Write each fact once and link to it.
+  A commit updates a doc only when it changes a fact that doc states:
+  how a feature works or a known gap → its `docs/flows/<domain>/<feature>.md`
+  (a new feature package gets a new flow file and a line in `flows/README.md`);
+  a new or removed route, table, NATS subject or stream → its line in
+  `docs/reference.md` (columns live in migrations, payloads on the Go struct
+  that carries them); what a package does → its package comment, then
+  `make arch` (`make check` fails if `docs/packages.md` is stale);
+  a binary, boundary or rule that always holds → `docs/architecture.md`;
+  deploy steps → `docs/deployment.md` (keep Option A and B in sync);
+  setup or make targets → `docs/development.md`.
+  Refactors, renames and fixes that change none of these touch no docs.
+  The repo is public: every link must work for any reader.
+  The flow map (`docs/flow-map/`) is the owner's roadmap: never part of a
+  feature commit; the owner updates it at milestones, then `make flowmap`.
 - `web/`: Angular source; `make web` builds it into `internal/ui/dist` for embedding.
 
 ## Development phase (until order management)
@@ -83,7 +75,7 @@ make test              # Go unit tests, -race
 make lint              # golangci-lint v2 (run via go run, pinned)
 make fmt               # gofmt + goimports grouping
 make sqlc              # regenerate internal/db from queries + migrations
-make arch              # regenerate the generated parts of docs/architecture/packages.md
+make arch              # regenerate the generated parts of docs/packages.md
 make check             # sqlc-check + arch-check + lint + Go tests + Angular tests (CI)
 make up                # start local Postgres (docker compose, needs .env)
 make migrate-up        # apply migrations

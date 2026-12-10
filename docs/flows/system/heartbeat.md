@@ -1,52 +1,32 @@
 # Heartbeat and system status
 
-**Trigger:** each binary every 15 s (`heartbeat`); `GET /api/v1/system/status` from the overview and services pages. **Runs in:** marketd, engine, trader.
+**Trigger:** a `heartbeat` job in each binary; `GET /api/v1/system/status`.
+**Runs in:** marketd, engine, trader.
 
-## How it works
+Each binary upserts its row in `service_heartbeats` on a short interval, with
+hostname, version and start time. The status API calls a service alive when
+its row is recent. This is the reference layout for a feature package: a job
+(`heartbeat.go`) plus routes (`handler.go`) on `db.Queries`.
 
 ```mermaid
 sequenceDiagram
-  participant T as trader / marketd / engine
+  participant S as marketd / engine / trader
   participant D as Postgres
   participant B as Browser
-  T->>D: every Interval: upsert service_heartbeats (last_seen_at)
+  S->>D: upsert service_heartbeats
   B->>D: GET /api/v1/system/status (via trader)
   D-->>B: which services are alive
 ```
 
 ## Code path
 
-**trader, marketd and engine**
-
-| #   | Function         | File                                                                                               | What                                                                                                                                                    |
-| --- | ---------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `scheduleJobs()` | [`trader/jobs.go`](../../../cmd/trader/jobs.go), [`marketd/jobs.go`](../../../cmd/marketd/jobs.go), [`engine/jobs.go`](../../../cmd/engine/jobs.go) | `heartbeat.Schedule(ctx, sched, queries, "<service>")`.                                                                                                 |
-| 2   | `Schedule`       | [`heartbeat/heartbeat.go`](../../../internal/system/heartbeat/heartbeat.go)                        | One beat now (start-up fails if the DB is unusable), then every `Interval` (15 s); `UpsertHeartbeat` with hostname, `buildinfo.Version` and start time. |
-
-**trader (reads)**
-
-| #   | Function           | File                                                                    | What                                                                      |
-| --- | ------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| 3   | `registerRoutes()` | [`trader/routes.go`](../../../cmd/trader/routes.go)                     | `heartbeat.RegisterRoutes(authed, queries)`.                              |
-| 4   | `status`           | [`heartbeat/handler.go`](../../../internal/system/heartbeat/handler.go) | `ListHeartbeats`, `alive` when seen within 45 s, plus version and commit. |
-
-**UI**
-
-| #   | Function | File                                                                                                                                                 | What                                                                                          |
-| --- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 5   |          | [`overview/overview.ts`](../../../web/src/app/pages/overview/overview.ts), [`services/services.ts`](../../../web/src/app/pages/services/services.ts) | Service tiles on the overview; a table on `/observability/services`. Both refresh every 15 s. |
-
-The reference feature package: a job (`heartbeat.go`) plus routes
-(`handler.go`) on `db.Queries`.
+1. `cmd/<binary>`: `scheduleJobs()` → `heartbeat.Schedule` (one beat now, so start-up fails on a bad DB, then every `Interval`).
+2. `cmd/trader`: `registerRoutes()` → `heartbeat` handler `status`.
+3. UI `pages/overview` (tiles) and `pages/services` (table).
 
 ## Data
 
-- `service_heartbeats`, one row per service and host.
-- Queries: `internal/db/queries/heartbeats.sql`.
-
-## Config
-
-- None. Version and commit come from `-ldflags` (`internal/system/buildinfo`).
+Table `service_heartbeats`, one row per service and host.
 
 ## Gaps
 

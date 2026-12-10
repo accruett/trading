@@ -1,7 +1,7 @@
 //go:build ignore
 
 // Command archdoc regenerates the package graph and table in
-// docs/architecture/packages.md.
+// docs/packages.md.
 //
 //	go run scripts/archdoc/main.go          # rewrite the file
 //	go run scripts/archdoc/main.go -check   # exit 1 if the file is stale
@@ -20,7 +20,7 @@ import (
 
 const (
 	module   = "github.com/accruett/trading/"
-	docPath  = "docs/architecture/packages.md"
+	docPath  = "docs/packages.md"
 	beginTag = "<!-- BEGIN GENERATED:%s -->"
 	endTag   = "<!-- END GENERATED:%s -->"
 )
@@ -102,7 +102,7 @@ func isInfra(path string) bool {
 }
 
 // graph draws feature packages grouped by domain, with only feature → feature
-// imports. cmd/* (imports everything; wiring is in overview.md) and shared
+// imports. cmd/* (imports everything; wiring is in docs/architecture.md) and shared
 // infrastructure (used by every feature) are left out to keep it readable.
 func graph(pkgs []pkg) string {
 	byDomain := map[string][]pkg{}

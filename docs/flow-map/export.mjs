@@ -1,5 +1,5 @@
 // Exports flow-map.html to a static flow-map.svg for the README.
-// Run from the repo root: node docs/architecture/flow-map-export.mjs
+// Run from the repo root: node docs/flow-map/export.mjs (or make flowmap)
 // Needs web/node_modules (npm install in web/) for jsdom.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -24,4 +24,4 @@ svg.prepend(style);
 svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
 
 writeFileSync(new URL("flow-map.svg", dir), svg.outerHTML + "\n");
-console.log("wrote docs/architecture/flow-map.svg");
+console.log("wrote docs/flow-map/flow-map.svg");

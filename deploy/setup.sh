@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs on the server as root (via `make server-setup`): the first-time setup
-# from README "First-time server setup", option B steps 1, 2 and 4-6. The env
+# from docs/deployment.md "First-time server setup", option B steps 1, 2 and 4-6. The env
 # file (step 3) is made by hand first; this script stops without it and never
 # writes it. Safe to run again.
 # usage: sudo sh setup.sh <domain>
@@ -10,7 +10,7 @@ set -eu
 domain=$1
 env_file=/etc/trading/trading.env
 [ -f "$env_file" ] || {
-  echo "$env_file is missing: create it first (README, option B step 3)" >&2
+  echo "$env_file is missing: create it first (docs/deployment.md, option B step 3)" >&2
   exit 1
 }
 cd "$(dirname "$0")"
