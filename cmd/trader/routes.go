@@ -56,6 +56,8 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 			return err
 		}
 		assistant.RegisterRoutes(authed, assistant.New(provider, queries, log.With("component", "assistant")))
+	} else {
+		log.Info("assistant off: CLAUDE_API_KEY not set")
 	}
 
 	if cfg.PublicURL != "" {

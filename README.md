@@ -333,6 +333,7 @@ the state below. The binaries check the settings when they start.
    | `MARKETD_HEALTH_ADDR`    | `127.0.0.1:8081`                                                 |
    | `ENGINE_HEALTH_ADDR`     | `127.0.0.1:8082`                                                 |
    | `SECRETS_KEY`            | fresh key: `openssl rand -base64 32` (never reuse the dev one)   |
+   | `CLAUDE_API_KEY`         | your Anthropic API key, for [the Assistant](#the-assistant)      |
 
 4. **Postgres** (also rerun after `deploy/docker-compose.yml` changes; copy it again first):
 
@@ -433,6 +434,15 @@ such as "is my feed up?". The tools only read. Their answers go to Anthropic.
 To disconnect it: Settings → Connected apps in the UI. On the server,
 `sudo trader-cli user set-password --email you@example.com` (or `disable`)
 disconnects every app of that user.
+
+### The Assistant
+
+The UI's Assistant (Ctrl+K on any page) needs an Anthropic API key in
+`/etc/trading/trading.env`; without it trader logs
+`assistant off: CLAUDE_API_KEY not set` at start and the panel answers
+"not found". Add `CLAUDE_API_KEY=...` (and `CLAUDE_MODEL=...` for a model
+other than the default) with `sudo nano /etc/trading/trading.env`, then
+`sudo systemctl restart trader`. API calls are billed per token.
 
 ### Operating
 

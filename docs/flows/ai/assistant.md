@@ -137,7 +137,8 @@ conversation id and its total input and output tokens.
 
 ## Config
 
-- `CLAUDE_API_KEY`: Anthropic API key; empty turns the Assistant off.
+- `CLAUDE_API_KEY`: Anthropic API key; empty turns the Assistant off: no
+  `/ai/ask` route (the panel gets 404) and trader logs `assistant off` at start.
 - `CLAUDE_MODEL`: default `claude-opus-5-5`.
 
 ## Gaps
