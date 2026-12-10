@@ -26,7 +26,7 @@ type handler struct {
 func RegisterRoutes(api *gin.RouterGroup, sessions sessionStore, users userStore, secure bool, now func() time.Time) {
 	h := &handler{sessions: sessions, users: users, secure: secure, now: now}
 	g := api.Group("/auth")
-	g.POST("/login", h.login)
+	g.POST("/login", newLoginLimiter().middleware, h.login)
 	g.POST("/logout", RequireUser(sessions), h.logout)
 	g.GET("/me", RequireUser(sessions), h.me)
 }

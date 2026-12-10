@@ -7,8 +7,9 @@ Server-side sessions: login stores a random token's hash in `user_sessions`
 and sets the token as an HttpOnly cookie. `RequireUser` looks the session up
 on every request; handlers get the user from `auth.CurrentUser(c)`. A database
 error is a 500, not a 401, so the UI keeps its user. State-changing requests
-also pass a cross-origin check. Users are created from the CLI; there is no
-sign-up.
+also pass a cross-origin check. Login is rate limited per client IP, in
+memory: 5 attempts at once, then one every 12 s; over that it answers 429.
+Users are created from the CLI; there is no sign-up.
 
 ```mermaid
 sequenceDiagram
@@ -27,7 +28,7 @@ sequenceDiagram
 ## Code path
 
 1. `cmd/trader`: `registerRoutes()`: `/api/v1` gets `auth.CrossOrigin()`; the `authed` group gets `auth.RequireUser`, and every other feature hangs off it.
-2. `auth` handler `login`, `logout`, `me`.
+2. `auth` handler `login` (behind `loginLimiter`), `logout`, `me`.
 3. `auth.RequireUser`: cookie → token hash → `GetSessionUser`.
 4. `cmd/trader`: `scheduleJobs()` → `auth.ScheduleCleanup` deletes expired sessions daily.
 5. `cmd/trader`: `trader user ...` creates users, sets passwords, disables them.
@@ -40,4 +41,3 @@ Tables `users`, `user_sessions`.
 ## Gaps
 
 - Users are managed only from the CLI: no password reset or user admin in the UI.
-- No login rate limiting.
