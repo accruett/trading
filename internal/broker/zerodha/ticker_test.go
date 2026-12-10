@@ -51,3 +51,23 @@ func TestToTick(t *testing.T) {
 		})
 	}
 }
+
+func TestCapTokens(t *testing.T) {
+	tokens := make([]uint32, tickerMaxTokens+2)
+	for i := range tokens {
+		tokens[i] = uint32(i + 1) //nolint:gosec // small test values
+	}
+
+	kept, skipped := capTokens(tokens[:tickerMaxTokens])
+	if len(kept) != tickerMaxTokens || skipped != 0 {
+		t.Errorf("at the limit: kept %d, skipped %d; want %d, 0", len(kept), skipped, tickerMaxTokens)
+	}
+
+	kept, skipped = capTokens(tokens)
+	if len(kept) != tickerMaxTokens || skipped != 2 {
+		t.Fatalf("over the limit: kept %d, skipped %d; want %d, 2", len(kept), skipped, tickerMaxTokens)
+	}
+	if kept[0] != 1 || kept[len(kept)-1] != tickerMaxTokens {
+		t.Errorf("kept %d..%d, want the first ones in order: 1..%d", kept[0], kept[len(kept)-1], tickerMaxTokens)
+	}
+}

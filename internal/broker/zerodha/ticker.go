@@ -25,6 +25,9 @@ import (
 // credentials. Low, so a token that expired overnight isn't retried for hours.
 const tickerMaxRetries = 10
 
+// tickerMaxTokens is how many instruments Kite streams on one websocket.
+const tickerMaxTokens = 3000
+
 // Ticker returns a ticker.Stream over the Kite websocket for the app's
 // market-data account. The account and its credentials are read on every
 // call, so a new login or a different account chosen in the UI is picked up
@@ -34,6 +37,11 @@ func Ticker(accounts *account.Store, sessions *session.Store, log *slog.Logger) 
 		tokens, err := parseTokens(brokerTokens)
 		if err != nil {
 			return err
+		}
+		tokens, skipped := capTokens(tokens)
+		if skipped > 0 {
+			log.Warn("kite ticker: more instruments than one connection streams, the rest are not subscribed",
+				"subscribed", len(tokens), "skipped", skipped)
 		}
 		apiKey, accessToken, err := marketDataCredentials(ctx, accounts, sessions)
 		if err != nil {
@@ -126,6 +134,15 @@ func parseTokens(tokens []string) ([]uint32, error) {
 		out[i] = uint32(n)
 	}
 	return out, nil
+}
+
+// capTokens keeps the first tickerMaxTokens tokens (the caller's order, so
+// the same ones every connect) and says how many it dropped.
+func capTokens(tokens []uint32) (kept []uint32, skipped int) {
+	if len(tokens) <= tickerMaxTokens {
+		return tokens, 0
+	}
+	return tokens[:tickerMaxTokens], len(tokens) - tickerMaxTokens
 }
 
 // marketDataCredentials returns the market-data account's API key and a live

@@ -69,5 +69,8 @@ Reads `broker_accounts`, `broker_sessions`, `universe_instruments`; uses
 
 - Streams one Kite session only; no backup account.
 - A changed account or universe takes effect at the next reconnect.
+- One connection streams at most 3000 instruments (Kite's limit): past that,
+  the lowest 3000 ids are subscribed and the rest skipped with a warning; the
+  status still counts them all.
 - The NSE holiday list in `internal/market/calendar/holidays.go` needs next
   year's dates each December.
