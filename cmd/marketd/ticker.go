@@ -37,9 +37,17 @@ func newTicker(cfg config.Marketd, pool *pgxpool.Pool, nc *nats.Conn, tm *instru
 	}
 }
 
+// tickerStopTimeout bounds how long shutdown waits for the ticker. It is
+// only slow while Kite's library sleeps between reconnects (up to 60s, past
+// systemd's TimeoutStopSec); the websocket is down then, so no tick can
+// arrive after the snapshotter's final save.
+const tickerStopTimeout = 5 * time.Second
+
 // startTicker runs run in a goroutine and returns a stop func that cancels it
-// and waits. Its own cancel also stops the ticker when serve returns early.
-func startTicker(ctx context.Context, run func(ctx context.Context)) (stop func()) {
+// and waits up to timeout; after that it logs and returns, leaving the
+// goroutine to end with the process. Its own cancel also stops the ticker
+// when serve returns early.
+func startTicker(ctx context.Context, run func(ctx context.Context), timeout time.Duration, log *slog.Logger) (stop func()) {
 	tickerCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -48,6 +56,11 @@ func startTicker(ctx context.Context, run func(ctx context.Context)) (stop func(
 	}()
 	return func() {
 		cancel()
-		<-done
+		select {
+		case <-done:
+		case <-time.After(timeout):
+			log.Warn("ticker did not stop in time, shutting down without it (Kite reconnect backoff)",
+				"waited", timeout)
+		}
 	}
 }

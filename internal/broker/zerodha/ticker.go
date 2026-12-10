@@ -105,7 +105,8 @@ func Ticker(accounts *account.Store, sessions *session.Store, log *slog.Logger) 
 		t.OnNoReconnect(func(attempt int) { gaveUp = attempt })
 
 		// Blocks until ctx is cancelled or retries run out. A cancel during a
-		// reconnect backoff still waits out the library's sleep (up to 60s).
+		// reconnect backoff still waits out the library's sleep (up to 60s);
+		// marketd's shutdown stops waiting after a few seconds.
 		t.ServeWithContext(ctx)
 		if ctx.Err() != nil {
 			return nil

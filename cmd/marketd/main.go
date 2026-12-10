@@ -140,7 +140,7 @@ func serve(ctx context.Context, cfg config.Marketd, log *slog.Logger, logPublish
 	// 5. Start the ticker last, so a failed boot never connects to Kite. Its
 	// stop is deferred after messaging.Close(nc), so it runs first: the
 	// ticker stops publishing before NATS drains.
-	stopTicker := startTicker(ctx, runTicker)
+	stopTicker := startTicker(ctx, runTicker, tickerStopTimeout, log)
 	defer stopTicker()
 
 	// 6. HTTP: health endpoints only (no UI, no API).
