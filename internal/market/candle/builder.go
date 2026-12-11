@@ -25,13 +25,20 @@ type snapshot struct {
 	formingCandles []Message
 }
 
+// forming is a candle the Builder is building, and whether it changed since a
+// snapshot last handed it out.
+type forming struct {
+	Candle
+	changed bool
+}
+
 // Builder turns ticks inside the current session into candles of every TimeFrame.
 type Builder struct {
 	mu         sync.Mutex
 	session    calendar.Session
 	closed     []Message // closed candles not yet handed to a snapshot
 	closedUpTo time.Time // every bucket ending at or before this is closed; later ticks for it are dropped
-	candles    [numTimeframes]map[int64]*Candle
+	candles    [numTimeframes]map[int64]*forming
 	lastVolume map[int64]int64
 }
 
@@ -39,7 +46,7 @@ type Builder struct {
 func NewBuilder() *Builder {
 	b := &Builder{lastVolume: make(map[int64]int64)}
 	for i := range b.candles {
-		b.candles[i] = make(map[int64]*Candle)
+		b.candles[i] = make(map[int64]*forming)
 	}
 	return b
 }
@@ -73,9 +80,9 @@ func (b *Builder) BuildFromTick(t ticker.Tick) {
 		switch {
 		case c == nil || bucket.After(c.StartAt): // first tick, or a new bucket
 			if c != nil { // previous candle is closed, moved to closed slice
-				b.closed = append(b.closed, Message{tf, *c})
+				b.closed = append(b.closed, Message{tf, c.Candle})
 			}
-			c = buildNewCandle(t, bucket)
+			c = &forming{Candle: buildNewCandle(t, bucket)}
 			b.candles[tf][t.InstrumentID] = c
 		case bucket.Before(c.StartAt): // late tick, ignore
 			continue
@@ -85,13 +92,15 @@ func (b *Builder) BuildFromTick(t ticker.Tick) {
 			c.ClosePaise = t.LTPPaise
 		}
 		c.Volume += vol
+		c.changed = true
 	}
 }
 
 // snapshot closes every candle whose bucket ended at least closeGrace before now,
-// even if its instrument has not ticked since, and hands over the closed candles (now owned by the caller)
-// plus copies of the forming ones.
-func (b *Builder) snapshot(now time.Time) snapshot {
+// even if its instrument has not ticked since, and hands over the closed candles
+// (now owned by the caller) plus copies of the forming ones: every one when all
+// is true, else only those changed since a snapshot last handed them out.
+func (b *Builder) snapshot(now time.Time, all bool) snapshot {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -100,15 +109,18 @@ func (b *Builder) snapshot(now time.Time) snapshot {
 	for tf := range numTimeframes {
 		for id, c := range b.candles[tf] {
 			if cutoff.Compare(b.bucketEnd(c.StartAt, tf)) >= 0 {
-				b.closed = append(b.closed, Message{tf, *c})
+				b.closed = append(b.closed, Message{tf, c.Candle})
 				delete(b.candles[tf], id) // closed once; a late tick for it is dropped via closedUpTo
 				continue
 			}
-			s.formingCandles = append(s.formingCandles, Message{tf, *c})
+			if all || c.changed {
+				s.formingCandles = append(s.formingCandles, Message{tf, c.Candle})
+				c.changed = false
+			}
 		}
 	}
-	b.closedUpTo = cutoff
 
+	b.closedUpTo = cutoff
 	s.closedCandles = b.closed
 	b.closed = nil
 
@@ -165,9 +177,9 @@ func dayStart(t time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, config.IST)
 }
 
-func buildNewCandle(t ticker.Tick, m time.Time) *Candle {
+func buildNewCandle(t ticker.Tick, m time.Time) Candle {
 	p := t.LTPPaise
-	return &Candle{
+	return Candle{
 		InstrumentID: t.InstrumentID,
 		StartAt:      m,
 		OpenPaise:    p,

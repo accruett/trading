@@ -26,9 +26,11 @@ type snapshotter struct {
 	pending []Message // closed candles not yet saved: snapshot hands each out only once
 }
 
-// RunSnapshotter publishes the builder's closed and forming candles every 100 ms
-// and upserts them into the candles table every second until ctx is done, then
-// does both once more.
+// RunSnapshotter publishes the builder's closed candles and its changed forming
+// ones every 100 ms and upserts them into the candles table every second until
+// ctx is done, then does both once more. Each save's snapshot is a full one:
+// the save gets every forming candle, and a lost publish is repaired within a
+// second.
 func RunSnapshotter(ctx context.Context, b *Builder, q *db.Queries, nc *nats.Conn, log *slog.Logger) {
 	s := &snapshotter{b: b, q: q, nc: nc, log: log}
 	t := time.NewTicker(snapshotInterval)
@@ -38,32 +40,37 @@ func RunSnapshotter(ctx context.Context, b *Builder, q *db.Queries, nc *nats.Con
 		select {
 		case <-ctx.Done():
 			// ctx is already cancelled, so the final save gets a fresh short one.
-			s.save(context.WithoutCancel(ctx), 5*time.Second, s.publish(time.Now()))
+			s.save(context.WithoutCancel(ctx), 5*time.Second, s.publish(time.Now(), true))
 			return
 		case now := <-t.C:
-			forming := s.publish(now)
-			if n%saveEvery == 0 {
+			full := n%saveEvery == 0
+			forming := s.publish(now, full)
+			if full {
 				s.save(ctx, saveTimeout, forming)
 			}
 		}
 	}
 }
 
-// publish takes a snapshot and publishes it; it keeps the closed candles for
-// the next save and returns the forming ones.
-func (s *snapshotter) publish(now time.Time) (forming []Message) {
-	snap := s.b.snapshot(now)
+// publish takes a snapshot (every forming candle when full, else the changed
+// ones) and publishes it; it keeps the closed candles for the next save and
+// returns the forming ones.
+func (s *snapshotter) publish(now time.Time, full bool) []Message {
+	snap := s.b.snapshot(now, full)
+
 	if err := publishSnapshot(s.nc, snap); err != nil {
 		s.log.Error("candle publish", "err", err)
 	}
+
 	s.pending = append(s.pending, snap.closedCandles...)
+
 	return snap.formingCandles
 }
 
-// save upserts the pending closed candles and forming; on failure pending is
-// kept, so the next save retries it.
-func (s *snapshotter) save(ctx context.Context, timeout time.Duration, forming []Message) {
-	messages := slices.Concat(s.pending, forming)
+// save upserts the pending closed candles and formingCandles; on failure
+// pending is kept, so the next save retries it.
+func (s *snapshotter) save(ctx context.Context, timeout time.Duration, formingCandles []Message) {
+	messages := slices.Concat(s.pending, formingCandles)
 	if len(messages) == 0 {
 		return
 	}

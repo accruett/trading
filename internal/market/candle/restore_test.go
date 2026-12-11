@@ -43,14 +43,14 @@ func TestSeedKeepsOnlyOpenBuckets(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	s := b.snapshot(now)
+	s := b.snapshot(now, true)
 	checkMessages(t, "closed", s.closedCandles)
 	checkMessages(t, "forming", s.formingCandles,
 		msg(TF1m, snapAt(13, 59, 0)), msg(TF5m, snapAt(13, 55, 0)),
 		msg(TF15m, snapAt(13, 45, 0)), msg(TF1h, snapAt(13, 15, 0)), msg(TF1d, snapAt(0, 0, 0)))
 
 	// Past the grace, the in-grace ones close by time like any other candle.
-	s = b.snapshot(snapAt(14, 0, 2))
+	s = b.snapshot(snapAt(14, 0, 2), true)
 	checkMessages(t, "closed after grace", s.closedCandles,
 		msg(TF1m, snapAt(13, 59, 0)), msg(TF5m, snapAt(13, 55, 0)), msg(TF15m, snapAt(13, 45, 0)))
 }
@@ -70,7 +70,7 @@ func TestSeedThenTickExtendsStoredCandle(t *testing.T) {
 	b.BuildFromTick(ticker.Tick{InstrumentID: 1, LTPPaise: 160, Volume: 70000, At: snapAt(14, 0, 10)})
 	b.BuildFromTick(ticker.Tick{InstrumentID: 1, LTPPaise: 80, Volume: 70010, At: snapAt(14, 0, 20)})
 
-	s := b.snapshot(snapAt(14, 0, 30))
+	s := b.snapshot(snapAt(14, 0, 30), true)
 	for _, tc := range []struct {
 		tf   TimeFrame
 		want Candle
@@ -92,4 +92,20 @@ func TestSeedUnknownTimeframe(t *testing.T) {
 	if err := b.seed([]db.Candle{row("2m", snapAt(14, 0, 0), 1, 1, 1, 1, 1)}, snapAt(14, 0, 5)); err == nil {
 		t.Fatal("seed: want error for timeframe 2m")
 	}
+}
+
+// TestSeedHandsOutOnce: a seeded candle counts as changed, so the first normal
+// snapshot after a restart publishes it, and the next one does not.
+func TestSeedHandsOutOnce(t *testing.T) {
+	b := snapBuilder()
+	now := snapAt(14, 0, 30)
+	if err := b.seed([]db.Candle{row("1h", snapAt(13, 15, 0), 1, 1, 1, 1, 1)}, now); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	s := b.snapshot(now, false)
+	checkMessages(t, "first snapshot", s.formingCandles, msg(TF1h, snapAt(13, 15, 0)))
+
+	s = b.snapshot(now.Add(time.Second), false)
+	checkMessages(t, "second snapshot", s.formingCandles)
 }

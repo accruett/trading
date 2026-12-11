@@ -27,7 +27,8 @@ func (b *Builder) Restore(ctx context.Context, q *db.Queries, now time.Time) err
 }
 
 // seed makes every row whose bucket is still open at now a forming candle; it
-// uses the same cutoff as snapshot, so a seeded candle is never one snapshot already closed.
+// uses the same cutoff as snapshot, so a seeded candle is never one snapshot
+// already closed. Each is marked changed, so the next snapshot publishes it.
 func (b *Builder) seed(rows []db.Candle, now time.Time) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -41,14 +42,17 @@ func (b *Builder) seed(rows []db.Candle, now time.Time) error {
 		if cutoff.Compare(b.bucketEnd(r.StartAt, tf)) >= 0 { // closed: its row stays as stored
 			continue
 		}
-		b.candles[tf][r.InstrumentID] = &Candle{
-			InstrumentID: r.InstrumentID,
-			StartAt:      r.StartAt,
-			OpenPaise:    r.OpenPaise,
-			HighPaise:    r.HighPaise,
-			LowPaise:     r.LowPaise,
-			ClosePaise:   r.ClosePaise,
-			Volume:       r.Volume,
+		b.candles[tf][r.InstrumentID] = &forming{
+			Candle: Candle{
+				InstrumentID: r.InstrumentID,
+				StartAt:      r.StartAt,
+				OpenPaise:    r.OpenPaise,
+				HighPaise:    r.HighPaise,
+				LowPaise:     r.LowPaise,
+				ClosePaise:   r.ClosePaise,
+				Volume:       r.Volume,
+			},
+			changed: true,
 		}
 	}
 

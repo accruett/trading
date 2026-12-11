@@ -19,7 +19,7 @@ sequenceDiagram
   D->>B: on start: restore the session's forming candles
   T->>B: every tick, in process
   loop short interval
-    S->>B: snapshot: newly closed + forming
+    S->>B: snapshot: newly closed + changed forming (all on save)
     S->>N: publish full candles
     S->>D: upsert (less often)
   end
@@ -44,16 +44,19 @@ each morning, so a marketd that runs for days builds every day's candles.
 
 ## Publishing and storing
 
-The snapshotter publishes every newly closed candle once and every forming
-candle on each snapshot, always the full candle, so a lost or repeated message
-is fixed by the next one. The `SNAPSHOT` stream keeps the last few messages per
-subject. Publishing does not wait for acks; while NATS is down nothing is
-published, and saving goes on.
+The snapshotter publishes every newly closed candle once and each forming
+candle that a tick changed since the last snapshot, always the full candle.
+The snapshot before each save is a full one: it publishes every forming
+candle, changed or not, so a lost message is fixed within a second. The
+`SNAPSHOT` stream keeps the last few messages per subject. Publishing does
+not wait for acks; while NATS is down nothing is published, and saving goes
+on.
 
-Less often, it upserts the closed candles not saved yet and the forming ones
-into `candles`, keyed by instrument, timeframe and start; a forming candle
-overwrites its row until it closes. A failed save keeps the pending candles for
-the next one. On shutdown it publishes and saves once more.
+Less often, from that full snapshot, it upserts the closed candles not saved
+yet and the forming ones into `candles`, keyed by instrument, timeframe and
+start; a forming candle overwrites its row until it closes. A failed save
+keeps the pending candles for the next one. On shutdown it publishes and
+saves once more.
 
 ## Restoring after a restart
 
@@ -110,7 +113,6 @@ need a live Kite session on the paid Connect plan.
 - Nothing reads engine's cache yet, and it has no history: after a restart it
   holds only the latest candle of each subject, and bars missed while it was
   disconnected stay incomplete.
-- Every snapshot publishes every forming candle, changed or not.
 - Candles that close while NATS is down are never published, only saved.
 - Ticks missed while marketd is down are lost until the history sync.
 - Until the day's history sync, the 1d close is the last trade, not the

@@ -66,9 +66,9 @@ func TestSnapshotStream(t *testing.T) {
 	b := snapBuilder()
 	s := &snapshotter{b: b, nc: nc, log: discard}
 	b.BuildFromTick(tick(100, snapAt(9, 20, 10)))
-	s.publish(snapAt(9, 20, 11))
+	s.publish(snapAt(9, 20, 11), true)
 	b.BuildFromTick(tick(110, snapAt(9, 21, 5))) // closes the 09:20 1m candle
-	s.publish(snapAt(9, 21, 6))                  // same subject: closed 09:20, then forming 09:21
+	s.publish(snapAt(9, 21, 6), true)            // same subject: closed 09:20, then forming 09:21
 	if err := nc.Flush(); err != nil {
 		t.Fatalf("Flush: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestSnapshotStream(t *testing.T) {
 		t.Fatalf("Publish bad: %v", err)
 	}
 	b.BuildFromTick(tick(120, snapAt(9, 21, 10)))
-	s.publish(snapAt(9, 21, 11))
+	s.publish(snapAt(9, 21, 11), true)
 	for subj, m := range receive(t, got, 5) {
 		if m.ClosePaise != 120 {
 			t.Errorf("update %s = %+v, want close 120", subj, m)
@@ -134,12 +134,12 @@ func TestSnapshotterKeepsUnsavedClosedCandles(t *testing.T) {
 	s := &snapshotter{b: b, q: db.New(pool), nc: nc, log: discard}
 	b.BuildFromTick(tick(100, snapAt(9, 20, 10)))
 	b.BuildFromTick(tick(110, snapAt(9, 21, 5))) // closes 09:20
-	s.publish(snapAt(9, 21, 6))
-	forming := s.publish(snapAt(9, 21, 7)) // no longer hands out 09:20
+	s.publish(snapAt(9, 21, 6), true)
+	forming := s.publish(snapAt(9, 21, 7), true) // no longer hands out 09:20
 	s.save(ctx, time.Second, forming)
 	checkMessages(t, "after a failed save", s.pending, msg(TF1m, snapAt(9, 20, 0)))
 
 	b.BuildFromTick(tick(120, snapAt(9, 22, 5))) // closes 09:21
-	s.publish(snapAt(9, 22, 6))
+	s.publish(snapAt(9, 22, 6), true)
 	checkMessages(t, "next snapshot", s.pending, msg(TF1m, snapAt(9, 20, 0)), msg(TF1m, snapAt(9, 21, 0)))
 }

@@ -53,16 +53,16 @@ func TestSnapshotClosesHangingCandle(t *testing.T) {
 	b := snapBuilder()
 	b.BuildFromTick(tick(100, snapAt(9, 20, 10)))
 
-	s := b.snapshot(snapAt(9, 20, 30))
+	s := b.snapshot(snapAt(9, 20, 30), true)
 	checkMessages(t, "closed before 09:21", s.closedCandles)
 	checkMessages(t, "forming before 09:21", s.formingCandles,
 		msg(TF1m, snapAt(9, 20, 0)), msg(TF5m, snapAt(9, 20, 0)),
 		msg(TF15m, snapAt(9, 15, 0)), msg(TF1h, snapAt(9, 15, 0)), msg(TF1d, snapAt(0, 0, 0)))
 
-	s = b.snapshot(snapAt(9, 21, 1)) // bucket ended, still inside closeGrace
+	s = b.snapshot(snapAt(9, 21, 1), true) // bucket ended, still inside closeGrace
 	checkMessages(t, "closed at 09:21:01", s.closedCandles)
 
-	s = b.snapshot(snapAt(9, 21, 2)) // exactly bucket end + closeGrace
+	s = b.snapshot(snapAt(9, 21, 2), true) // exactly bucket end + closeGrace
 	checkMessages(t, "closed at 09:21:02", s.closedCandles, msg(TF1m, snapAt(9, 20, 0)))
 	if s.closedCandles[0].ClosePaise != 100 {
 		t.Errorf("closed candle = %+v, want close 100", s.closedCandles[0])
@@ -71,7 +71,7 @@ func TestSnapshotClosesHangingCandle(t *testing.T) {
 		msg(TF5m, snapAt(9, 20, 0)), msg(TF15m, snapAt(9, 15, 0)),
 		msg(TF1h, snapAt(9, 15, 0)), msg(TF1d, snapAt(0, 0, 0)))
 
-	s = b.snapshot(snapAt(9, 21, 3))
+	s = b.snapshot(snapAt(9, 21, 3), true)
 	checkMessages(t, "closed a second later", s.closedCandles) // not closed again
 	if len(s.formingCandles) != 4 {
 		t.Errorf("forming a second later = %+v, want the 4 longer timeframes", s.formingCandles)
@@ -83,11 +83,11 @@ func TestSnapshotClosesHangingCandle(t *testing.T) {
 func TestSnapshotDropsTickForClosedBucket(t *testing.T) {
 	b := snapBuilder()
 	b.BuildFromTick(tick(100, snapAt(9, 20, 10)))
-	b.snapshot(snapAt(9, 21, 2)) // closes the 09:20 1m candle
+	b.snapshot(snapAt(9, 21, 2), true) // closes the 09:20 1m candle
 
 	b.BuildFromTick(tick(150, snapAt(9, 20, 59))) // late for 1m, still in the 5m bucket
 
-	s := b.snapshot(snapAt(9, 21, 3))
+	s := b.snapshot(snapAt(9, 21, 3), true)
 	checkMessages(t, "closed", s.closedCandles)
 	checkMessages(t, "forming", s.formingCandles,
 		msg(TF5m, snapAt(9, 20, 0)), msg(TF15m, snapAt(9, 15, 0)),
@@ -104,11 +104,11 @@ func TestSnapshotDropsTickForClosedBucket(t *testing.T) {
 func TestSnapshotKeepsTickInGrace(t *testing.T) {
 	b := snapBuilder()
 	b.BuildFromTick(tick(100, snapAt(9, 20, 10)))
-	b.snapshot(snapAt(9, 21, 1)) // 1m bucket ended a second ago: not closed yet
+	b.snapshot(snapAt(9, 21, 1), true) // 1m bucket ended a second ago: not closed yet
 
 	b.BuildFromTick(tick(150, snapAt(9, 20, 59))) // arrives late, inside the grace
 
-	s := b.snapshot(snapAt(9, 21, 2))
+	s := b.snapshot(snapAt(9, 21, 2), true)
 	checkMessages(t, "closed", s.closedCandles, msg(TF1m, snapAt(9, 20, 0)))
 	if c := s.closedCandles[0]; c.HighPaise != 150 || c.ClosePaise != 150 {
 		t.Errorf("closed candle = %+v, want the late tick in it (high and close 150)", c.Candle)
@@ -121,13 +121,13 @@ func TestSnapshotRollover(t *testing.T) {
 	b.BuildFromTick(tick(100, snapAt(9, 20, 10)))
 	b.BuildFromTick(tick(110, snapAt(9, 21, 5))) // closes the 09:20 1m candle
 
-	s := b.snapshot(snapAt(9, 21, 10))
+	s := b.snapshot(snapAt(9, 21, 10), true)
 	checkMessages(t, "closed", s.closedCandles, msg(TF1m, snapAt(9, 20, 0)))
 	if len(s.formingCandles) != 5 || !s.formingCandles[0].StartAt.Equal(snapAt(9, 21, 0)) {
 		t.Errorf("forming = %+v, want 5 starting with the 09:21 1m candle", s.formingCandles)
 	}
 
-	s = b.snapshot(snapAt(9, 21, 11))
+	s = b.snapshot(snapAt(9, 21, 11), true)
 	checkMessages(t, "closed on the next snapshot", s.closedCandles)
 }
 
@@ -136,9 +136,41 @@ func TestSnapshotSessionClose(t *testing.T) {
 	b := snapBuilder()
 	b.BuildFromTick(tick(100, snapAt(15, 20, 0)))
 
-	s := b.snapshot(snapAt(15, 30, 2))
+	s := b.snapshot(snapAt(15, 30, 2), true)
 	checkMessages(t, "closed", s.closedCandles,
 		msg(TF1m, snapAt(15, 20, 0)), msg(TF5m, snapAt(15, 20, 0)),
 		msg(TF15m, snapAt(15, 15, 0)), msg(TF1h, snapAt(15, 15, 0)), msg(TF1d, snapAt(0, 0, 0)))
 	checkMessages(t, "forming", s.formingCandles)
+}
+
+// TestSnapshotHandsOutOnlyChanged: a normal snapshot hands out only the forming
+// candles a tick changed since the last snapshot; a full one hands out every
+// forming candle; a closed candle is handed out either way.
+func TestSnapshotHandsOutOnlyChanged(t *testing.T) {
+	all := []Message{
+		msg(TF1m, snapAt(9, 20, 0)), msg(TF5m, snapAt(9, 20, 0)),
+		msg(TF15m, snapAt(9, 15, 0)), msg(TF1h, snapAt(9, 15, 0)), msg(TF1d, snapAt(0, 0, 0)),
+	}
+	b := snapBuilder()
+	b.BuildFromTick(tick(100, snapAt(9, 20, 10)))
+
+	s := b.snapshot(snapAt(9, 20, 11), false)
+	checkMessages(t, "after a tick", s.formingCandles, all...)
+
+	s = b.snapshot(snapAt(9, 20, 12), false)
+	checkMessages(t, "no tick since", s.formingCandles)
+
+	s = b.snapshot(snapAt(9, 20, 13), true)
+	checkMessages(t, "full, no tick since", s.formingCandles, all...)
+
+	b.BuildFromTick(tick(110, snapAt(9, 20, 20)))
+	s = b.snapshot(snapAt(9, 20, 21), false)
+	checkMessages(t, "after another tick", s.formingCandles, all...)
+	if s.formingCandles[0].ClosePaise != 110 {
+		t.Errorf("1m candle = %+v, want close 110", s.formingCandles[0])
+	}
+
+	s = b.snapshot(snapAt(9, 21, 2), false) // closes the 09:20 1m candle, nothing changed
+	checkMessages(t, "closed, unchanged", s.closedCandles, msg(TF1m, snapAt(9, 20, 0)))
+	checkMessages(t, "forming, unchanged", s.formingCandles)
 }
