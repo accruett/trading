@@ -1,0 +1,36 @@
+// Package strategy defines what a trading strategy is: it reads closed candles
+// and the positions it holds, and returns entry and exit signals. A strategy
+// never places orders, reads the clock or touches the database, so the same
+// code runs in backtests, paper trading and live trading.
+package strategy
+
+// Strategy is one trading strategy.
+type Strategy interface{}
+
+// Action says whether a signal opens or closes a position.
+type Action string
+
+// Actions a signal can carry.
+const (
+	Enter Action = "enter"
+	Exit  Action = "exit"
+)
+
+// Side is the direction of a position.
+type Side string
+
+// Sides a position can take.
+const (
+	Long  Side = "long"
+	Short Side = "short"
+)
+
+// Signal is a strategy's intent to enter or exit one instrument. Sizing, risk
+// checks and orders happen outside the strategy.
+type Signal struct {
+	InstrumentID int64
+	Action       Action
+	Side         Side
+	StopPaise    int64 // protective stop, required on Enter
+	Reason       string
+}

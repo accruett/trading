@@ -20,6 +20,8 @@ Angular UI. What each binary owns and the rules between them:
 - `internal/<domain>/<feature>`: features, grouped by business domain. A new
   domain gets a directory with its first feature. The package name is the leaf
   directory name; leaf names are unique across `internal/`.
+  A domain's core types may live in the domain directory itself, as package
+  `<domain>` (`internal/strategy`), when its features all build on them.
 - `docs/`: index in `docs/README.md`. Write each fact once and link to it.
   A commit updates a doc only when it changes a fact that doc states:
   how a feature works or a known gap → its `docs/flows/<domain>/<feature>.md`

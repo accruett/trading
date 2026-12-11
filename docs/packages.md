@@ -71,7 +71,7 @@ flowchart LR
 ```
 
 Not drawn: `cmd/*` (wires everything) and the shared infrastructure every
-feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `scheduler`, `ui`.
+feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `scheduler`, `strategy`, `ui`.
 <!-- END GENERATED:graph -->
 
 <!-- BEGIN GENERATED:table -->
@@ -115,5 +115,6 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `logger` | Builds the process-wide slog logger: every record goes to stdout and, as JSON, to a second writer (logs.Publisher). |
 | `messaging` | Wraps NATS: the server and the client connection used by all binaries. |
 | `scheduler` | Wraps gocron v2: IST, no overlapping runs, logging and panic recovery. |
+| `strategy` | Defines what a trading strategy is: it reads closed candles and the positions it holds, and returns entry and exit signals. |
 | `ui` | Serves the Angular build that `make web` copies into dist/. |
 <!-- END GENERATED:table -->
