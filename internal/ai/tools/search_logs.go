@@ -85,7 +85,7 @@ func SearchLogs(queries *db.Queries) Tool {
 			var oldest time.Time // of the records written
 			more := len(rows) == int(limit)
 			for _, r := range rows {
-				line := fmt.Sprintf("%s %s %s: %s %s", ist(r.LoggedAt), r.Level, r.Service, r.Msg, r.Attrs)
+				line := redact(fmt.Sprintf("%s %s %s: %s %s", ist(r.LoggedAt), r.Level, r.Service, r.Msg, r.Attrs))
 				if limit > fullLineLimit && len(line) > maxLogLine {
 					// ToValidUTF8 drops a character cut in half.
 					line = strings.ToValidUTF8(line[:maxLogLine], "") +

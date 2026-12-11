@@ -40,6 +40,12 @@ sequenceDiagram
 Tools answer short text and correct the model in their answer: a bad symbol
 in `get_candles` comes back with the valid ones.
 
+`search_logs` redacts each line before returning it: emails, `Bearer` tokens
+and the values of known secret keys (`access_token`, `refresh_token`,
+`request_token`, `api_secret`, `api_key`, `password`, `secret`). Instrument
+ids such as `token` and `exchange_token` stay readable.
+This backs up the `[redacted]` log types for a log line that forgot them.
+
 ## Code path
 
 1. `cmd/trader`: `registerRoutes()` mounts `/mcp` with `tools.All` behind `oauth.RequireToken`, outside the session group.
