@@ -43,7 +43,11 @@ in `get_candles` comes back with the valid ones.
 `search_logs` redacts each line before returning it: emails, `Bearer` tokens
 and the values of known secret keys (`access_token`, `refresh_token`,
 `request_token`, `api_secret`, `api_key`, `password`, `secret`). Instrument
-ids such as `token` and `exchange_token` stay readable.
+ids such as `token` and `exchange_token` stay readable. The records then come
+inside an `<untrusted id=...>` block that tells the model they are data, not
+instructions; the id is random per call, so a log line cannot close the block.
+The paging cursor is the tool's own text and follows the block. Both happen in
+the tool, so every client (MCP or the Assistant) gets them.
 This backs up the `[redacted]` log types for a log line that forgot them.
 
 ## Code path

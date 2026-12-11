@@ -53,11 +53,12 @@ func TestSearchLogs(t *testing.T) {
 		return out
 	}
 
+	// Records are marked untrusted; the cursor is ours and follows the block.
 	want := ist(start.Add(2*time.Second)) + ` WARN search-logs-test: third {"err": "boom"}` + "\n" +
-		ist(start.Add(time.Second)) + ` WARN search-logs-test: second {"err": "boom"}` + "\n" +
-		"more: call again with before=" + start.Add(time.Second).In(config.IST).Format(time.RFC3339Nano) + "\n"
-	if got := search(`{"limit": 2}`); got != want {
-		t.Errorf("limit 2 =\n%s\nwant\n%s", got, want)
+		ist(start.Add(time.Second)) + ` WARN search-logs-test: second {"err": "boom"}` + "\n"
+	wantMore := "more: call again with before=" + start.Add(time.Second).In(config.IST).Format(time.RFC3339Nano) + "\n"
+	if got, rest := unwrap(t, search(`{"limit": 2}`)); got != want || rest != wantMore {
+		t.Errorf("limit 2 =\n%s\nthen %s\nwant\n%s\nthen %s", got, rest, want, wantMore)
 	}
 	// The next page starts right after the last record of the first.
 	_, before, _ := strings.Cut(search(`{"limit": 2}`), "before=")
@@ -121,7 +122,7 @@ func TestSearchLogs(t *testing.T) {
 	args := `{"search": "pad=xxx", "limit": 500}`
 	for {
 		page := search(args)
-		if len(page) > maxLogOutput+100 {
+		if len(page) > maxLogOutput+300 { // the untrusted markers and the cursor
 			t.Fatalf("page of %d bytes, want at most about %d", len(page), maxLogOutput)
 		}
 		seen += strings.Count(page, ": bulk ")
@@ -138,8 +139,8 @@ func TestSearchLogs(t *testing.T) {
 		t.Errorf("bad level = %q", got)
 	}
 	// Out of range is moved into range, not refused.
-	if got := search(`{"limit": -1}`); strings.Count(got, "\n") != 2 {
-		t.Errorf("limit -1 =\n%s\nwant 1 record and the cursor", got)
+	if got, rest := unwrap(t, search(`{"limit": -1}`)); strings.Count(got, "\n") != 1 || !strings.HasPrefix(rest, "more: ") {
+		t.Errorf("limit -1 =\n%s\nthen %s\nwant 1 record and the cursor", got, rest)
 	}
 	// The model must see what is wrong with its arguments.
 	if got := search(`{"limit": "two"}`); !strings.HasPrefix(got, "invalid arguments: ") {

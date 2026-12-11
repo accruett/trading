@@ -99,10 +99,12 @@ func SearchLogs(queries *db.Queries) Tool {
 				b.WriteString("\n")
 				oldest = r.LoggedAt
 			}
+			out := untrusted("log records", b.String())
+
 			if more {
-				fmt.Fprintf(&b, "more: call again with before=%s\n", oldest.In(config.IST).Format(time.RFC3339Nano))
+				out += fmt.Sprintf("more: call again with before=%s\n", oldest.In(config.IST).Format(time.RFC3339Nano))
 			}
-			return b.String(), nil
+			return out, nil
 		},
 	}
 }
