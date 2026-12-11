@@ -4,8 +4,9 @@
 `GET /api/v1/market/instruments/search`. **Runs in:** trader (edits), marketd (reads).
 
 The universe is the set of instruments the app works with, chosen on
-`/market/instruments`. It is app-wide. Only cash and index instruments that the
-market-data broker lists today can be added. If the broker stops listing one,
+`/market/instruments`. It is app-wide. Only instruments the market-data broker
+lists today can be added, which the [instruments sync](instruments-sync.md)
+limits to NSE EQ-series stocks and NSE indices. If the broker stops listing one,
 marketd skips it and the page marks it "not listed".
 
 trader and marketd share only the `universe_instruments` table. marketd reads
@@ -42,5 +43,8 @@ Writes `universe_instruments`; reads `instruments`, `broker_instruments`.
 ## Gaps
 
 - No live re-subscribe: a change waits for the next connect or history run.
-- Cash and index only; no F&O.
+- NSE EQ series and indices only; no BSE, no F&O.
+- A stock NSE moves out of the EQ series (to BE, say) is listed under a new
+  suffixed symbol the sync skips, so it shows "not listed" and can't be
+  added again.
 - Any logged-in user can change it.

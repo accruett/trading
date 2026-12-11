@@ -15,9 +15,17 @@ const (
 	syncCron = "30 8 * * *"
 )
 
-// errEmpty means the broker returned no instruments. Syncing nothing would
-// delete all of the broker's token mappings, so refresh refuses.
-var errEmpty = errors.New("instruments: broker returned none")
+// keptSegments are the segments we sync; everything else the broker lists is
+// dropped before the store sees it. NSE cash and indices for now; BSE and
+// F&O are left out until a feature needs them.
+var keptSegments = map[string]bool{
+	SegmentNseEq:    true,
+	SegmentNseIndex: true,
+}
+
+// errEmpty means the broker returned no instruments we keep. Syncing nothing
+// would delete all of the broker's token mappings, so refresh refuses.
+var errEmpty = errors.New("instruments: broker returned none to keep")
 
 // Schedule syncs instruments once now and then daily at syncCron, reloading
 // tm after each run. A failed first sync is logged, not returned: marketd
@@ -42,12 +50,14 @@ func Schedule(ctx context.Context, sched *scheduler.Scheduler, store *Store, bro
 	return sched.Cron(jobName, syncCron, job)
 }
 
-// refresh downloads broker's instruments for today and syncs them.
+// refresh downloads broker's instruments for today, keeps those in
+// keptSegments and syncs them.
 func refresh(ctx context.Context, broker string, fetch Fetcher, store *Store, log *slog.Logger) error {
 	list, err := fetch(ctx)
 	if err != nil {
 		return fmt.Errorf("fetch instruments: %w", err)
 	}
+	list = keep(list)
 	if len(list) == 0 {
 		return errEmpty
 	}
@@ -67,4 +77,15 @@ func refresh(ctx context.Context, broker string, fetch Fetcher, store *Store, lo
 	log.Info("instruments synced", "count", len(list)-len(res.Duplicates),
 		"duplicates", len(res.Duplicates), "renamed", len(res.Renamed))
 	return nil
+}
+
+// keep returns the instruments in keptSegments, in order.
+func keep(list []Instrument) []Instrument {
+	kept := make([]Instrument, 0, len(list))
+	for _, in := range list {
+		if keptSegments[in.Segment] {
+			kept = append(kept, in)
+		}
+	}
+	return kept
 }

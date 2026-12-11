@@ -30,4 +30,26 @@ func TestRefresh(t *testing.T) {
 			t.Errorf("err = %v, want errEmpty", err)
 		}
 	})
+
+	t.Run("nothing kept leaves the tables alone", func(t *testing.T) {
+		list := []Instrument{{BrokerToken: "1", Segment: SegmentBseEq}}
+		if err := refresh(ctx, "zerodha", fetchReturns(list, nil), nil, discard); !errors.Is(err, errEmpty) {
+			t.Errorf("err = %v, want errEmpty", err)
+		}
+	})
+}
+
+func TestKeep(t *testing.T) {
+	list := []Instrument{
+		{BrokerToken: "1", Segment: SegmentNseEq},
+		{BrokerToken: "2", Segment: SegmentBseEq},
+		{BrokerToken: "3", Segment: SegmentNseIndex},
+		{BrokerToken: "4", Segment: SegmentNseFo},
+		{BrokerToken: "5", Segment: SegmentBseIndex},
+		{BrokerToken: "6", Segment: SegmentBseFo},
+	}
+	got := keep(list)
+	if len(got) != 2 || got[0].BrokerToken != "1" || got[1].BrokerToken != "3" {
+		t.Errorf("keep = %+v, want tokens 1 and 3 (NSE EQ and NSE index)", got)
+	}
 }

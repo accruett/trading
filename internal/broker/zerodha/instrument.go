@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	kiteconnect "github.com/zerodha/gokiteconnect/v4"
@@ -67,8 +68,9 @@ func toInstrument(in kiteconnect.Instrument, seg, typ string) instrument.Instrum
 }
 
 // segment maps Kite's exchange and segment to the platform segment; false
-// means we don't sync the row. NSE/BSE cash, their F&O and indices only:
-// CDS is left out (its ₹0.0025 tick doesn't fit in paise), and so is MCX.
+// means the row has none. NSE/BSE cash, their F&O and indices only: CDS is
+// left out (its ₹0.0025 tick doesn't fit in paise), and so is MCX. Which of
+// these are synced is the instrument package's choice (keptSegments).
 func segment(in kiteconnect.Instrument) (string, bool) {
 	if in.Segment == "INDICES" {
 		switch in.Exchange {
@@ -94,13 +96,17 @@ func segment(in kiteconnect.Instrument) (string, bool) {
 }
 
 // instrumentType maps Kite's instrument type to the platform type; false
-// means a type we don't sync. Kite lists indices as EQ, so seg decides those.
+// means a type we don't sync. Kite lists indices as EQ, so seg decides those,
+// and every NSE series as EQ, so NSE rows with a series suffix are skipped.
 func instrumentType(in kiteconnect.Instrument, seg string) (string, bool) {
 	if seg == instrument.SegmentNseIndex || seg == instrument.SegmentBseIndex {
 		return instrument.TypeIndex, true
 	}
 	switch in.InstrumentType {
 	case "EQ":
+		if seg == instrument.SegmentNseEq && hasSeries(in.Tradingsymbol) {
+			return "", false
+		}
 		return instrument.TypeEq, true
 	case "FUT":
 		return instrument.TypeFut, true
@@ -110,6 +116,16 @@ func instrumentType(in kiteconnect.Instrument, seg string) (string, bool) {
 		return instrument.TypePE, true
 	}
 	return "", false
+}
+
+// hasSeries reports whether an NSE tradingsymbol ends in a series suffix,
+// "-" and two letters or digits: Kite lists every series but EQ that way
+// ("656KA30-SG" state loan, "FELIX-SM" SME, "BANKA-BE" trade-to-trade) and
+// has no series column. Symbols with a longer hyphenated ending, such as
+// "BAJAJ-AUTO", are EQ.
+func hasSeries(symbol string) bool {
+	i := strings.LastIndexByte(symbol, '-')
+	return i >= 0 && len(symbol)-i-1 == 2
 }
 
 // toPaise converts Kite's float rupees to integer paise (₹0.05 → 5).

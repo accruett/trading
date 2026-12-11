@@ -10,9 +10,12 @@ import (
 )
 
 // Same header and quoting as the real file. CDS and MCX rows (MCX's index
-// included) must be dropped.
+// included) and NSE rows with a series suffix must be dropped.
 const testInstrumentsCSV = `instrument_token,exchange_token,tradingsymbol,name,last_price,expiry,strike,tick_size,lot_size,instrument_type,segment,exchange
   408065,1594,INFY,"INFOSYS",0,,0,0.1,1,EQ,NSE,NSE
+  4267265,16669,BAJAJ-AUTO,"BAJAJ AUTO",0,,0,0.5,1,EQ,NSE,NSE
+  2928385,11439,656KA30-SG,"SDL KA 6.56% 2030",0,,0,0.01,1,EQ,NSE,NSE
+  5116929,19988,FELIX-SM,"FELIX INDUSTRIES",0,,0,0.05,1,EQ,NSE,NSE
   256265,1001,NIFTY 50,"NIFTY 50",0,,0,0,0,EQ,INDICES,NSE
   12345678,48225,NIFTY26NOV24500CE,"NIFTY",0,2026-11-26,24500,0.05,75,CE,NFO-OPT,NFO
   1234567,4823,USDINR26NOVFUT,"USDINR",0,2026-11-26,0,0.0025,1,FUT,CDS-FUT,CDS
@@ -42,6 +45,10 @@ func TestFetchInstruments(t *testing.T) {
 			Segment: instrument.SegmentNseEq, Type: instrument.TypeEq, TickSizePaise: 10, LotSize: 1,
 		},
 		{
+			BrokerToken: "4267265", ExchangeToken: 16669, BrokerSymbol: "BAJAJ-AUTO", Name: "BAJAJ AUTO",
+			Segment: instrument.SegmentNseEq, Type: instrument.TypeEq, TickSizePaise: 50, LotSize: 1,
+		},
+		{
 			BrokerToken: "256265", ExchangeToken: 1001, BrokerSymbol: "NIFTY 50", Name: "NIFTY 50",
 			Segment: instrument.SegmentNseIndex, Type: instrument.TypeIndex,
 		},
@@ -52,7 +59,7 @@ func TestFetchInstruments(t *testing.T) {
 		},
 	}
 	if len(got) != len(want) {
-		t.Fatalf("got %d instruments, want %d (only NSE, the NSE index and NFO): %+v", len(got), len(want), got)
+		t.Fatalf("got %d instruments, want %d (only NSE EQ, the NSE index and NFO): %+v", len(got), len(want), got)
 	}
 	for i := range want {
 		if got[i] != want[i] {
@@ -65,6 +72,26 @@ func TestFetchInstrumentsError(t *testing.T) {
 	body := `{"status":"error","message":"down for maintenance","error_type":"GeneralException"}`
 	if _, err := fetchInstruments(fakeKiteFile(t, http.StatusServiceUnavailable, "application/json", body)); err == nil {
 		t.Error("fetchInstruments: err = nil, want an error for a 503")
+	}
+}
+
+func TestHasSeries(t *testing.T) {
+	tests := []struct {
+		symbol string
+		want   bool
+	}{
+		{"INFY", false},
+		{"BAJAJ-AUTO", false},
+		{"NAM-INDIA", false},
+		{"FELIX-SM", true},
+		{"BANKA-BE", true},
+		{"656KA30-SG", true},
+		{"965SCL25C-N0", true},
+	}
+	for _, tt := range tests {
+		if got := hasSeries(tt.symbol); got != tt.want {
+			t.Errorf("hasSeries(%q) = %v, want %v", tt.symbol, got, tt.want)
+		}
 	}
 }
 
