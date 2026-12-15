@@ -70,7 +70,7 @@ Connecting Zerodha, the Assistant, tests and every make target:
 
 ```
 cmd/<binary>/                  one directory per binary; main.go serve() is its start-up
-internal/<domain>/<feature>/   features: ai, broker, market, system, user
+internal/<domain>/<feature>/   features: ai, broker, market, strategy, system, user
 internal/<name>/               shared infrastructure: config, db, messaging, scheduler, ...
 web/                           Angular source, embedded into trader by make web
 deploy/                        docker-compose, systemd units, server scripts

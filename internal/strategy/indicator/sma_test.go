@@ -1,6 +1,7 @@
 package indicator_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/accruett/trading/internal/market/candle"
@@ -25,25 +26,28 @@ func TestSMA(t *testing.T) {
 		candles []candle.Candle
 		length  int
 		src     indicator.Source
-		want    float64
-		wantOK  bool
+		want    []float64
 	}{
-		{"all candles", cs, 4, indicator.Close, 115, true},
-		{"newest only", cs, 2, indicator.Close, 125, true},
-		{"length one", cs, 1, indicator.Close, 130, true},
-		{"previous bar", cs[:len(cs)-1], 2, indicator.Close, 115, true},
-		{"other source", cs, 2, indicator.High, 135, true},
-		{"fractional", closes(100, 101), 2, indicator.Close, 100.5, true},
-		{"too few candles", cs, 5, indicator.Close, 0, false},
-		{"no candles", nil, 1, indicator.Close, 0, false},
-		{"zero length", cs, 0, indicator.Close, 0, false},
-		{"negative length", cs, -1, indicator.Close, 0, false},
+		{"one full window", cs, 4, indicator.Close, []float64{115}},
+		{"rolling window", cs, 2, indicator.Close, []float64{105, 115, 125}},
+		{"length one", cs, 1, indicator.Close, []float64{100, 110, 120, 130}},
+		{"k values from length+k-1 candles", cs, 3, indicator.Close, []float64{110, 120}},
+		{"other source", cs, 2, indicator.High, []float64{115, 125, 135}},
+		{"fractional", closes(100, 101), 2, indicator.Close, []float64{100.5}},
+		{"too few candles", cs, 5, indicator.Close, nil},
+		{"no candles", nil, 1, indicator.Close, nil},
+		{"zero length", cs, 0, indicator.Close, nil},
+		{"negative length", cs, -1, indicator.Close, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := indicator.SMA(tt.candles, tt.length, tt.src)
-			if got != tt.want || ok != tt.wantOK {
-				t.Errorf("SMA() = %v, %v; want %v, %v", got, ok, tt.want, tt.wantOK)
+			got := indicator.SMA(indicator.SMAParams{
+				Candles: tt.candles,
+				Length:  tt.length,
+				Src:     tt.src,
+			})
+			if !slices.Equal(got, tt.want) || (got == nil) != (tt.want == nil) {
+				t.Errorf("SMA() = %v; want %v", got, tt.want)
 			}
 		})
 	}

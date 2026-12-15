@@ -44,8 +44,10 @@ How each feature works: [flows/](flows/README.md).
   migrate on start and refuse to start with pending migrations.
 - Trading logic goes into engine and guardian, never into trader, so a trader
   deploy never interrupts live trading.
-- Features live in `internal/<domain>/<feature>`; shared infrastructure stays
-  flat in `internal/<name>`. `internal/system/heartbeat` is the reference layout
+- Features live in `internal/<domain>/<feature>`, or in a group directory
+  `internal/<domain>/<group>/<feature>` when a domain has many features of one
+  kind (strategies in `internal/strategy/collection`); shared infrastructure
+  stays flat in `internal/<name>`. `internal/system/heartbeat` is the reference layout
   for a new feature package.
 - `internal/db` holds sqlc output (`db.go`, `models.go`, `*.sql.go`): never
   edited by hand; change `queries/*.sql` or add a migration, then `make sqlc`.

@@ -1,7 +1,9 @@
-// Package strategy defines what a trading strategy is: it reads closed candles
-// and the positions it holds, and returns entry and exit signals. A strategy
-// never places orders, reads the clock or touches the database, so the same
-// code runs in backtests, paper trading and live trading.
+// Package strategy defines what a trading strategy is: it reads candles and
+// the positions it holds, and returns entry and exit signals. The runner may
+// call a strategy at any time and passes the current time, so the newest
+// candle of a series may still be forming; candle.Forming tells. A strategy
+// never places orders, reads the clock itself or touches the database, so the
+// same code runs in backtests, paper trading and live trading.
 package strategy
 
 // Strategy is one trading strategy.

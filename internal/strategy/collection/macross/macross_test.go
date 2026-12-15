@@ -1,0 +1,112 @@
+package macross_test
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/accruett/trading/internal/config"
+	"github.com/accruett/trading/internal/market/candle"
+	"github.com/accruett/trading/internal/strategy"
+	"github.com/accruett/trading/internal/strategy/collection/macross"
+	"github.com/accruett/trading/internal/strategy/indicator"
+)
+
+const id = 7
+
+// at is 10:m:s on 2026-11-25, a Wednesday with a normal 09:15-15:30 session.
+func at(m, s int) time.Time { return time.Date(2026, 11, 25, 10, m, s, 0, config.IST) }
+
+// cacheWith returns a cache holding one 1m candle per close for instrument id,
+// the first starting at 10:00.
+func cacheWith(closes ...int64) *candle.Cache {
+	c := candle.NewCache()
+	for i, p := range closes {
+		c.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{
+			InstrumentID: id,
+			StartAt:      at(i, 0),
+			ClosePaise:   p,
+		}})
+	}
+	return c
+}
+
+func TestIn(t *testing.T) {
+	// With fast 2 and slow 3, on the 10:04 candle:
+	// up:   fast 90 < slow 93.3 on 10:03, then fast 110 > slow 103.3.
+	// down: fast 110 > slow 106.7 on 10:03, then fast 90 < slow 96.7.
+	up := []int64{100, 100, 90, 90, 130}
+	down := []int64{100, 100, 110, 110, 70}
+	closed := at(5, 0) // the 10:04 candle has ended
+
+	tests := []struct {
+		name      string
+		closes    []int64
+		direction strategy.Side
+		now       time.Time
+		want      []int64
+	}{
+		{"long on cross above", up, strategy.Long, closed, []int64{id}},
+		{"short on cross below", down, strategy.Short, closed, []int64{id}},
+		{"long ignores cross below", down, strategy.Long, closed, nil},
+		{"short ignores cross above", up, strategy.Short, closed, nil},
+		{"no cross", []int64{100, 100, 100, 100, 100}, strategy.Long, closed, nil},
+		{"cross on forming candle ignored", up, strategy.Long, at(4, 30), nil},
+		{"closed newest candle with no newer tick", up, strategy.Long, at(30, 0), []int64{id}},
+		{"too few candles", up[2:], strategy.Long, closed, nil},
+		{"no candles", nil, strategy.Long, closed, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, err := macross.NewStrategy(macross.Params{
+				Timeframe:     candle.TF1m,
+				InstrumentIDs: []int64{id},
+				Fast:          2,
+				Slow:          3,
+				Source:        indicator.Close,
+				Direction:     tt.direction,
+			}, cacheWith(tt.closes...))
+			if err != nil {
+				t.Fatalf("NewStrategy() error = %v", err)
+			}
+
+			if got := s.In(tt.now); !slices.Equal(got, tt.want) {
+				t.Errorf("In() = %v; want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestValidate(t *testing.T) {
+	valid := macross.Params{Fast: 2, Slow: 3, Direction: strategy.Long}
+
+	tests := []struct {
+		name    string
+		edit    func(*macross.Params)
+		wantErr bool
+	}{
+		{"valid long", func(*macross.Params) {}, false},
+		{"valid short", func(p *macross.Params) { p.Direction = strategy.Short }, false},
+		{"fast zero", func(p *macross.Params) { p.Fast = 0 }, true},
+		{"slow equal to fast", func(p *macross.Params) { p.Slow = 2 }, true},
+		{"slow shorter than fast", func(p *macross.Params) { p.Fast, p.Slow = 3, 2 }, true},
+		{"no direction", func(p *macross.Params) { p.Direction = "" }, true},
+		{"unknown direction", func(p *macross.Params) { p.Direction = "sideways" }, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := valid
+			tt.edit(&p)
+			if err := p.Validate(); (err != nil) != tt.wantErr {
+				t.Errorf("Validate() error = %v; want error %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestNewStrategyRejectsInvalidParams(t *testing.T) {
+	s, err := macross.NewStrategy(macross.Params{Fast: 3, Slow: 2, Direction: strategy.Long}, candle.NewCache())
+	if err == nil || s != nil {
+		t.Errorf("NewStrategy() = %v, %v; want nil and an error", s, err)
+	}
+}

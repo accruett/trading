@@ -4,7 +4,7 @@ The two `GENERATED` sections are rewritten by `make arch` (`make check` fails
 if they are stale); the rest is hand-written.
 
 Arrows mean "imports", between feature packages only
-(`internal/<domain>/<feature>`). How the binaries wire them together:
+(`internal/<domain>/[<group>/]<feature>`). How the binaries wire them together:
 [architecture.md](architecture.md#where-things-are-wired).
 
 <!-- BEGIN GENERATED:graph -->
@@ -29,6 +29,10 @@ flowchart LR
     internal_market_quote["market/quote"]
     internal_market_ticker["market/ticker"]
     internal_market_universe["market/universe"]
+  end
+  subgraph strategy
+    internal_strategy_collection_macross["strategy/collection/macross"]
+    internal_strategy_indicator["strategy/indicator"]
   end
   subgraph system
     internal_system_buildinfo["system/buildinfo"]
@@ -66,6 +70,9 @@ flowchart LR
   internal_market_quote --> internal_market_ticker
   internal_market_ticker --> internal_market_calendar
   internal_market_ticker --> internal_market_instrument
+  internal_strategy_collection_macross --> internal_market_candle
+  internal_strategy_collection_macross --> internal_strategy_indicator
+  internal_strategy_indicator --> internal_market_candle
   internal_system_heartbeat --> internal_system_buildinfo
   internal_user_oauth --> internal_user_auth
 ```
@@ -99,6 +106,9 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `market/quote` | Keeps each instrument's latest tick in trader's memory (not stored: empty after a restart). |
 | `market/ticker` | Streams live broker ticks onto NATS during trading sessions (marketd) and decodes them for consumers (Subscribe, trader). |
 | `market/universe` | Serves the API for the universe: the cash and index instruments the app works with, chosen by an admin. |
+| **strategy** | |
+| `strategy/collection/macross` | The sample strategy: it enters when a fast simple moving average crosses a slow one and exits on the opposite cross. |
+| `strategy/indicator` | Computes technical indicators from candles. |
 | **system** | |
 | `system/buildinfo` | Holds version metadata injected at build time via -ldflags. |
 | `system/heartbeat` | Records in service_heartbeats that each binary is alive. |
@@ -115,6 +125,6 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `logger` | Builds the process-wide slog logger: every record goes to stdout and, as JSON, to a second writer (logs.Publisher). |
 | `messaging` | Wraps NATS: the server and the client connection used by all binaries. |
 | `scheduler` | Wraps gocron v2: IST, no overlapping runs, logging and panic recovery. |
-| `strategy` | Defines what a trading strategy is: it reads closed candles and the positions it holds, and returns entry and exit signals. |
+| `strategy` | Defines what a trading strategy is: it reads candles and the positions it holds, and returns entry and exit signals. |
 | `ui` | Serves the Angular build that `make web` copies into dist/. |
 <!-- END GENERATED:table -->

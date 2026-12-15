@@ -87,11 +87,12 @@ func listPackages() ([]pkg, error) {
 
 func id(path string) string { return strings.NewReplacer("/", "_", ".", "_").Replace(path) }
 
-// domain returns the domain of a feature package (internal/<domain>/<feature>),
-// or "" for cmd/* and shared infrastructure (internal/<name>).
+// domain returns the domain of a feature package (internal/<domain>/<feature>,
+// or internal/<domain>/<group>/<feature>), or "" for cmd/* and shared
+// infrastructure (internal/<name>).
 func domain(path string) string {
 	parts := strings.Split(path, "/")
-	if len(parts) == 3 && parts[0] == "internal" {
+	if len(parts) >= 3 && parts[0] == "internal" {
 		return parts[1]
 	}
 	return ""
