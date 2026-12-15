@@ -6,8 +6,13 @@
 // same code runs in backtests, paper trading and live trading.
 package strategy
 
+import "time"
+
 // Strategy is one trading strategy.
-type Strategy interface{}
+type Strategy interface {
+	// In returns the instruments to enter at now.
+	In(now time.Time) []int64
+}
 
 // Action says whether a signal opens or closes a position.
 type Action string

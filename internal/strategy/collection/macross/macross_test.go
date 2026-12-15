@@ -1,6 +1,7 @@
 package macross_test
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
 	"time"
@@ -109,4 +110,47 @@ func TestNewStrategyRejectsInvalidParams(t *testing.T) {
 	if err == nil || s != nil {
 		t.Errorf("NewStrategy() = %v, %v; want nil and an error", s, err)
 	}
+}
+
+func TestFactory(t *testing.T) {
+	valid := macross.Params{
+		Timeframe:     candle.TF1m,
+		InstrumentIDs: []int64{id},
+		Fast:          2,
+		Slow:          3,
+		Source:        indicator.Close,
+		Direction:     strategy.Long,
+	}
+	invalid := valid
+	invalid.Slow = valid.Fast
+
+	tests := []struct {
+		name    string
+		params  json.RawMessage
+		wantErr bool
+	}{
+		{"valid params", mustJSON(t, valid), false},
+		{"invalid params", mustJSON(t, invalid), true},
+		{"not JSON", json.RawMessage(`{`), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, err := macross.Factory(tt.params, candle.NewCache())
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Factory() error = %v; wantErr %v", err, tt.wantErr)
+			}
+			if _, ok := s.(*macross.Strategy); !tt.wantErr && !ok {
+				t.Errorf("Factory() = %T; want *macross.Strategy", s)
+			}
+		})
+	}
+}
+
+func mustJSON(t *testing.T, v any) json.RawMessage {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("json.Marshal() error = %v", err)
+	}
+	return b
 }

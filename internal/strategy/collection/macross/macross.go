@@ -3,6 +3,7 @@
 package macross
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -50,6 +51,16 @@ func NewStrategy(params Params, cache *candle.Cache) (*Strategy, error) {
 		return nil, fmt.Errorf("macross: %w", err)
 	}
 	return &Strategy{params: params, cache: cache}, nil
+}
+
+// Factory builds a Strategy from params given as JSON; it is what
+// cmd/engine registers.
+func Factory(params json.RawMessage, cache *candle.Cache) (strategy.Strategy, error) {
+	var p Params
+	if err := json.Unmarshal(params, &p); err != nil {
+		return nil, fmt.Errorf("macross params: %w", err)
+	}
+	return NewStrategy(p, cache)
 }
 
 // In returns the instruments whose fast SMA crossed the slow SMA on the
