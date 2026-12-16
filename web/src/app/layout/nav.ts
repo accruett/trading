@@ -79,7 +79,12 @@ export const NAV: NavGroup[] = [
   {
     name: 'Research',
     items: [
-      { label: 'Backtests', path: 'research/backtests', domain: 'backtest', needs: 'backtesting' },
+      {
+        label: 'Backtests',
+        path: 'research/backtests',
+        domain: 'backtest',
+        page: () => import('../pages/backtests/backtests').then((m) => m.Backtests),
+      },
     ],
   },
   {

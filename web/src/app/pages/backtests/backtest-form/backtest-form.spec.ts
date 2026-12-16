@@ -1,0 +1,215 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatSelect } from '@angular/material/select';
+import { By } from '@angular/platform-browser';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+
+import { BacktestForm } from './backtest-form';
+
+const STRATEGIES = [
+  {
+    name: 'macross',
+    fields: [
+      { name: 'Fast', label: 'Fast SMA', type: 'number', default: 9 },
+      {
+        name: 'Source',
+        label: 'Source',
+        type: 'select',
+        default: 3,
+        options: [
+          { value: 0, label: 'Open' },
+          { value: 3, label: 'Close' },
+        ],
+      },
+    ],
+  },
+  { name: 'plain', fields: null },
+];
+
+/** The same symbol twice: the broker gave it a new row and no longer lists 6. */
+const UNIVERSE = [
+  { instrument_id: 6, tradingsymbol: 'RELIANCE', segment: 'NSE_EQ', listed: false },
+  { instrument_id: 7, tradingsymbol: 'RELIANCE', segment: 'NSE_EQ', listed: true },
+];
+
+describe('BacktestForm', () => {
+  let http: HttpTestingController;
+  let fixture: ComponentFixture<BacktestForm>;
+  let el: HTMLElement;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(BacktestForm);
+    el = fixture.nativeElement as HTMLElement;
+    http.expectOne('/api/v1/strategies').flush({ strategies: STRATEGIES });
+    http.expectOne('/api/v1/market/universe').flush({ instruments: UNIVERSE });
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    http.verify();
+  });
+
+  function type(name: string, value: string): void {
+    const input = el.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  /** Picks in the nth select: 0 is the strategy, the last one the instruments. */
+  function pick(n: number, value: unknown): void {
+    const selects = fixture.debugElement.queryAll(By.directive(MatSelect));
+    (selects.at(n)!.componentInstance as MatSelect).valueChange.emit(value);
+    fixture.detectChanges();
+  }
+
+  const submit = () => el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+  function fill(): void {
+    pick(-1, [7]);
+    type('from', '2026-12-01');
+    type('to', '2026-12-12');
+  }
+
+  it('draws the fields of the strategy with their defaults', () => {
+    const labels = [...el.querySelectorAll('mat-label')].map((l) => l.textContent?.trim());
+    expect(labels).toEqual([
+      'Strategy',
+      'Fast SMA',
+      'Source',
+      'Instruments',
+      'First day',
+      'Last day (included)',
+    ]);
+    expect(el.querySelector<HTMLInputElement>('input[name="Fast"]')?.value).toBe('9');
+  });
+
+  it('saves with typed params and goes to the list', () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    expect(submit().disabled).toBe(true);
+    fill();
+    type('Fast', '12');
+    submit().click();
+    const req = http.expectOne('/api/v1/backtests');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({
+      strategy: 'macross',
+      params: { Fast: 12, Source: 3 },
+      instrument_ids: [7],
+      from_date: '2026-12-01',
+      to_date: '2026-12-12',
+    });
+    req.flush({ id: 1 }, { status: 201, statusText: 'Created' });
+    expect(navigate).toHaveBeenCalledWith('/research/backtests');
+  });
+
+  it('cannot save with an empty or fractional number', () => {
+    fill();
+    expect(submit().disabled).toBe(false);
+    type('Fast', '');
+    expect(submit().disabled).toBe(true);
+    type('Fast', '9.5');
+    expect(submit().disabled).toBe(true);
+  });
+
+  it('marks an instrument the broker no longer lists', () => {
+    const selects = fixture.debugElement.queryAll(By.directive(MatSelect));
+    const options = (selects.at(-1)!.componentInstance as MatSelect).options;
+    (selects.at(-1)!.componentInstance as MatSelect).open();
+    fixture.detectChanges();
+    const texts = options.map((o) => o.viewValue.replace(/\s+/g, ' ').trim());
+    expect(texts[0]).toContain('not listed');
+    expect(texts[1]).not.toContain('not listed');
+  });
+
+  it('does not write to a number input while the user types', () => {
+    const input = el.querySelector<HTMLInputElement>('input[name="Fast"]')!;
+    const write = vi.spyOn(input, 'value', 'set');
+    Object.defineProperty(input, 'valueAsNumber', { value: NaN }); // "-", not a number yet
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(write).not.toHaveBeenCalled();
+    expect(submit().disabled).toBe(true);
+  });
+
+  it('shows no params for a strategy without fields', () => {
+    pick(0, 'plain');
+    expect(el.querySelector('input[name="Fast"]')).toBeNull();
+    fill();
+    expect(submit().disabled).toBe(false);
+  });
+
+  it('shows the API error and keeps the form', () => {
+    fill();
+    submit().click();
+    http
+      .expectOne('/api/v1/backtests')
+      .flush(
+        { error: 'macross: slow length must be longer than fast' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    fixture.detectChanges();
+    expect(el.querySelector('p.error')?.textContent).toContain('slow length');
+    expect(submit().disabled).toBe(false);
+  });
+});
+
+describe('BacktestForm duplicating', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'new', component: BacktestForm }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('starts with the saved settings, without instruments that left the universe', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/new?from=3', BacktestForm);
+    const el = harness.routeNativeElement as HTMLElement;
+    http.expectOne('/api/v1/strategies').flush({ strategies: STRATEGIES });
+    http.expectOne('/api/v1/market/universe').flush({ instruments: UNIVERSE });
+    harness.detectChanges();
+    expect(el.querySelector('form')).toBeNull(); // waits for the saved one
+
+    http.expectOne('/api/v1/backtests/3').flush({
+      id: 3,
+      strategy: 'macross',
+      params: { Fast: 12, Source: 0 },
+      instrument_ids: [7, 8],
+      from_date: '2026-12-01',
+      to_date: '2026-12-12',
+      created_at: '2026-12-15T04:30:00Z',
+    });
+    harness.detectChanges();
+    expect(el.textContent).toContain('1 instrument(s) left out');
+
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    const req = http.expectOne('/api/v1/backtests');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({
+      strategy: 'macross',
+      params: { Fast: 12, Source: 0 },
+      instrument_ids: [7],
+      from_date: '2026-12-01',
+      to_date: '2026-12-12',
+    });
+    req.flush({ id: 4 }, { status: 201, statusText: 'Created' });
+    vi.restoreAllMocks();
+  });
+});

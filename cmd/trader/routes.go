@@ -22,6 +22,9 @@ import (
 	"github.com/accruett/trading/internal/market/quote"
 	"github.com/accruett/trading/internal/market/ticker"
 	"github.com/accruett/trading/internal/market/universe"
+	"github.com/accruett/trading/internal/strategy"
+	"github.com/accruett/trading/internal/strategy/backtest"
+	"github.com/accruett/trading/internal/strategy/collection/macross"
 	"github.com/accruett/trading/internal/system/heartbeat"
 	"github.com/accruett/trading/internal/system/jobs"
 	"github.com/accruett/trading/internal/system/logs"
@@ -43,6 +46,11 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 	quote.RegisterRoutes(authed, quotes, queries)
 	ticker.RegisterRoutes(authed, queries)
 	universe.RegisterRoutes(authed, queries, zerodha.BrokerName)
+	strategies, err := newStrategies()
+	if err != nil {
+		return err
+	}
+	backtest.RegisterRoutes(authed, queries, strategies)
 	logins := brokerLogins()
 	accounts := account.NewStore(pool, cfg.SecretsKey.Key())
 	account.RegisterRoutes(authed, accounts, slices.Sorted(maps.Keys(logins)))
@@ -77,4 +85,13 @@ func brokerLogins() map[string]session.Factory {
 	return map[string]session.Factory{
 		zerodha.BrokerName: zerodha.New,
 	}
+}
+
+// newStrategies returns the registry of strategies a user can pick.
+func newStrategies() (*strategy.Registry, error) {
+	r := strategy.NewRegistry()
+	if err := r.Register("macross", macross.Definition); err != nil {
+		return nil, err
+	}
+	return r, nil
 }

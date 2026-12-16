@@ -31,6 +31,7 @@ flowchart LR
     internal_market_universe["market/universe"]
   end
   subgraph strategy
+    internal_strategy_backtest["strategy/backtest"]
     internal_strategy_collection_macross["strategy/collection/macross"]
     internal_strategy_indicator["strategy/indicator"]
   end
@@ -70,6 +71,7 @@ flowchart LR
   internal_market_quote --> internal_market_ticker
   internal_market_ticker --> internal_market_calendar
   internal_market_ticker --> internal_market_instrument
+  internal_strategy_backtest --> internal_market_candle
   internal_strategy_collection_macross --> internal_market_candle
   internal_strategy_collection_macross --> internal_strategy_indicator
   internal_strategy_indicator --> internal_market_candle
@@ -107,6 +109,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `market/ticker` | Streams live broker ticks onto NATS during trading sessions (marketd) and decodes them for consumers (Subscribe, trader). |
 | `market/universe` | Serves the API for the universe: the cash and index instruments the app works with, chosen by an admin. |
 | **strategy** | |
+| `strategy/backtest` | Serves the API for backtests: it lists the strategies one can use, and saves a backtest's settings (strategy, params, instruments and days). |
 | `strategy/collection/macross` | The sample strategy: it enters when a fast simple moving average crosses a slow one and exits on the opposite cross. |
 | `strategy/indicator` | Computes technical indicators from candles. |
 | **system** | |

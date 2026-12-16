@@ -1,7 +1,9 @@
 package macross_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -60,13 +62,12 @@ func TestIn(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, err := macross.NewStrategy(macross.Params{
-				Timeframe:     candle.TF1m,
-				InstrumentIDs: []int64{id},
-				Fast:          2,
-				Slow:          3,
-				Source:        indicator.Close,
-				Direction:     tt.direction,
-			}, cacheWith(tt.closes...))
+				Timeframe: candle.TF1m,
+				Fast:      2,
+				Slow:      3,
+				Source:    indicator.Close,
+				Direction: tt.direction,
+			}, []int64{id}, cacheWith(tt.closes...))
 			if err != nil {
 				t.Fatalf("NewStrategy() error = %v", err)
 			}
@@ -92,6 +93,8 @@ func TestValidate(t *testing.T) {
 		{"slow equal to fast", func(p *macross.Params) { p.Slow = 2 }, true},
 		{"slow shorter than fast", func(p *macross.Params) { p.Fast, p.Slow = 3, 2 }, true},
 		{"no direction", func(p *macross.Params) { p.Direction = "" }, true},
+		{"unknown source", func(p *macross.Params) { p.Source = 99 }, true},
+		{"negative source", func(p *macross.Params) { p.Source = -1 }, true},
 		{"unknown direction", func(p *macross.Params) { p.Direction = "sideways" }, true},
 	}
 	for _, tt := range tests {
@@ -106,7 +109,7 @@ func TestValidate(t *testing.T) {
 }
 
 func TestNewStrategyRejectsInvalidParams(t *testing.T) {
-	s, err := macross.NewStrategy(macross.Params{Fast: 3, Slow: 2, Direction: strategy.Long}, candle.NewCache())
+	s, err := macross.NewStrategy(macross.Params{Fast: 3, Slow: 2, Direction: strategy.Long}, []int64{id}, candle.NewCache())
 	if err == nil || s != nil {
 		t.Errorf("NewStrategy() = %v, %v; want nil and an error", s, err)
 	}
@@ -114,12 +117,11 @@ func TestNewStrategyRejectsInvalidParams(t *testing.T) {
 
 func TestFactory(t *testing.T) {
 	valid := macross.Params{
-		Timeframe:     candle.TF1m,
-		InstrumentIDs: []int64{id},
-		Fast:          2,
-		Slow:          3,
-		Source:        indicator.Close,
-		Direction:     strategy.Long,
+		Timeframe: candle.TF1m,
+		Fast:      2,
+		Slow:      3,
+		Source:    indicator.Close,
+		Direction: strategy.Long,
 	}
 	invalid := valid
 	invalid.Slow = valid.Fast
@@ -135,7 +137,7 @@ func TestFactory(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, err := macross.Factory(tt.params, candle.NewCache())
+			s, err := macross.Factory(tt.params, []int64{id}, candle.NewCache())
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("Factory() error = %v; wantErr %v", err, tt.wantErr)
 			}
@@ -143,6 +145,58 @@ func TestFactory(t *testing.T) {
 				t.Errorf("Factory() = %T; want *macross.Strategy", s)
 			}
 		})
+	}
+}
+
+// TestFactoryInstruments: the strategy trades the instruments passed to
+// Factory, never any named in the params JSON.
+func TestFactoryInstruments(t *testing.T) {
+	params := mustJSON(t, map[string]any{
+		"InstrumentIDs": []int64{id + 1},
+		"Timeframe":     candle.TF1m,
+		"Fast":          2,
+		"Slow":          3,
+		"Source":        indicator.Close,
+		"Direction":     strategy.Long,
+	})
+	crossAbove := cacheWith(100, 100, 90, 90, 130)
+
+	s, err := macross.Factory(params, []int64{id}, crossAbove)
+	if err != nil {
+		t.Fatalf("Factory() error = %v", err)
+	}
+	if got, want := s.In(at(5, 0)), []int64{id}; !slices.Equal(got, want) {
+		t.Errorf("In() = %v; want %v", got, want)
+	}
+}
+
+// TestDefinition keeps the form fields and Params in step: every Params field
+// has one form field, and the defaults alone make a valid strategy.
+func TestDefinition(t *testing.T) {
+	defaults := map[string]any{}
+	for _, f := range macross.Definition.Fields {
+		defaults[f.Name] = f.Default
+		hasDefault := slices.ContainsFunc(f.Options, func(o strategy.Option) bool { return o.Value == f.Default })
+		if f.Type == strategy.Select && !hasDefault {
+			t.Errorf("field %s: default %v is not one of its options", f.Name, f.Default)
+		}
+	}
+
+	params := reflect.TypeFor[macross.Params]()
+	for i := range params.NumField() {
+		if name := params.Field(i).Name; defaults[name] == nil {
+			t.Errorf("Params.%s has no form field", name)
+		}
+	}
+
+	raw := mustJSON(t, defaults)
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&macross.Params{}); err != nil {
+		t.Errorf("defaults do not fit Params: %v", err)
+	}
+	if _, err := macross.Definition.Factory(raw, []int64{id}, candle.NewCache()); err != nil {
+		t.Errorf("Factory(defaults) error = %v", err)
 	}
 }
 

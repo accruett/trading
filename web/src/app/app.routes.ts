@@ -8,11 +8,25 @@ export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./pages/login/login').then((m) => m.Login) },
   {
     // Everything except /login is inside the shell and needs a logged-in user.
-    // The pages come from the sidebar list (layout/nav.ts).
+    // Sidebar pages come from layout/nav.ts; a page opened from another page is listed here.
     path: '',
     component: Shell,
     canActivate: [authGuard],
-    children: navRoutes(),
+    children: [
+      ...navRoutes(),
+      {
+        path: 'research/backtests/new',
+        title: 'New backtest · Accruett',
+        loadComponent: () =>
+          import('./pages/backtests/backtest-form/backtest-form').then((m) => m.BacktestForm),
+      },
+      {
+        path: 'research/backtests/:id', // after new, which it would match too
+        title: 'Backtest · Accruett',
+        loadComponent: () =>
+          import('./pages/backtests/backtest-detail/backtest-detail').then((m) => m.BacktestDetail),
+      },
+    ],
   },
   {
     // OAuth consent: an app (Claude) asks to read this user's data over MCP.

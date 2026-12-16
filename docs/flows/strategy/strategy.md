@@ -1,6 +1,7 @@
 # Strategies
 
-**Trigger:** none yet. **Runs in:** nothing yet.
+**Trigger:** none yet. **Runs in:** nothing yet; trader only lists strategies
+and checks their params ([backtests](backtest.md)).
 
 Package `strategy` defines what a strategy is and what it can say. A strategy
 says only when to enter and when to exit an instrument: a `Signal` with an
@@ -16,15 +17,23 @@ strategy that acts on closed candles only skips a forming one rather than
 always dropping the newest: a closed candle stays the newest until the next
 tick, which for the session's last candle is the next day.
 
+A strategy is registered by name with a `Definition`: a `Factory` that builds
+it from params (JSON), instrument ids and a candle cache, and the `Field`s
+describing those params. The UI draws its form from the fields, so a new
+strategy needs no UI code. Instruments are never part of the params: whoever
+runs a strategy needs them without knowing the strategy.
+
 ## Code path
 
-1. `strategy.Strategy`: the strategy type, no methods yet.
+1. `strategy.Registry`: the strategies by name; `New` builds one, `Names` and
+   `Fields` describe them.
 2. `strategy.Signal`: an entry or exit intent for one instrument; prices in paise.
 3. `indicator.SMA`: the simple moving average at every candle with a full
    window behind it, oldest first; `Length+k-1` candles give `k` values.
-4. `macross.NewStrategy`: builds the sample strategy; `Params.Validate`
-   rejects a fast length below 1, a slow length not longer than fast, and a
-   direction other than Long or Short.
+4. `macross.Definition`: the sample strategy's factory and form fields.
+   `macross.NewStrategy` builds it; `Params.Validate`
+   rejects a fast length below 1, a slow length not longer than fast, a
+   direction other than Long or Short, and an unknown source.
 5. `macross.Strategy.In`: the sample strategy's entries. It reads
    `max(Fast, Slow)+2` candles per instrument from the engine's candle cache
    in one call, skips a forming newest candle, and returns the instruments
@@ -36,4 +45,5 @@ tick, which for the session's last candle is the next day.
 - `macross.Strategy.Out` (exits) is empty, and `In` returns instrument ids, not
   `Signal`s.
 - `In` returns the same cross on every call until the next candle closes.
-- Nothing runs a strategy yet: no runner, backtest or engine wiring.
+- Nothing runs a strategy yet: no runner or engine wiring, and backtests are
+  only saved.

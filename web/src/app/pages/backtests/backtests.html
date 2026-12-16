@@ -1,0 +1,67 @@
+<app-page-header group="Research" title="Backtests">
+  <span class="muted">Saved backtest settings. Running them is not built yet.</span>
+</app-page-header>
+<div class="page">
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  }
+  <section class="card flush">
+    <div class="card-head">
+      <h2>Backtests</h2>
+      <span class="mono muted">{{ rows().length }}</span>
+      <a class="button" routerLink="new">New backtest</a>
+    </div>
+    <div class="table-scroll">
+      <table mat-table [dataSource]="rows()">
+        <ng-container matColumnDef="id">
+          <th mat-header-cell *matHeaderCellDef>#</th>
+          <td mat-cell *matCellDef="let r" class="mono">
+            <a [routerLink]="[r.id]">{{ r.id }}</a>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="strategy">
+          <th mat-header-cell *matHeaderCellDef>Strategy</th>
+          <td mat-cell *matCellDef="let r">
+            <strong>{{ r.strategy }}</strong>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="params">
+          <th mat-header-cell *matHeaderCellDef>Params</th>
+          <td mat-cell *matCellDef="let r" class="mono muted">{{ r.params }}</td>
+        </ng-container>
+        <ng-container matColumnDef="instruments">
+          <th mat-header-cell *matHeaderCellDef>Instruments</th>
+          <td mat-cell *matCellDef="let r">{{ r.instruments }}</td>
+        </ng-container>
+        <ng-container matColumnDef="days">
+          <th mat-header-cell *matHeaderCellDef>Days</th>
+          <td mat-cell *matCellDef="let r" class="mono nowrap">{{ r.days }}</td>
+        </ng-container>
+        <ng-container matColumnDef="created">
+          <th mat-header-cell *matHeaderCellDef>Created</th>
+          <td mat-cell *matCellDef="let r" class="mono muted nowrap">{{ r.created }}</td>
+        </ng-container>
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef></th>
+          <td mat-cell *matCellDef="let r" class="num">
+            <button type="button" class="danger" [disabled]="busy()" (click)="remove(r.id)">
+              Delete
+            </button>
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+        <tr class="no-data" *matNoDataRow>
+          <td [attr.colspan]="columns.length">
+            @if (loaded()) {
+              No backtests yet.
+            } @else if (!error()) {
+              <app-loading />
+            }
+          </td>
+        </tr>
+      </table>
+    </div>
+  </section>
+</div>

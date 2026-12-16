@@ -1,0 +1,97 @@
+<app-page-header group="Research" title="New backtest">
+  <span class="muted">Saved settings cannot be changed later.</span>
+</app-page-header>
+<div class="page">
+  @if (ready()) {
+    <form class="card" (submit)="save($event)">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Strategy</mat-label>
+        <mat-select [value]="strategy()" (valueChange)="strategy.set($event)">
+          @for (s of strategies(); track s.name) {
+            <mat-option [value]="s.name">{{ s.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <div class="fields">
+        @for (f of fields(); track f) {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ f.label }}</mat-label>
+            @if (f.type === 'select') {
+              <mat-select [value]="params()[f.name]" (valueChange)="setParam(f.name, $event)">
+                @for (o of f.options; track o.value) {
+                  <mat-option [value]="o.value">{{ o.label }}</mat-option>
+                }
+              </mat-select>
+            } @else {
+              <!-- Bound to the start value: writing a half-typed "-" back would clear the input. -->
+              <input
+                matInput
+                type="number"
+                step="1"
+                [name]="f.name"
+                [value]="startParams()[f.name]"
+                (input)="setParam(f.name, number($event))"
+              />
+            }
+          </mat-form-field>
+        }
+      </div>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Instruments</mat-label>
+        <mat-select multiple [value]="instrumentIds()" (valueChange)="instrumentIds.set($event)">
+          @for (i of universe(); track i.instrument_id) {
+            <mat-option [value]="i.instrument_id">
+              {{ i.tradingsymbol }} <span class="mono muted">{{ i.segment }}</span>
+              @if (!i.listed) {
+                <span class="muted"> · not listed</span>
+              }
+            </mat-option>
+          } @empty {
+            <mat-option disabled>The universe is empty: add instruments first</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      @if (leftOut(); as n) {
+        <p class="muted">{{ n }} instrument(s) left out: no longer in the universe.</p>
+      }
+
+      <div class="fields">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>First day</mat-label>
+          <input
+            matInput
+            type="date"
+            name="from"
+            [value]="fromDate()"
+            (input)="fromDate.set(value($event))"
+          />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Last day (included)</mat-label>
+          <input
+            matInput
+            type="date"
+            name="to"
+            [value]="toDate()"
+            (input)="toDate.set(value($event))"
+          />
+        </mat-form-field>
+      </div>
+
+      @if (error()) {
+        <p class="error">{{ error() }}</p>
+      }
+      <div class="actions">
+        <button type="submit" [disabled]="!complete() || busy()">Save</button>
+        <a routerLink="/research/backtests">Cancel</a>
+      </div>
+    </form>
+  } @else if (error()) {
+    <p class="error">{{ error() }}</p>
+  } @else {
+    <app-loading />
+  }
+</div>

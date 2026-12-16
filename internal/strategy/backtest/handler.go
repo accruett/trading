@@ -1,0 +1,244 @@
+package backtest
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/candle"
+	"github.com/accruett/trading/internal/strategy"
+)
+
+// handler serves the saved backtests and the strategies they can use.
+type handler struct {
+	queries    *db.Queries
+	strategies *strategy.Registry
+}
+
+// RegisterRoutes adds the backtest endpoints to a group that is behind
+// auth.RequireUser.
+func RegisterRoutes(authed *gin.RouterGroup, queries *db.Queries, strategies *strategy.Registry) {
+	h := &handler{queries: queries, strategies: strategies}
+	authed.GET("/strategies", h.listStrategies)
+	authed.GET("/backtests", h.list)
+	authed.POST("/backtests", h.create)
+	authed.GET("/backtests/:id", h.get)
+	authed.DELETE("/backtests/:id", h.remove)
+}
+
+// backtestResponse is the API shape of a saved backtest.
+type backtestResponse struct {
+	ID            int64           `json:"id"`
+	Strategy      string          `json:"strategy"`
+	Params        json.RawMessage `json:"params"`
+	InstrumentIDs []int64         `json:"instrument_ids"`
+	FromDate      string          `json:"from_date"` // YYYY-MM-DD
+	ToDate        string          `json:"to_date"`   // YYYY-MM-DD, included
+	CreatedAt     time.Time       `json:"created_at"`
+}
+
+// newResponse maps a backtests row to its API shape.
+func newResponse(b db.Backtest) backtestResponse {
+	return backtestResponse{
+		ID:            b.ID,
+		Strategy:      b.Strategy,
+		Params:        b.Params,
+		InstrumentIDs: b.InstrumentIds,
+		FromDate:      b.FromDate.Format(time.DateOnly),
+		ToDate:        b.ToDate.Format(time.DateOnly),
+		CreatedAt:     b.CreatedAt,
+	}
+}
+
+// strategyResponse is the API shape of a strategy a backtest can use.
+type strategyResponse struct {
+	Name   string           `json:"name"`
+	Fields []strategy.Field `json:"fields"` // the params a form asks for
+}
+
+// listStrategies returns the strategies a backtest can use, by name.
+// GET /api/v1/strategies
+func (h *handler) listStrategies(c *gin.Context) {
+	names := h.strategies.Names()
+	out := make([]strategyResponse, 0, len(names))
+	for _, name := range names {
+		out = append(out, strategyResponse{Name: name, Fields: h.strategies.Fields(name)})
+	}
+	c.JSON(http.StatusOK, gin.H{"strategies": out})
+}
+
+// list returns every saved backtest, newest first.
+// GET /api/v1/backtests
+func (h *handler) list(c *gin.Context) {
+	rows, err := h.queries.ListBacktests(c.Request.Context())
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list backtests"})
+		return
+	}
+	out := make([]backtestResponse, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, newResponse(r))
+	}
+	c.JSON(http.StatusOK, gin.H{"backtests": out})
+}
+
+// createRequest is the body of POST /backtests.
+type createRequest struct {
+	Strategy      string          `json:"strategy"`
+	Params        json.RawMessage `json:"params"`
+	InstrumentIDs []int64         `json:"instrument_ids"`
+	FromDate      string          `json:"from_date"` // YYYY-MM-DD
+	ToDate        string          `json:"to_date"`   // YYYY-MM-DD, included
+}
+
+// create saves a backtest and returns it.
+// POST /api/v1/backtests
+func (h *handler) create(c *gin.Context) {
+	var req createRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	row, msg := h.parseCreate(req)
+	if msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
+
+	ctx := c.Request.Context()
+	universe, err := h.queries.UniverseIDs(ctx)
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load the universe"})
+		return
+	}
+	for _, id := range row.InstrumentIds {
+		if !slices.Contains(universe, id) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "every instrument must be in the universe"})
+			return
+		}
+	}
+
+	saved, err := h.queries.CreateBacktest(ctx, row)
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save the backtest"})
+		return
+	}
+	c.JSON(http.StatusCreated, newResponse(saved))
+}
+
+// parseCreate checks everything in req that needs no database and returns the
+// row to save; msg says what is wrong with req.
+func (h *handler) parseCreate(req createRequest) (row db.CreateBacktestParams, msg string) {
+	from, err := time.Parse(time.DateOnly, req.FromDate)
+	if err != nil {
+		return row, "from_date must be a date like 2026-12-01"
+	}
+	to, err := time.Parse(time.DateOnly, req.ToDate)
+	if err != nil {
+		return row, "to_date must be a date like 2026-12-01"
+	}
+	if to.Before(from) {
+		return row, "to_date must not be before from_date"
+	}
+	if len(req.InstrumentIDs) == 0 {
+		return row, "choose at least one instrument"
+	}
+	slices.Sort(req.InstrumentIDs)
+	ids := slices.Compact(req.InstrumentIDs) // the same instrument twice would give every entry twice
+
+	// Building the strategy checks its name and params; it is not kept.
+	if _, err := h.strategies.New(req.Strategy, req.Params, ids, candle.NewCache()); err != nil {
+		return row, err.Error()
+	}
+	if msg := checkParamNames(req.Params, h.strategies.Fields(req.Strategy)); msg != "" {
+		return row, msg
+	}
+	return db.CreateBacktestParams{
+		Strategy:      req.Strategy,
+		Params:        req.Params,
+		InstrumentIds: ids,
+		FromDate:      from,
+		ToDate:        to,
+	}, ""
+}
+
+// checkParamNames says what is wrong when params does not have exactly the
+// names in fields, each with a value. Go's JSON decoding ignores an unknown
+// name, the case of a name, a missing one and a null, so the strategy itself
+// cannot tell.
+func checkParamNames(params json.RawMessage, fields []strategy.Field) string {
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(params, &got); err != nil {
+		return "params must be a JSON object"
+	}
+	for _, f := range fields {
+		if v, ok := got[f.Name]; !ok || string(v) == "null" {
+			return fmt.Sprintf("params: %s is missing", f.Name)
+		}
+		delete(got, f.Name)
+	}
+	for name := range got {
+		return fmt.Sprintf("params: unknown name %q", name)
+	}
+	return ""
+}
+
+// get returns one backtest.
+// GET /api/v1/backtests/:id
+func (h *handler) get(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	row, err := h.queries.GetBacktest(c.Request.Context(), id)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		c.JSON(http.StatusNotFound, gin.H{"error": "backtest not found"})
+	case err != nil:
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load the backtest"})
+	default:
+		c.JSON(http.StatusOK, newResponse(row))
+	}
+}
+
+// remove deletes one backtest.
+// DELETE /api/v1/backtests/:id
+func (h *handler) remove(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	n, err := h.queries.DeleteBacktest(c.Request.Context(), id)
+	switch {
+	case err != nil:
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete the backtest"})
+	case n == 0:
+		c.JSON(http.StatusNotFound, gin.H{"error": "backtest not found"})
+	default:
+		c.Status(http.StatusNoContent)
+	}
+}
+
+// idParam parses the :id path parameter, answering 400 when it is not a
+// positive integer.
+func idParam(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id must be a positive integer"})
+		return 0, false
+	}
+	return id, true
+}

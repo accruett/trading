@@ -1,0 +1,139 @@
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+
+import { apiError } from '../../../ui/api-error';
+import { Loading } from '../../../ui/loading';
+import { PageHeader } from '../../../ui/page-header';
+import { InstrumentsService, UniverseInstrument } from '../../instruments/instruments.service';
+import { Backtest, BacktestsService, Strategy } from '../backtests.service';
+
+/**
+ * /research/backtests/new: saves a new backtest. The strategy itself says
+ * which params it needs (its fields), so this form knows no strategy. With
+ * ?from=<id> (Duplicate) it starts with that backtest's settings.
+ */
+@Component({
+  selector: 'app-backtest-form',
+  imports: [Loading, MatFormFieldModule, MatInputModule, MatSelectModule, PageHeader, RouterLink],
+  templateUrl: './backtest-form.html',
+  styleUrl: './backtest-form.scss',
+})
+export class BacktestForm {
+  private readonly svc = inject(BacktestsService);
+  private readonly router = inject(Router);
+
+  /** Id of the backtest to duplicate; null for an empty form. */
+  private readonly from = inject(ActivatedRoute).snapshot.queryParamMap.get('from');
+  /** The backtest to duplicate, once loaded. */
+  private readonly source = signal<Backtest | undefined>(undefined);
+  /** undefined until loaded, like universe */
+  protected readonly strategies = signal<Strategy[] | undefined>(undefined);
+  protected readonly universe = signal<UniverseInstrument[] | undefined>(undefined);
+  /** The form waits for everything, so nothing typed is overwritten by a late answer. */
+  protected readonly ready = computed(
+    () => !!this.strategies() && !!this.universe() && (this.from === null || !!this.source()),
+  );
+  protected readonly error = signal('');
+  protected readonly busy = signal(false);
+
+  /** Name of the chosen strategy; the duplicated or first one until the user picks. */
+  protected readonly strategy = linkedSignal(
+    () => this.source()?.strategy ?? this.strategies()?.[0]?.name ?? '',
+  );
+  protected readonly fields = computed(
+    () => this.strategies()?.find((s) => s.name === this.strategy())?.fields ?? [],
+  );
+  /** What each field starts with, by name: the duplicated value or the default. */
+  protected readonly startParams = computed<Record<string, unknown>>(() => {
+    const source = this.source();
+    const saved = source?.strategy === this.strategy() ? source.params : {};
+    return Object.fromEntries(this.fields().map((f) => [f.name, saved[f.name] ?? f.default]));
+  });
+  /** Value of each field by name; starts over when the strategy changes. */
+  protected readonly params = linkedSignal(() => this.startParams());
+  /** The duplicated instruments, without those no longer in the universe: the API refuses them. */
+  protected readonly instrumentIds = linkedSignal<number[]>(() =>
+    (this.source()?.instrument_ids ?? []).filter((id) =>
+      this.universe()?.some((i) => i.instrument_id === id),
+    ),
+  );
+  /** How many duplicated instruments were left out. */
+  protected readonly leftOut = computed(() => {
+    const ids = this.source()?.instrument_ids ?? [];
+    return ids.filter((id) => !this.universe()?.some((i) => i.instrument_id === id)).length;
+  });
+  /** YYYY-MM-DD, as a date input and the API both write it. */
+  protected readonly fromDate = linkedSignal(() => this.source()?.from_date ?? '');
+  protected readonly toDate = linkedSignal(() => this.source()?.to_date ?? '');
+
+  /** Everything is filled in; the API checks whether the values make sense. */
+  protected readonly complete = computed(
+    () =>
+      this.strategy() !== '' &&
+      this.fields().every((f) => f.type !== 'number' || Number.isInteger(this.params()[f.name])) &&
+      this.instrumentIds().length > 0 &&
+      this.fromDate() !== '' &&
+      this.toDate() !== '',
+  );
+
+  constructor() {
+    if (this.from !== null) {
+      this.svc.get(this.from).subscribe({
+        next: (b) => this.source.set(b),
+        error: (err: unknown) =>
+          this.error.set(apiError(err, 'Failed to load the backtest to duplicate')),
+      });
+    }
+    this.svc.strategies().subscribe({
+      next: (list) => this.strategies.set(list),
+      error: (err: unknown) => this.error.set(apiError(err, 'Failed to load strategies')),
+    });
+    inject(InstrumentsService)
+      .universe()
+      .subscribe({
+        next: (list) => this.universe.set(list),
+        error: (err: unknown) => this.error.set(apiError(err, 'Failed to load the universe')),
+      });
+  }
+
+  protected setParam(name: string, value: unknown): void {
+    this.params.update((p) => ({ ...p, [name]: value }));
+  }
+
+  /** A number input's value; NaN when it is empty. */
+  protected number(e: Event): number {
+    return (e.target as HTMLInputElement).valueAsNumber;
+  }
+
+  /** An input's value, for (input) handlers. */
+  protected value(e: Event): string {
+    return (e.target as HTMLInputElement).value;
+  }
+
+  protected save(e: Event): void {
+    e.preventDefault(); // no page reload
+    if (!this.complete() || this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
+    this.svc
+      .create({
+        strategy: this.strategy(),
+        params: this.params(),
+        instrument_ids: this.instrumentIds(),
+        from_date: this.fromDate(),
+        to_date: this.toDate(),
+      })
+      .subscribe({
+        next: () => void this.router.navigateByUrl('/research/backtests'),
+        error: (err: unknown) => {
+          this.busy.set(false);
+          this.error.set(apiError(err, 'Failed to save the backtest'));
+        },
+      });
+  }
+}

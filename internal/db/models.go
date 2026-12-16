@@ -29,6 +29,16 @@ type AiMessage struct {
 	CreatedAt      time.Time
 }
 
+type Backtest struct {
+	ID            int64
+	Strategy      string
+	Params        []byte
+	InstrumentIds []int64
+	FromDate      time.Time
+	ToDate        time.Time
+	CreatedAt     time.Time
+}
+
 type BrokerAccount struct {
 	ID           int64
 	UserID       int64
