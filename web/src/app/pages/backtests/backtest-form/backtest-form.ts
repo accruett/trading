@@ -1,10 +1,12 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { apiError } from '../../../ui/api-error';
+import { DATE_PICKER_PROVIDERS, fromDay, toDay } from '../../../ui/date-picker';
 import { Loading } from '../../../ui/loading';
 import { PageHeader } from '../../../ui/page-header';
 import { InstrumentsService, UniverseInstrument } from '../../instruments/instruments.service';
@@ -17,7 +19,16 @@ import { Backtest, BacktestsService, Strategy } from '../backtests.service';
  */
 @Component({
   selector: 'app-backtest-form',
-  imports: [Loading, MatFormFieldModule, MatInputModule, MatSelectModule, PageHeader, RouterLink],
+  imports: [
+    Loading,
+    MatDatepickerModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    PageHeader,
+    RouterLink,
+  ],
+  providers: DATE_PICKER_PROVIDERS,
   templateUrl: './backtest-form.html',
   styleUrl: './backtest-form.scss',
 })
@@ -65,9 +76,12 @@ export class BacktestForm {
     const ids = this.source()?.instrument_ids ?? [];
     return ids.filter((id) => !this.universe()?.some((i) => i.instrument_id === id)).length;
   });
-  /** YYYY-MM-DD, as a date input and the API both write it. */
-  protected readonly fromDate = linkedSignal(() => this.source()?.from_date ?? '');
-  protected readonly toDate = linkedSignal(() => this.source()?.to_date ?? '');
+  /** The days the form starts with: the duplicated ones or none. */
+  protected readonly startFrom = computed(() => dayOrNull(this.source()?.from_date));
+  protected readonly startTo = computed(() => dayOrNull(this.source()?.to_date));
+  /** The picked days; null while empty or not a date. */
+  protected readonly fromDate = linkedSignal(() => this.startFrom());
+  protected readonly toDate = linkedSignal(() => this.startTo());
 
   /** Everything is filled in; the API checks whether the values make sense. */
   protected readonly complete = computed(
@@ -75,8 +89,8 @@ export class BacktestForm {
       this.strategy() !== '' &&
       this.fields().every((f) => f.type !== 'number' || Number.isInteger(this.params()[f.name])) &&
       this.instrumentIds().length > 0 &&
-      this.fromDate() !== '' &&
-      this.toDate() !== '',
+      this.fromDate() !== null &&
+      this.toDate() !== null,
   );
 
   constructor() {
@@ -108,14 +122,11 @@ export class BacktestForm {
     return (e.target as HTMLInputElement).valueAsNumber;
   }
 
-  /** An input's value, for (input) handlers. */
-  protected value(e: Event): string {
-    return (e.target as HTMLInputElement).value;
-  }
-
   protected save(e: Event): void {
     e.preventDefault(); // no page reload
-    if (!this.complete() || this.busy()) {
+    const from = this.fromDate();
+    const to = this.toDate();
+    if (!this.complete() || !from || !to || this.busy()) {
       return;
     }
     this.busy.set(true);
@@ -125,8 +136,8 @@ export class BacktestForm {
         strategy: this.strategy(),
         params: this.params(),
         instrument_ids: this.instrumentIds(),
-        from_date: this.fromDate(),
-        to_date: this.toDate(),
+        from_date: toDay(from),
+        to_date: toDay(to),
       })
       .subscribe({
         next: () => void this.router.navigateByUrl('/research/backtests'),
@@ -136,4 +147,9 @@ export class BacktestForm {
         },
       });
   }
+}
+
+/** A saved day as the picker's date; null without one. */
+function dayOrNull(day: string | undefined): Date | null {
+  return day ? fromDay(day) : null;
 }

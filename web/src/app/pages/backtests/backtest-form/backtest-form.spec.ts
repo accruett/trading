@@ -74,8 +74,8 @@ describe('BacktestForm', () => {
 
   function fill(): void {
     pick(-1, [7]);
-    type('from', '2026-12-01');
-    type('to', '2026-12-12');
+    type('from', '1 Dec 2026');
+    type('to', '12 Dec 2026');
   }
 
   it('draws the fields of the strategy with their defaults', () => {
@@ -108,6 +108,31 @@ describe('BacktestForm', () => {
     });
     req.flush({ id: 1 }, { status: 201, statusText: 'Created' });
     expect(navigate).toHaveBeenCalledWith('/research/backtests');
+  });
+
+  it('opens a calendar for each day and takes the picked one', () => {
+    fill();
+    const toggles = el.querySelectorAll<HTMLButtonElement>('mat-datepicker-toggle button');
+    expect(toggles.length).toBe(2);
+    toggles[0].click();
+    fixture.detectChanges();
+    const days = [...document.querySelectorAll<HTMLElement>('.mat-calendar-body-cell')];
+    days.find((d) => d.textContent?.trim() === '3')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('input[name="from"]')?.value).toBe('3 Dec 2026');
+  });
+
+  it('takes a day while it is typed, without rewriting the text', () => {
+    fill();
+    type('to', '12/12/2026');
+    expect(submit().disabled).toBe(false);
+    expect(el.querySelector<HTMLInputElement>('input[name="to"]')?.value).toBe('12/12/2026');
+  });
+
+  it('cannot save without a valid day', () => {
+    fill();
+    type('to', 'soon');
+    expect(submit().disabled).toBe(true);
   });
 
   it('cannot save with an empty or fractional number', () => {

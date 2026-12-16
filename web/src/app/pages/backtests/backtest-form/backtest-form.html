@@ -61,23 +61,32 @@
       <div class="fields">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>First day</mat-label>
+          <!-- Bound to the start value, like the numbers: writing back would reformat half-typed text. -->
           <input
             matInput
-            type="date"
             name="from"
-            [value]="fromDate()"
-            (input)="fromDate.set(value($event))"
+            autocomplete="off"
+            placeholder="e.g. 2 Dec 2026"
+            [matDatepicker]="fromPicker"
+            [value]="startFrom()"
+            (dateInput)="fromDate.set($event.value)"
           />
+          <mat-datepicker-toggle matIconSuffix [for]="fromPicker" />
+          <mat-datepicker #fromPicker />
         </mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Last day (included)</mat-label>
           <input
             matInput
-            type="date"
             name="to"
-            [value]="toDate()"
-            (input)="toDate.set(value($event))"
+            autocomplete="off"
+            placeholder="e.g. 2 Dec 2026"
+            [matDatepicker]="toPicker"
+            [value]="startTo()"
+            (dateInput)="toDate.set($event.value)"
           />
+          <mat-datepicker-toggle matIconSuffix [for]="toPicker" />
+          <mat-datepicker #toPicker />
         </mat-form-field>
       </div>
 

@@ -4,7 +4,6 @@ import { NgTemplateOutlet } from '@angular/common';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { MAT_DATE_LOCALE, MatDateFormats, provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -14,6 +13,7 @@ import { MatTimepickerModule } from '@angular/material/timepicker';
 import { Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
 
 import { apiError } from '../../ui/api-error';
+import { DATE_PICKER_PROVIDERS, toDay } from '../../ui/date-picker';
 import { formatCandleTimeIST, formatCount, formatPaise, istToRFC3339 } from '../../ui/format';
 import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
@@ -24,22 +24,6 @@ import { Candle, CandleQuery, CandlesService, TIMEFRAMES, Timeframe } from './ca
 
 /** Newest candles shown; pick an Up to date for older ones. */
 const LIMIT = 500;
-
-/**
- * How the date and time pickers show and read values: "2 Dec 2026" (parses
- * the same in every browser, unlike 02/12/2026) and a 24-hour "14:30".
- */
-const PICKER_FORMATS: MatDateFormats = {
-  parse: { dateInput: null, timeInput: null },
-  display: {
-    dateInput: { day: 'numeric', month: 'short', year: 'numeric' },
-    monthYearLabel: { month: 'short', year: 'numeric' },
-    dateA11yLabel: { day: 'numeric', month: 'long', year: 'numeric' },
-    monthYearA11yLabel: { month: 'long', year: 'numeric' },
-    timeInput: { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
-    timeOptionLabel: { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
-  },
-};
 
 /** A candle ready to show. */
 interface Row {
@@ -74,10 +58,7 @@ interface Row {
     MatInputModule,
     MatSelectModule,
   ],
-  providers: [
-    provideNativeDateAdapter(PICKER_FORMATS),
-    { provide: MAT_DATE_LOCALE, useValue: 'en-GB' },
-  ],
+  providers: DATE_PICKER_PROVIDERS,
   templateUrl: './candles.html',
   styleUrl: './candles.scss',
 })
@@ -193,7 +174,7 @@ export function upTo(day: Date | null, time: Date | null): string {
   }
   const pad = (n: number) => String(n).padStart(2, '0');
   const hhmm = time ? `${pad(time.getHours())}:${pad(time.getMinutes())}` : '23:59';
-  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}T${hhmm}`;
+  return `${toDay(day)}T${hhmm}`;
 }
 
 /** request's result as a Polled: the data, or the API's error message. */
