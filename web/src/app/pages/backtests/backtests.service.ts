@@ -64,6 +64,11 @@ export class BacktestsService {
       .pipe(map((r) => r.strategies));
   }
 
+  /** Runs a saved backtest; answers when it has finished. */
+  run(id: string): Observable<void> {
+    return this.http.post<void>(`${this.base}/${encodeURIComponent(id)}/run`, null);
+  }
+
   remove(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/${id}`);
   }

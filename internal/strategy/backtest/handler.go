@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -21,6 +22,7 @@ import (
 type handler struct {
 	queries    *db.Queries
 	strategies *strategy.Registry
+	running    sync.Map // ids of the backtests running now
 }
 
 // RegisterRoutes adds the backtest endpoints to a group that is behind
@@ -32,6 +34,7 @@ func RegisterRoutes(authed *gin.RouterGroup, queries *db.Queries, strategies *st
 	authed.POST("/backtests", h.create)
 	authed.GET("/backtests/:id", h.get)
 	authed.DELETE("/backtests/:id", h.remove)
+	authed.POST("/backtests/:id/run", h.run)
 }
 
 // backtestResponse is the API shape of a saved backtest.
@@ -227,6 +230,44 @@ func (h *handler) remove(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete the backtest"})
 	case n == 0:
 		c.JSON(http.StatusNotFound, gin.H{"error": "backtest not found"})
+	default:
+		c.Status(http.StatusNoContent)
+	}
+}
+
+// run runs one saved backtest and answers when it has finished. A backtest
+// already running is refused, so two runs never save entries for it at once.
+// POST /api/v1/backtests/:id/run
+func (h *handler) run(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	if _, busy := h.running.LoadOrStore(id, true); busy {
+		c.JSON(http.StatusConflict, gin.H{"error": "this backtest is already running"})
+		return
+	}
+	defer h.running.Delete(id)
+
+	ctx := c.Request.Context()
+	row, err := h.queries.GetBacktest(ctx, id)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		c.JSON(http.StatusNotFound, gin.H{"error": "backtest not found"})
+		return
+	case err != nil:
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load the backtest"})
+		return
+	}
+
+	err = h.execute(ctx, row)
+	switch {
+	case errors.Is(err, errNotBuilt):
+		c.JSON(http.StatusNotImplemented, gin.H{"error": errNotBuilt.Error()})
+	case err != nil:
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "the backtest failed"})
 	default:
 		c.Status(http.StatusNoContent)
 	}

@@ -83,6 +83,30 @@ func TestBadID(t *testing.T) {
 			}
 		}
 	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/backtests/abc/run", nil))
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("run abc: status = %d, want 400", w.Code)
+	}
+}
+
+// TestRunAlreadyRunning: a second run of the same backtest is refused before
+// any query.
+func TestRunAlreadyRunning(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := &handler{}
+	h.running.Store(int64(3), true)
+	r := gin.New()
+	r.POST("/backtests/:id/run", h.run)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/backtests/3/run", nil))
+	if w.Code != http.StatusConflict {
+		t.Errorf("status = %d, want 409 (body %s)", w.Code, w.Body)
+	}
+	if _, ok := h.running.Load(int64(3)); !ok {
+		t.Error("the refused run cleared the mark of the one still running")
+	}
 }
 
 func TestListStrategies(t *testing.T) {

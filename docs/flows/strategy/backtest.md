@@ -1,11 +1,12 @@
 # Backtests
 
 **Trigger:** the Backtests pages: `GET`, `POST /api/v1/backtests`, `GET`,
-`DELETE /api/v1/backtests/:id`, `GET /api/v1/strategies`. **Runs in:** trader.
+`DELETE /api/v1/backtests/:id`, `POST /api/v1/backtests/:id/run`,
+`GET /api/v1/strategies`. **Runs in:** trader.
 
 A backtest is a strategy name, its params, instruments from the
-[universe](../market/universe.md) and a range of days. So far it is only saved,
-not run. A saved backtest is never changed, so it always shows the settings it
+[universe](../market/universe.md) and a range of days. A backtest never touches
+live trading, so it runs in trader, not in engine. A saved backtest is never changed, so it always shows the settings it
 was created with; Duplicate opens the form with them and saves a new row.
 
 There is no strategies table: the [strategy registry](strategy.md), built in
@@ -28,8 +29,10 @@ sequenceDiagram
 ## Code path
 
 1. `cmd/trader`: `registerRoutes()` → `newStrategies()`, `backtest.RegisterRoutes`.
-2. `backtest` handler `listStrategies`, `list`, `create`, `get`, `remove`;
-   `parseCreate` holds the checks that need no database.
+2. `backtest` handler `listStrategies`, `list`, `create`, `get`, `remove`, `run`;
+   `parseCreate` holds the checks that need no database. `run` loads the row,
+   calls `execute` and answers when it has finished; a second run of the same
+   backtest meanwhile gets 409. Leaving the page cancels the run.
 3. UI `pages/backtests`: the list; `backtest-form` creates and duplicates,
    `backtest-detail` shows one; `params.ts` turns saved params into labels.
 
@@ -39,8 +42,11 @@ Reads and writes `backtests`; reads `universe_instruments`.
 
 ## Gaps
 
-- Backtests do not run yet, so there are no results.
+- `execute` is empty: the Run button answers "not built yet" and there are no
+  results.
 - Jumping through browser history from one backtest straight to another keeps
   showing the first; the page reads its id once.
+- Stopping trader does not cancel a running backtest: shutdown waits for it up
+  to the HTTP server's limit.
 - An instrument removed from the universe later shows as its id.
 - Any logged-in user sees and deletes every backtest.

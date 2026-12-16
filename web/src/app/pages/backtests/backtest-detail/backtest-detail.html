@@ -5,13 +5,24 @@
   @if (error()) {
     <p class="error">{{ error() }}</p>
   }
+  @if (finished()) {
+    <p class="notice">The run has finished.</p>
+  }
   @if (view(); as v) {
     <section class="card">
       <div class="card-head">
         <h2>{{ v.strategy }}</h2>
-        <a class="button" routerLink="/research/backtests/new" [queryParams]="{ from: id }">
-          Duplicate
-        </a>
+        <div class="actions">
+          <a
+            class="button secondary"
+            routerLink="/research/backtests/new"
+            [queryParams]="{ from: id }"
+            >Duplicate</a
+          >
+          <button type="button" [disabled]="running()" (click)="run()">
+            {{ running() ? 'Running…' : 'Run' }}
+          </button>
+        </div>
       </div>
       <div class="stats">
         @for (p of v.params; track p.label) {

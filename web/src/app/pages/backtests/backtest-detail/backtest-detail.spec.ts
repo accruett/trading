@@ -6,6 +6,16 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { BacktestDetail } from './backtest-detail';
 
+const SAVED = {
+  id: 3,
+  strategy: 'macross',
+  params: { Source: 3 },
+  instrument_ids: [7, 8],
+  from_date: '2026-12-01',
+  to_date: '2026-12-12',
+  created_at: '2026-12-15T04:30:00Z',
+};
+
 describe('BacktestDetail', () => {
   let http: HttpTestingController;
   let harness: RouterTestingHarness;
@@ -45,15 +55,7 @@ describe('BacktestDetail', () => {
   afterEach(() => http.verify());
 
   it('shows the settings and links Duplicate to the filled form', () => {
-    http.expectOne('/api/v1/backtests/3').flush({
-      id: 3,
-      strategy: 'macross',
-      params: { Source: 3 },
-      instrument_ids: [7, 8],
-      from_date: '2026-12-01',
-      to_date: '2026-12-12',
-      created_at: '2026-12-15T04:30:00Z',
-    });
+    http.expectOne('/api/v1/backtests/3').flush(SAVED);
     harness.detectChanges();
     const el = harness.routeNativeElement as HTMLElement;
     expect(el.querySelector('h1')?.textContent).toBe('Backtest 3');
@@ -63,6 +65,48 @@ describe('BacktestDetail', () => {
     expect(el.querySelector('a.button')?.getAttribute('href')).toBe(
       '/research/backtests/new?from=3',
     );
+  });
+
+  it('runs the backtest once and says when it has finished', () => {
+    http.expectOne('/api/v1/backtests/3').flush(SAVED);
+    harness.detectChanges();
+    const el = harness.routeNativeElement as HTMLElement;
+    const button = el.querySelector<HTMLButtonElement>('.actions button')!;
+    button.click();
+    harness.detectChanges();
+    expect(button.disabled).toBe(true);
+    expect(button.textContent?.trim()).toBe('Running…');
+    http
+      .expectOne({ method: 'POST', url: '/api/v1/backtests/3/run' })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(button.disabled).toBe(false);
+    expect(el.querySelector('p.notice')?.textContent).toContain('finished');
+  });
+
+  it('cancels the run when the user leaves the page', () => {
+    http.expectOne('/api/v1/backtests/3').flush(SAVED);
+    harness.detectChanges();
+    const el = harness.routeNativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('.actions button')!.click();
+    const req = http.expectOne('/api/v1/backtests/3/run');
+    harness.fixture.destroy();
+    expect(req.cancelled).toBe(true);
+  });
+
+  it('shows why a run failed and lets the user try again', () => {
+    http.expectOne('/api/v1/backtests/3').flush(SAVED);
+    harness.detectChanges();
+    const el = harness.routeNativeElement as HTMLElement;
+    const button = el.querySelector<HTMLButtonElement>('.actions button')!;
+    button.click();
+    http
+      .expectOne('/api/v1/backtests/3/run')
+      .flush({ error: 'the backtest failed' }, { status: 500, statusText: 'Server Error' });
+    harness.detectChanges();
+    expect(el.querySelector('p.error')?.textContent).toBe('the backtest failed');
+    expect(el.querySelector('p.notice')).toBeNull();
+    expect(button.disabled).toBe(false);
   });
 
   it('shows the API error for a backtest that does not exist', () => {

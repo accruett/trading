@@ -10,3 +10,8 @@ dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.actions {
+  display: flex;
+  gap: 10px;
+}

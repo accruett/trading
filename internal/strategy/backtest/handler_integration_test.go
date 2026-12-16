@@ -119,4 +119,7 @@ func TestBacktests(t *testing.T) {
 			t.Errorf("%s after delete: status %d, want 404", method, w.Code)
 		}
 	}
+	if w := do(http.MethodPost, path+"/run", ""); w.Code != http.StatusNotFound {
+		t.Errorf("run after delete: status %d, want 404", w.Code)
+	}
 }

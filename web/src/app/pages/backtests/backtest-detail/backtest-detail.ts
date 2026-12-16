@@ -1,4 +1,5 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { apiError } from '../../../ui/api-error';
@@ -9,7 +10,7 @@ import { InstrumentsService } from '../../instruments/instruments.service';
 import { Backtest, BacktestsService, Strategy } from '../backtests.service';
 import { describeParams } from '../params';
 
-/** /research/backtests/:id: one backtest's settings, with a Duplicate button. */
+/** /research/backtests/:id: one backtest's settings, with Run and Duplicate buttons. */
 @Component({
   selector: 'app-backtest-detail',
   imports: [Loading, PageHeader, RouterLink],
@@ -18,6 +19,7 @@ import { describeParams } from '../params';
 })
 export class BacktestDetail {
   private readonly svc = inject(BacktestsService);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
   private readonly backtest = signal<Backtest | undefined>(undefined);
@@ -25,6 +27,9 @@ export class BacktestDetail {
   /** Trading symbols of the universe, by instrument id. */
   private readonly symbols = signal(new Map<number, string>());
   protected readonly error = signal('');
+  protected readonly running = signal(false);
+  /** The run started from this page has finished. */
+  protected readonly finished = signal(false);
 
   /** The backtest ready to show; undefined until loaded. */
   protected readonly view = computed(() => {
@@ -59,6 +64,26 @@ export class BacktestDetail {
         next: (list) =>
           this.symbols.set(new Map(list.map((i) => [i.instrument_id, i.tradingsymbol]))),
         error: (err: unknown) => this.error.set(apiError(err, 'Failed to load instrument names')),
+      });
+  }
+
+  /** Runs the backtest; leaving the page cancels the request, which stops the run. */
+  protected run(): void {
+    this.running.set(true);
+    this.finished.set(false);
+    this.error.set('');
+    this.svc
+      .run(this.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.running.set(false);
+          this.finished.set(true);
+        },
+        error: (err: unknown) => {
+          this.running.set(false);
+          this.error.set(apiError(err, 'The backtest failed'));
+        },
       });
   }
 }
