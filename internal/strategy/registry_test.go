@@ -31,7 +31,7 @@ func TestRegistry(t *testing.T) {
 	}
 
 	t.Run("builds registered strategy", func(t *testing.T) {
-		got, err := r.New("echo", json.RawMessage(`{"a":1}`), []int64{7, 8}, candle.NewCache())
+		got, err := r.BuildStrategy("echo", json.RawMessage(`{"a":1}`), []int64{7, 8}, candle.NewCache())
 		if err != nil {
 			t.Fatalf("New() error = %v", err)
 		}
@@ -48,7 +48,7 @@ func TestRegistry(t *testing.T) {
 	})
 
 	t.Run("unknown name", func(t *testing.T) {
-		if _, err := r.New("missing", nil, nil, candle.NewCache()); err == nil {
+		if _, err := r.BuildStrategy("missing", nil, nil, candle.NewCache()); err == nil {
 			t.Error("New() error = nil; want an error for an unknown name")
 		}
 	})

@@ -20,15 +20,15 @@ import (
 
 // handler serves the saved backtests and the strategies they can use.
 type handler struct {
-	queries    *db.Queries
-	strategies *strategy.Registry
-	running    sync.Map // ids of the backtests running now
+	queries          *db.Queries
+	strategyRegistry *strategy.Registry
+	running          sync.Map // ids of the backtests running now
 }
 
 // RegisterRoutes adds the backtest endpoints to a group that is behind
 // auth.RequireUser.
-func RegisterRoutes(authed *gin.RouterGroup, queries *db.Queries, strategies *strategy.Registry) {
-	h := &handler{queries: queries, strategies: strategies}
+func RegisterRoutes(authed *gin.RouterGroup, queries *db.Queries, strategyRegistry *strategy.Registry) {
+	h := &handler{queries: queries, strategyRegistry: strategyRegistry}
 	authed.GET("/strategies", h.listStrategies)
 	authed.GET("/backtests", h.list)
 	authed.POST("/backtests", h.create)
@@ -70,10 +70,10 @@ type strategyResponse struct {
 // listStrategies returns the strategies a backtest can use, by name.
 // GET /api/v1/strategies
 func (h *handler) listStrategies(c *gin.Context) {
-	names := h.strategies.Names()
+	names := h.strategyRegistry.Names()
 	out := make([]strategyResponse, 0, len(names))
 	for _, name := range names {
-		out = append(out, strategyResponse{Name: name, Fields: h.strategies.Fields(name)})
+		out = append(out, strategyResponse{Name: name, Fields: h.strategyRegistry.Fields(name)})
 	}
 	c.JSON(http.StatusOK, gin.H{"strategies": out})
 }
@@ -161,10 +161,10 @@ func (h *handler) parseCreate(req createRequest) (row db.CreateBacktestParams, m
 	ids := slices.Compact(req.InstrumentIDs) // the same instrument twice would give every entry twice
 
 	// Building the strategy checks its name and params; it is not kept.
-	if _, err := h.strategies.New(req.Strategy, req.Params, ids, candle.NewCache()); err != nil {
+	if _, err := h.strategyRegistry.BuildStrategy(req.Strategy, req.Params, ids, candle.NewCache()); err != nil {
 		return row, err.Error()
 	}
-	if msg := checkParamNames(req.Params, h.strategies.Fields(req.Strategy)); msg != "" {
+	if msg := checkParamNames(req.Params, h.strategyRegistry.Fields(req.Strategy)); msg != "" {
 		return row, msg
 	}
 	return db.CreateBacktestParams{

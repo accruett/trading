@@ -46,11 +46,11 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 	quote.RegisterRoutes(authed, quotes, queries)
 	ticker.RegisterRoutes(authed, queries)
 	universe.RegisterRoutes(authed, queries, zerodha.BrokerName)
-	strategies, err := newStrategies()
+	strategyRegistry, err := newStrategyRegistry()
 	if err != nil {
 		return err
 	}
-	backtest.RegisterRoutes(authed, queries, strategies)
+	backtest.RegisterRoutes(authed, queries, strategyRegistry)
 	logins := brokerLogins()
 	accounts := account.NewStore(pool, cfg.SecretsKey.Key())
 	account.RegisterRoutes(authed, accounts, slices.Sorted(maps.Keys(logins)))
@@ -88,7 +88,7 @@ func brokerLogins() map[string]session.Factory {
 }
 
 // newStrategies returns the registry of strategies a user can pick.
-func newStrategies() (*strategy.Registry, error) {
+func newStrategyRegistry() (*strategy.Registry, error) {
 	r := strategy.NewRegistry()
 	if err := r.Register("macross", macross.Definition); err != nil {
 		return nil, err

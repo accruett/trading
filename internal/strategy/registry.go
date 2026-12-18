@@ -45,8 +45,8 @@ func (r *Registry) Register(name string, d Definition) error {
 	return nil
 }
 
-// New builds the strategy registered as name.
-func (r *Registry) New(name string, params json.RawMessage, instrumentIDs []int64, cache *candle.Cache) (Strategy, error) {
+// BuildStrategy builds the strategy registered as name.
+func (r *Registry) BuildStrategy(name string, params json.RawMessage, instrumentIDs []int64, cache *candle.Cache) (Strategy, error) {
 	d, ok := r.definitions[name]
 	if !ok {
 		return nil, fmt.Errorf("unknown strategy %q", name)
