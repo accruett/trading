@@ -6,7 +6,7 @@ Four Go binaries, Postgres with TimescaleDB, NATS JetStream, an Angular UI,
 and read-only AI tools that Claude reaches over MCP.
 
 **Status:** live ticks, candles, broker login and the AI layer (MCP + Assistant)
-are built. Strategies, orders and risk are next.
+are built. Strategies and backtesting are in progress; paper trading is next.
 
 **Development phase:** until order management is built, the app runs only
 locally and on a test server. Migrations, NATS subjects and APIs may change in

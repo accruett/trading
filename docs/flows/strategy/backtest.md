@@ -22,13 +22,13 @@ sequenceDiagram
   participant D as Postgres
   U->>T: GET /strategies (names and fields), GET /market/universe
   U->>T: POST /backtests
-  T->>T: Registry.New checks name and params
+  T->>T: Registry.BuildStrategy checks name and params
   T->>D: UniverseIDs, then insert into backtests
 ```
 
 ## Code path
 
-1. `cmd/trader`: `registerRoutes()` → `newStrategies()`, `backtest.RegisterRoutes`.
+1. `cmd/trader`: `registerRoutes()` → `newStrategyRegistry()`, `backtest.RegisterRoutes`.
 2. `backtest` handler `listStrategies`, `list`, `create`, `get`, `remove`, `run`;
    `parseCreate` holds the checks that need no database. `run` loads the row,
    calls `execute` and answers when it has finished; a second run of the same

@@ -25,7 +25,7 @@ runs a strategy needs them without knowing the strategy.
 
 ## Code path
 
-1. `strategy.Registry`: the strategies by name; `New` builds one, `Names` and
+1. `strategy.Registry`: the strategies by name; `BuildStrategy` builds one, `Names` and
    `Fields` describe them.
 2. `strategy.Signal`: an entry or exit intent for one instrument; prices in paise.
 3. `indicator.SMA`: the simple moving average at every candle with a full

@@ -87,7 +87,7 @@ func brokerLogins() map[string]session.Factory {
 	}
 }
 
-// newStrategies returns the registry of strategies a user can pick.
+// newStrategyRegistry returns the registry of strategies a user can pick.
 func newStrategyRegistry() (*strategy.Registry, error) {
 	r := strategy.NewRegistry()
 	if err := r.Register("macross", macross.Definition); err != nil {
