@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/calendar"
 	"github.com/accruett/trading/internal/market/candle"
 	"github.com/accruett/trading/internal/strategy"
 )
@@ -150,6 +151,9 @@ func (h *handler) parseCreate(req createRequest) (row db.CreateBacktestParams, m
 	to, err := time.Parse(time.DateOnly, req.ToDate)
 	if err != nil {
 		return row, "to_date must be a date like 2026-12-01"
+	}
+	if !calendar.DayStart(to).Before(calendar.DayStart(time.Now())) {
+		return row, "to_date must be before today"
 	}
 	if to.Before(from) {
 		return row, "to_date must not be before from_date"

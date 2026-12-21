@@ -1,7 +1,7 @@
 # Strategies
 
-**Trigger:** none yet. **Runs in:** nothing yet; trader only lists strategies
-and checks their params ([backtests](backtest.md)).
+**Trigger:** running a [backtest](backtest.md). **Runs in:** trader, which also
+lists the strategies and checks their params; not in engine yet.
 
 Package `strategy` defines what a strategy is and what it can say. A strategy
 says only when to enter and when to exit an instrument: a `Signal` with an
@@ -49,5 +49,5 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
 - `macross.Strategy.Out` (exits) is empty, and `In` returns instrument ids, not
   `Signal`s.
 - `In` returns the same cross on every call until the next candle closes.
-- Nothing runs a strategy yet: no runner or engine wiring, and a backtest only
-  fills the cache.
+- Only a backtest runs a strategy, and it drops the entries: there is no runner
+  or engine wiring yet.

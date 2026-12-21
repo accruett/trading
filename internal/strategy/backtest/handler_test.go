@@ -6,9 +6,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/strategy"
 	"github.com/accruett/trading/internal/strategy/collection/macross"
 )
@@ -38,6 +40,7 @@ func TestCreateBadInput(t *testing.T) {
 	r := gin.New()
 	RegisterRoutes(r.Group("/api/v1"), nil, newRegistry(t))
 
+	today := time.Now().In(config.IST).Format(`"2006-01-02"`)
 	tests := []struct {
 		name, old, new string // the edit that breaks validBody
 		want           string // part of the error message
@@ -46,6 +49,7 @@ func TestCreateBadInput(t *testing.T) {
 		{"from_date with a time", `"2026-12-01"`, `"2026-12-01T00:00:00Z"`, "from_date"},
 		{"no to_date", `"2026-12-12"`, `""`, "to_date"},
 		{"to_date before from_date", `"2026-12-12"`, `"2026-11-30"`, "before from_date"},
+		{"to_date today", `"2026-12-12"`, today, "before today"},
 		{"no instruments", `[1]`, `[]`, "at least one instrument"},
 		{"unknown strategy", `"macross"`, `"missing"`, "unknown strategy"},
 		{"params the strategy rejects", `"Slow": 21`, `"Slow": 5`, "slow length"},

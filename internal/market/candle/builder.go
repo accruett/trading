@@ -139,16 +139,21 @@ func (b *Builder) volumeDelta(t ticker.Tick) int64 {
 	return t.Volume - prev
 }
 
-// bucketStart is the start of tickAt's bucket. The 1d bucket starts at 00:00
-// IST of the session's date, as Kite's day candles do, so the broker's day
-// candle overwrites ours instead of adding a second row.
+// bucketStart is the start of tickAt's bucket.
 func (b *Builder) bucketStart(tickAt time.Time, tf TimeFrame) time.Time {
+	return bucketStart(b.session, tickAt, tf)
+}
+
+// bucketStart is the start of the bucket of session s that t falls in. The 1d
+// bucket starts at 00:00 IST of the session's date, as Kite's day candles do,
+// so the broker's day candle overwrites ours instead of adding a second row.
+func bucketStart(s calendar.Session, t time.Time, tf TimeFrame) time.Time {
 	if tf == TF1d {
-		return calendar.DayStart(b.session.OpenAt)
+		return calendar.DayStart(s.OpenAt)
 	}
 
 	d := durations[tf]
-	return b.session.OpenAt.Add(tickAt.Sub(b.session.OpenAt) / d * d)
+	return s.OpenAt.Add(t.Sub(s.OpenAt) / d * d)
 }
 
 // bucketEnd is when the bucket starting at start ends; never after the session close,

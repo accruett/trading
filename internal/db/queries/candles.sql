@@ -52,3 +52,11 @@ CROSS JOIN LATERAL (
   LIMIT @per_instrument::bigint
 ) AS c
 ORDER BY c.instrument_id, c.start_at;
+
+-- name: ListCandlesBetween :many
+-- Candles of many instruments in one timeframe that start in
+-- [from_time, to_time), in time order: a backtest replays a session with it.
+SELECT * FROM candles
+WHERE instrument_id = ANY(@instrument_ids::bigint[]) AND timeframe = @timeframe
+  AND start_at >= @from_time AND start_at < @to_time
+ORDER BY start_at, instrument_id;

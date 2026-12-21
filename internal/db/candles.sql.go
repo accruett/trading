@@ -143,6 +143,56 @@ func (q *Queries) ListCandlesBefore(ctx context.Context, arg ListCandlesBeforePa
 	return items, nil
 }
 
+const listCandlesBetween = `-- name: ListCandlesBetween :many
+SELECT instrument_id, timeframe, start_at, open_paise, high_paise, low_paise, close_paise, volume FROM candles
+WHERE instrument_id = ANY($1::bigint[]) AND timeframe = $2
+  AND start_at >= $3 AND start_at < $4
+ORDER BY start_at, instrument_id
+`
+
+type ListCandlesBetweenParams struct {
+	InstrumentIds []int64
+	Timeframe     string
+	FromTime      time.Time
+	ToTime        time.Time
+}
+
+// Candles of many instruments in one timeframe that start in
+// [from_time, to_time), in time order: a backtest replays a session with it.
+func (q *Queries) ListCandlesBetween(ctx context.Context, arg ListCandlesBetweenParams) ([]Candle, error) {
+	rows, err := q.db.Query(ctx, listCandlesBetween,
+		arg.InstrumentIds,
+		arg.Timeframe,
+		arg.FromTime,
+		arg.ToTime,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Candle{}
+	for rows.Next() {
+		var i Candle
+		if err := rows.Scan(
+			&i.InstrumentID,
+			&i.Timeframe,
+			&i.StartAt,
+			&i.OpenPaise,
+			&i.HighPaise,
+			&i.LowPaise,
+			&i.ClosePaise,
+			&i.Volume,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessionCandles = `-- name: ListSessionCandles :many
 SELECT instrument_id, timeframe, start_at, open_paise, high_paise, low_paise, close_paise, volume FROM candles
 WHERE start_at >= $1 AND start_at < $2

@@ -4,14 +4,18 @@ package backtest
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/market/candle"
+	"github.com/accruett/trading/internal/strategy"
 )
 
 // TestWarmUpCache: each instrument gets its own newest candles from before
@@ -102,5 +106,180 @@ func TestWarmUpCache(t *testing.T) {
 	want.StartAt = last[0].StartAt // compared above
 	if last[0] != want {
 		t.Errorf("newest 15m candle = %+v, want %+v", last[0], want)
+	}
+}
+
+// spyStrategy records the 15m and 1d candles it can see at each call of In.
+type spyStrategy struct {
+	cache *candle.Cache
+	ids   []int64
+	seen  map[time.Time]map[int64][]candle.Candle // 15m, by now in UTC, then instrument
+	days  map[time.Time]map[int64][]candle.Candle // 1d, the same way
+}
+
+func (s *spyStrategy) GetBackdatedCandleCount() map[candle.TimeFrame]int {
+	return map[candle.TimeFrame]int{candle.TF15m: 1, candle.TF1d: 1}
+}
+
+func (s *spyStrategy) In(now time.Time) []int64 {
+	seen, days := make(map[int64][]candle.Candle), make(map[int64][]candle.Candle)
+	for _, id := range s.ids {
+		seen[id] = s.cache.Last(candle.TF15m, id, 100)
+		days[id] = s.cache.Last(candle.TF1d, id, 100)
+	}
+	s.seen[now.UTC()], s.days[now.UTC()] = seen, days
+	return nil
+}
+
+// TestExecute replays a Friday and the Monday after it: In is called once at
+// the end of every session minute and sees every instrument's candles up to
+// that minute, never later ones. The official 1d candle replaces the built one
+// only once its day is over. A day without 1m candles
+// or in a year without a holiday list is an error.
+func TestExecute(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	dbURL := os.Getenv("DB_URL")
+	if dbURL == "" {
+		t.Skip("DB_URL not set")
+	}
+	pool, err := db.Connect(ctx, config.DB{URL: dbURL, MaxConns: 2}, "integration-test")
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	// The test instruments use exchange tokens no real contract has.
+	tokens := []int64{900000304, 900000305}
+	cleanup := func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM candles WHERE instrument_id IN
+			(SELECT id FROM instruments WHERE exchange_token = ANY($1))`, tokens)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM instruments WHERE exchange_token = ANY($1)`, tokens)
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+	ids := make([]int64, len(tokens))
+	for i, token := range tokens {
+		if err := pool.QueryRow(ctx, `INSERT INTO instruments
+			(segment, exchange_token, tradingsymbol, instrument_type, tick_size_paise, lot_size)
+			VALUES ('NSE_EQ', $1, 'ZZEXECUTE', 'EQ', 5, 1) RETURNING id`, token).Scan(&ids[i]); err != nil {
+			t.Fatalf("insert instrument: %v", err)
+		}
+	}
+
+	at := func(day, hour, minute int) time.Time {
+		return time.Date(2026, time.December, day, hour, minute, 0, 0, config.IST)
+	}
+	// Full sessions on Friday 4 and Monday 7 December: the close is the minute
+	// of the session, the volume 1. The second instrument has no 09:16 candle.
+	for _, open := range []time.Time{at(4, 9, 15), at(7, 9, 15)} {
+		if _, err := pool.Exec(ctx, `INSERT INTO candles
+			SELECT id, '1m', $2::timestamptz + n * interval '1 minute', n, n, n, n, 1
+			FROM unnest($1::bigint[]) AS id, generate_series(0, 374) AS n
+			WHERE NOT (id = $3 AND n = 1)`, ids, open, ids[1]); err != nil {
+			t.Fatalf("insert 1m candles: %v", err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO candles
+		SELECT id, '15m', $2, 7, 7, 7, 7, 15 FROM unnest($1::bigint[]) AS id`, ids, at(3, 15, 15)); err != nil {
+		t.Fatalf("insert warm-up candles: %v", err)
+	}
+
+	// Friday's official day candle, for the first instrument only.
+	if _, err := pool.Exec(ctx, `INSERT INTO candles VALUES ($1, '1d', $2, 0, 374, 0, 999, 380)`, ids[0], at(4, 0, 0)); err != nil {
+		t.Fatalf("insert 1d candle: %v", err)
+	}
+
+	spy := &spyStrategy{
+		ids:  ids,
+		seen: make(map[time.Time]map[int64][]candle.Candle),
+		days: make(map[time.Time]map[int64][]candle.Candle),
+	}
+	registry := strategy.NewRegistry()
+	if err := registry.Register("spy", strategy.Definition{
+		Factory: func(_ json.RawMessage, _ []int64, cache *candle.Cache) (strategy.Strategy, error) {
+			spy.cache = cache
+			return spy, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := &handler{queries: db.New(pool), strategyRegistry: registry}
+	date := func(day int) time.Time { return time.Date(2026, time.December, day, 0, 0, 0, 0, time.UTC) } // as a date column reads
+
+	b := db.Backtest{Strategy: "spy", InstrumentIds: ids, FromDate: date(4), ToDate: date(7)}
+	if err := h.execute(ctx, b); !errors.Is(err, errNotBuilt) {
+		t.Fatalf("execute: %v, want errNotBuilt", err)
+	}
+
+	if len(spy.seen) != 2*375 {
+		t.Errorf("In called at %d different times, want %d", len(spy.seen), 2*375)
+	}
+	for _, day := range []int{4, 7} {
+		for now := at(day, 9, 16); !now.After(at(day, 15, 30)); now = now.Add(time.Minute) {
+			if _, ok := spy.seen[now.UTC()]; !ok {
+				t.Fatalf("In not called at %s", now)
+			}
+		}
+	}
+
+	tests := []struct {
+		name    string
+		now     time.Time
+		id      int64
+		candles int // in the cache, the warm-up one included
+		start   time.Time
+		last    int64
+		volume  int64
+	}{
+		{"first minute", at(4, 9, 16), ids[0], 2, at(4, 9, 15), 0, 1},
+		{"second minute", at(4, 9, 17), ids[0], 2, at(4, 9, 15), 1, 2},
+		{"missing minute", at(4, 9, 17), ids[1], 2, at(4, 9, 15), 0, 1},
+		{"after the missing minute", at(4, 9, 18), ids[1], 2, at(4, 9, 15), 2, 2},
+		{"candle complete", at(4, 9, 30), ids[0], 2, at(4, 9, 15), 14, 15},
+		{"next candle", at(4, 9, 31), ids[0], 3, at(4, 9, 30), 15, 1},
+		{"session end", at(4, 15, 30), ids[0], 26, at(4, 15, 15), 374, 15},
+		{"next session", at(7, 9, 16), ids[0], 27, at(7, 9, 15), 0, 1},
+	}
+	for _, tt := range tests {
+		got := spy.seen[tt.now.UTC()][tt.id]
+		if len(got) != tt.candles {
+			t.Errorf("%s: %d candles, want %d", tt.name, len(got), tt.candles)
+			continue
+		}
+		if last := got[len(got)-1]; !last.StartAt.Equal(tt.start) || last.ClosePaise != tt.last || last.Volume != tt.volume {
+			t.Errorf("%s: newest candle = %+v, want start %s, close %d, volume %d", tt.name, last, tt.start, tt.last, tt.volume)
+		}
+	}
+
+	dayTests := []struct {
+		name string
+		now  time.Time
+		id   int64
+		want []int64 // closes, oldest first
+	}{
+		{"built during the day", at(4, 9, 17), ids[0], []int64{1}},
+		{"last trade at the close", at(4, 15, 30), ids[0], []int64{374}},
+		{"official the next session", at(7, 9, 16), ids[0], []int64{999, 0}},
+		{"none stored: the built one stays", at(7, 9, 16), ids[1], []int64{374, 0}},
+	}
+	for _, tt := range dayTests {
+		var got []int64
+		for _, c := range spy.days[tt.now.UTC()][tt.id] {
+			got = append(got, c.ClosePaise)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("1d %s: closes = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+
+	b.ToDate = date(8) // a trading day with no candles
+	if err := h.execute(ctx, b); err == nil || errors.Is(err, errNotBuilt) {
+		t.Errorf("execute with a day missing: %v, want an error for that day", err)
+	}
+
+	b.FromDate, b.ToDate = date(31).AddDate(-1, 0, 0), date(4) // 2025 has no holiday list
+	if err := h.execute(ctx, b); err == nil || !strings.Contains(err.Error(), "no holiday list for 2025") {
+		t.Errorf("execute in a year without holidays: %v, want an error for 2025", err)
 	}
 }

@@ -13,7 +13,8 @@ There is no strategies table: the [strategy registry](strategy.md), built in
 trader, is the list. The form draws its inputs from the fields each strategy
 declares. On save, trader builds the strategy once and drops it, so the
 strategy's own checks refuse bad params and their message reaches the form.
-The param names must be exactly the declared fields.
+The param names must be exactly the declared fields, and the last day must be
+before today, so a run never replays an unfinished session.
 
 ```mermaid
 sequenceDiagram
@@ -36,7 +37,17 @@ sequenceDiagram
 3. `execute` builds the strategy with an empty candle cache; `warmUpCache` then
    loads the candles the strategy asks for, per timeframe and instrument
    (`ListCandlesBefore`), only from before 00:00 IST on the first day.
-4. UI `pages/backtests`: the list; `backtest-form` creates and duplicates,
+4. For each trading day in `market/calendar`,
+   `execute` loads the 1m candles of every instrument (`ListCandlesBetween`).
+   Each minute it adds that minute's candles to the timeframes the strategy
+   asked for (`candle.Cache.AddMinute`), then calls `In` with the minute's end
+   as the time, so a bigger candle forms as it does live and nothing later is
+   visible. A trading day without any 1m candle, or a year without a
+   holiday list, stops the run with an error.
+5. After the day's last minute, `setOfficialDay` replaces the built 1d candle
+   with the stored one: later days see the official close, that day saw the
+   last trade.
+6. UI `pages/backtests`: the list; `backtest-form` creates and duplicates,
    `backtest-detail` shows one; `params.ts` turns saved params into labels.
 
 ## Data
@@ -45,9 +56,10 @@ Reads and writes `backtests`; reads `universe_instruments` and `candles`.
 
 ## Gaps
 
-- `execute` only loads the candles before the first day into the cache; it does
-  not run the strategy yet. The Run button answers "not built yet" and there
-  are no results.
+- A run calls the strategy but drops its entries: the Run button answers "not
+  built yet" and there are no results.
+- A day on which only some instruments have 1m candles runs without a warning.
+  The first history sync goes back 60 days for 1m, so older days have none.
 - Jumping through browser history from one backtest straight to another keeps
   showing the first; the page reads its id once.
 - Stopping trader does not cancel a running backtest: shutdown waits for it up

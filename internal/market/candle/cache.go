@@ -1,6 +1,10 @@
 package candle
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/accruett/trading/internal/market/calendar"
+)
 
 // Cache holds candles per timeframe and instrument id, oldest first; safe for concurrent use.
 type Cache struct {
@@ -46,6 +50,23 @@ func (cs *Cache) Last(tf TimeFrame, instrumentID int64, n int) []Candle {
 	list := cs.candles[tf][instrumentID]
 	n = max(0, min(n, len(list)))
 	return append([]Candle(nil), list[len(list)-n:]...)
+}
+
+// AddMinute adds the 1m candle m of session s to m's instrument in timeframe
+// tf: it extends the newest candle if m falls in its bucket, else starts a new
+// one. Call it in time order, once per candle, from one goroutine.
+func (cs *Cache) AddMinute(s calendar.Session, tf TimeFrame, m Candle) {
+	c := m
+	c.StartAt = bucketStart(s, m.StartAt, tf)
+
+	if last := cs.Last(tf, m.InstrumentID, 1); len(last) == 1 && last[0].StartAt.Equal(c.StartAt) {
+		c.OpenPaise = last[0].OpenPaise
+		c.HighPaise = max(last[0].HighPaise, m.HighPaise)
+		c.LowPaise = min(last[0].LowPaise, m.LowPaise)
+		c.Volume += last[0].Volume
+	}
+
+	cs.Set(Message{TimeFrame: tf, Candle: c})
 }
 
 // Clear removes every candle.

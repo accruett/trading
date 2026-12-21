@@ -97,3 +97,80 @@ func TestCacheClear(t *testing.T) {
 	c.Set(m) // still usable
 	checkCandles(t, "1m set again", c.Last(candle.TF1m, 1, 10), []candle.Candle{m.Candle})
 }
+
+// minute is a 1m candle of instrument 1 with a volume of 1.
+func minute(at time.Time, o, h, l, c int64) candle.Candle {
+	return candle.Candle{InstrumentID: 1, StartAt: at, OpenPaise: o, HighPaise: h, LowPaise: l, ClosePaise: c, Volume: 1}
+}
+
+func TestCacheAddMinute(t *testing.T) {
+	c := candle.NewCache()
+	// A candle of the day before, as a warm-up leaves it: never extended.
+	before := minute(ist(15, 15, 0).AddDate(0, 0, -1), 1, 1, 1, 1)
+	c.Set(candle.Message{TimeFrame: candle.TF15m, Candle: before})
+
+	first := minute(ist(9, 15, 0), 100, 110, 95, 105)
+	c.AddMinute(session(0), candle.TF15m, first)
+	checkCandles(t, "after one minute", c.Last(candle.TF15m, 1, 10), []candle.Candle{before, first})
+
+	c.AddMinute(session(0), candle.TF15m, minute(ist(9, 16, 0), 105, 120, 100, 118)) // new high
+	c.AddMinute(session(0), candle.TF15m, minute(ist(9, 29, 0), 118, 119, 90, 92))   // new low, after missing minutes
+	c.AddMinute(session(0), candle.TF15m, minute(ist(9, 30, 0), 92, 93, 91, 93))     // next bucket
+
+	checkCandles(t, "15m", c.Last(candle.TF15m, 1, 10), []candle.Candle{
+		before,
+		{InstrumentID: 1, StartAt: ist(9, 15, 0), OpenPaise: 100, HighPaise: 120, LowPaise: 90, ClosePaise: 92, Volume: 3},
+		minute(ist(9, 30, 0), 92, 93, 91, 93),
+	})
+	checkCandles(t, "5m, not asked for", c.Last(candle.TF5m, 1, 10), nil)
+}
+
+// TestCacheAddMinuteInstruments: minutes of two instruments that arrive in
+// turns build two separate candles.
+func TestCacheAddMinuteInstruments(t *testing.T) {
+	c := candle.NewCache()
+	for i := range 3 {
+		for id := int64(1); id <= 2; id++ {
+			m := minute(ist(9, 15+i, 0), id*100, id*100, id*100, id*100)
+			m.InstrumentID = id
+			c.AddMinute(session(0), candle.TF5m, m)
+		}
+	}
+	for id := int64(1); id <= 2; id++ {
+		checkCandles(t, "5m", c.Last(candle.TF5m, id, 10), []candle.Candle{
+			{InstrumentID: id, StartAt: ist(9, 15, 0), OpenPaise: id * 100, HighPaise: id * 100, LowPaise: id * 100, ClosePaise: id * 100, Volume: 3},
+		})
+	}
+}
+
+// TestCacheAddMinuteSession: a full session gives the same buckets as the
+// Builder: counted from the open, a short last 1h, and 1d from 00:00 IST.
+func TestCacheAddMinuteSession(t *testing.T) {
+	tests := []struct {
+		tf         candle.TimeFrame
+		count      int
+		lastStart  time.Time
+		lastVolume int64 // minutes in the last candle
+	}{
+		{candle.TF1m, 375, ist(15, 29, 0), 1},
+		{candle.TF5m, 75, ist(15, 25, 0), 5},
+		{candle.TF15m, 25, ist(15, 15, 0), 15},
+		{candle.TF1h, 7, ist(15, 15, 0), 15},
+		{candle.TF1d, 1, ist(0, 0, 0), 375},
+	}
+	s := session(0)
+	for _, tt := range tests {
+		c := candle.NewCache()
+		for at := s.OpenAt; at.Before(s.CloseAt); at = at.Add(time.Minute) {
+			c.AddMinute(s, tt.tf, minute(at, 100, 100, 100, 100))
+		}
+		got := c.Last(tt.tf, 1, 1000)
+		if len(got) != tt.count {
+			t.Errorf("%s: got %d candles, want %d", tt.tf, len(got), tt.count)
+			continue
+		}
+		if last := got[len(got)-1]; !last.StartAt.Equal(tt.lastStart) || last.Volume != tt.lastVolume {
+			t.Errorf("%s: last candle starts %s with %d minutes, want %s with %d", tt.tf, last.StartAt, last.Volume, tt.lastStart, tt.lastVolume)
+		}
+	}
+}

@@ -110,7 +110,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `market/ticker` | Streams live broker ticks onto NATS during trading sessions (marketd) and decodes them for consumers (Subscribe, trader). |
 | `market/universe` | Serves the API for the universe: the cash and index instruments the app works with, chosen by an admin. |
 | **strategy** | |
-| `strategy/backtest` | Serves the API for backtests: it lists the strategies one can use, saves a backtest's settings (strategy, params, instruments and days) and starts a run. |
+| `strategy/backtest` | Serves the API for backtests: it lists the strategies one can use, saves a backtest's settings (strategy, params, instruments and days) and starts a run, which replays the stored 1m candles to the strategy minute by minute. |
 | `strategy/collection/macross` | The sample strategy: it enters when a fast simple moving average crosses a slow one and exits on the opposite cross. |
 | `strategy/indicator` | Computes technical indicators from candles. |
 | **system** | |

@@ -5,8 +5,10 @@ saving); the `candle-session`, `candle-history` and engine's
 `candle-cache-refresh` jobs; `GET /api/v1/market/candles` (reading).
 **Runs in:** marketd (build, store, history); engine (cache); trader (read).
 
-marketd is the only candle builder. Strategies, the UI and backtests all see
-the same bars, and Kite's historical candles overwrite ours after the close.
+Only marketd builds and stores candles; strategies and the UI read the same
+bars, and Kite's historical candles overwrite ours after the close. A
+[backtest](../strategy/backtest.md) rebuilds bigger candles from the stored 1m
+ones, in memory only and with the same buckets.
 
 ```mermaid
 sequenceDiagram
