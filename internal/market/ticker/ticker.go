@@ -34,7 +34,7 @@ type Tick struct {
 	LTPPaise     int64     `json:"ltp_paise"`     // last traded price in paise
 	Volume       int64     `json:"volume"`        // volume traded today (0 for indices)
 	OI           int64     `json:"oi"`            // open interest (derivatives only)
-	At           time.Time `json:"at"`            // exchange timestamp, UTC
+	At           time.Time `json:"at"`            // exchange timestamp
 }
 
 // Stream connects to the broker, subscribes to tokens (the broker's own) and

@@ -86,12 +86,16 @@ func TestHistoryFetcher(t *testing.T) {
 		t.Fatalf("fetch: %v", err)
 	}
 
-	// Rupees to paise with rounding (0.29 is 28.99… in float64), time in UTC.
+	// Rupees to paise with rounding (0.29 is 28.99… in float64).
 	want := candle.Candle{
-		StartAt:   istAt(24, 0).UTC(),
+		StartAt:   istAt(24, 0),
 		OpenPaise: 123450, HighPaise: 125005, LowPaise: 122010, ClosePaise: 29, Volume: 1500000,
 	}
-	if len(got) != 1 || got[0] != want {
+	if len(got) != 1 || !got[0].StartAt.Equal(want.StartAt) {
+		t.Fatalf("candles = %+v, want [%+v]", got, want)
+	}
+	got[0].StartAt = want.StartAt // compared above
+	if got[0] != want {
 		t.Errorf("candles = %+v, want [%+v]", got, want)
 	}
 

@@ -1,4 +1,5 @@
-// Package config loads typed config from env vars (and .env in dev).
+// Package config loads typed config from env vars (and .env in dev). Importing
+// it also makes IST the default timezone of the whole process.
 package config
 
 import (
@@ -17,10 +18,14 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// IST is the exchange timezone (NSE/BSE). Storage and DB sessions are UTC;
-// use IST for market-hour logic, scheduling, day bucketing and anything shown
-// to a human (logs, CLI, UI).
+// IST is the exchange timezone (NSE/BSE) and the default of the whole process
+// and of DB sessions; Postgres stores timestamptz as UTC moments. Times parsed
+// from text and date columns can still be UTC, so market-hour logic and day
+// bucketing convert with In(IST) explicitly.
 var IST = mustLoadLocation("Asia/Kolkata")
+
+// Make IST the default for the whole process, whatever the machine's timezone.
+func init() { time.Local = IST }
 
 // SecretKey is the 32-byte key used to encrypt stored secrets (broker API
 // secrets, access tokens). It is read from base64 and is never printed by

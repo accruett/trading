@@ -84,12 +84,12 @@ func (a *Authenticator) client() *kiteconnect.Client {
 }
 
 // expiresAt returns when a token issued at now stops working: Kite invalidates
-// every access token at 06:00 IST, so the first 06:00 IST after now, in UTC.
+// every access token at 06:00 IST, so the first 06:00 IST after now.
 func expiresAt(now time.Time) time.Time {
 	ist := now.In(config.IST)
 	reset := time.Date(ist.Year(), ist.Month(), ist.Day(), 6, 0, 0, 0, config.IST)
 	if !reset.After(now) {
 		reset = reset.AddDate(0, 0, 1)
 	}
-	return reset.UTC()
+	return reset
 }

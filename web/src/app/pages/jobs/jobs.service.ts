@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 
 import { background } from '../../core/progress/progress';
 
-/** One scheduled job of a binary. Times are UTC ISO; absent when unset. */
+/** One scheduled job of a binary. Times are ISO with an offset; absent when unset. */
 export interface Job {
   name: string;
   /** "cron 0 3 * * *", "on start · cron 0 16 * * 1-5", "every 15s", "once on start". */

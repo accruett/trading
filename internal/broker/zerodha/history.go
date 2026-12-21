@@ -118,10 +118,10 @@ func chunks(from, to time.Time, maxDays int) []timeRange {
 	return out
 }
 
-// toCandle converts one Kite candle: rupees to paise, time to UTC.
+// toCandle converts one Kite candle: rupees to paise.
 func toCandle(d kiteconnect.HistoricalData) candle.Candle {
 	return candle.Candle{
-		StartAt:    d.Date.UTC(),
+		StartAt:    d.Date.Time,
 		OpenPaise:  toPaise(d.Open),
 		HighPaise:  toPaise(d.High),
 		LowPaise:   toPaise(d.Low),

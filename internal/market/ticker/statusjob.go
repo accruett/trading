@@ -46,13 +46,12 @@ func statusParams(instance string, snap StatusSnapshot) db.UpsertTickerStatusPar
 	}
 }
 
-// timeOrNil returns nil for the zero time, else t in UTC.
+// timeOrNil returns nil for the zero time, else a pointer to t.
 func timeOrNil(t time.Time) *time.Time {
 	if t.IsZero() {
 		return nil
 	}
-	u := t.UTC()
-	return &u
+	return &t
 }
 
 // stringOrNil returns nil for "".

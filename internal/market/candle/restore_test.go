@@ -80,7 +80,12 @@ func TestSeedThenTickExtendsStoredCandle(t *testing.T) {
 		// Not stored: built from the ticks alone, as before.
 		{TF5m, Candle{InstrumentID: 1, StartAt: snapAt(14, 0, 0), OpenPaise: 160, HighPaise: 160, LowPaise: 80, ClosePaise: 80, Volume: 10}},
 	} {
-		if got := formingOf(t, s, tc.tf); got != tc.want {
+		got := formingOf(t, s, tc.tf)
+		if !got.StartAt.Equal(tc.want.StartAt) {
+			t.Errorf("%s starts at %s, want %s", tc.tf, got.StartAt, tc.want.StartAt)
+		}
+		got.StartAt = tc.want.StartAt // compared above
+		if got != tc.want {
 			t.Errorf("%s = %+v, want %+v", tc.tf, got, tc.want)
 		}
 	}

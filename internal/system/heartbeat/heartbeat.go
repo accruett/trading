@@ -27,7 +27,7 @@ func Schedule(ctx context.Context, s *scheduler.Scheduler, queries *db.Queries, 
 		Service:   service,
 		Instance:  instance,
 		Version:   buildinfo.Version,
-		StartedAt: time.Now().UTC(),
+		StartedAt: time.Now(),
 	}
 	beat := func(ctx context.Context) error { return queries.UpsertHeartbeat(ctx, params) }
 

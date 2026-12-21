@@ -23,7 +23,7 @@ func Connect(ctx context.Context, cfg config.DB, appName string) (*pgxpool.Pool,
 	pgCfg.MaxConnIdleTime = 5 * time.Minute    // close idle conns before firewalls/NAT silently drop them
 	pgCfg.HealthCheckPeriod = 30 * time.Second // find and replace broken conns quickly
 	pgCfg.ConnConfig.RuntimeParams["application_name"] = appName
-	pgCfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	pgCfg.ConnConfig.RuntimeParams["timezone"] = config.IST.String()
 
 	pool, err := pgxpool.NewWithConfig(ctx, pgCfg)
 	if err != nil {

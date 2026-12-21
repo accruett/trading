@@ -102,12 +102,18 @@ Run `make fmt lint test` after Go changes; `make sqlc-check` if SQL changed.
 
 ## Code conventions
 
-- **Time**: store `timestamptz` only, DB sessions are UTC; calendar days with no
-  time of day (instrument expiry) are `date`. Use `config.IST` for
-  market-hours logic; cron expressions are evaluated in IST. Never depend on
-  the machine or session timezone: SQL that groups by hour or day passes IST
-  explicitly (`time_bucket(..., 'Asia/Kolkata')` or an IST `origin`), never
-  `::date` on a `timestamptz`.
+- **Time**: store `timestamptz` only, never plain `timestamp`; calendar days with
+  no time of day (instrument expiry) are `date`. Reads are IST by default:
+  `internal/config` sets `time.Local` and `db.Connect` the session timezone,
+  whatever the machine's timezone. Don't convert to UTC before storing.
+  Still UTC in Go: `date` columns (midnight UTC) and times parsed from text
+  ending in `Z`. So code that needs an hour, weekday or date converts with
+  `.In(config.IST)` first; the start of a day, also a `date`'s, is
+  `calendar.DayStart(t)`.
+  Migrations and other direct sessions run in UTC: there use
+  `AT TIME ZONE 'Asia/Kolkata'` before taking a date.
+  Compare times with `Equal`, never `==`. `time_bucket` ignores the session timezone:
+  pass it `'Asia/Kolkata'` or an IST `origin`. Cron expressions are evaluated in IST.
   Anything a human reads (UI, CLI, logs, `make db-shell`) shows IST.
 - **API**: map DB models to response structs (DB columns are not the API).
   Errors are JSON `{"error": "..."}`; attach the real error with `c.Error(err)`

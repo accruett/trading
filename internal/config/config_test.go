@@ -248,3 +248,10 @@ func TestSecretsKeyRedacted(t *testing.T) {
 		t.Errorf("%%x = %s, want %s", got, want)
 	}
 }
+
+// TestLocalIsIST: reads default to IST even on a server whose timezone is UTC.
+func TestLocalIsIST(t *testing.T) {
+	if got := time.Now().Location(); got.String() != "Asia/Kolkata" {
+		t.Errorf("time.Now() is in %s, want Asia/Kolkata", got)
+	}
+}

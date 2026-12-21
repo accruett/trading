@@ -115,7 +115,7 @@ func parseParams(c *gin.Context) (params db.ListCandlesParams, tf TimeFrame, msg
 // not ended. A candle marketd stopped updating (marketd down) still counts.
 func Forming(start time.Time, tf TimeFrame, now time.Time) bool {
 	s, ok := calendar.SessionOn(now)
-	if !ok || start.Before(dayStart(s.OpenAt)) {
+	if !ok || start.Before(calendar.DayStart(s.OpenAt)) {
 		return false
 	}
 	return now.Before(bucketEnd(s, start, tf))

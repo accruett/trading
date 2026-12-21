@@ -57,11 +57,11 @@ func runMigrate(ctx context.Context, cfg config.Trader, log *slog.Logger, args [
 			return fmt.Errorf("migrate status: %w", err)
 		}
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(w, "VERSION\tSTATE\tAPPLIED AT (UTC)\tFILE")
+		fmt.Fprintln(w, "VERSION\tSTATE\tAPPLIED AT (IST)\tFILE")
 		for _, s := range statuses {
 			applied := "-"
 			if !s.AppliedAt.IsZero() {
-				applied = s.AppliedAt.UTC().Format(time.DateTime)
+				applied = s.AppliedAt.In(config.IST).Format(time.DateTime)
 			}
 			fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", s.Source.Version, s.State, applied, s.Source.Path)
 		}

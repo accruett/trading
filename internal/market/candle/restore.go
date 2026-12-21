@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/calendar"
 )
 
 // Restore loads the current session's stored candles whose bucket has not
@@ -18,7 +19,7 @@ func (b *Builder) Restore(ctx context.Context, q *db.Queries, now time.Time) err
 	b.mu.Unlock()
 
 	// from 00:00 IST, not the open: the session's 1d candle starts there
-	rows, err := q.ListSessionCandles(ctx, db.ListSessionCandlesParams{OpenAt: dayStart(s.OpenAt), CloseAt: s.CloseAt})
+	rows, err := q.ListSessionCandles(ctx, db.ListSessionCandlesParams{OpenAt: calendar.DayStart(s.OpenAt), CloseAt: s.CloseAt})
 	if err != nil {
 		return fmt.Errorf("list session candles: %w", err)
 	}

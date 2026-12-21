@@ -30,9 +30,6 @@ func TestExpiresAt(t *testing.T) {
 			if !got.Equal(tt.want) {
 				t.Errorf("expiresAt(%s) = %s, want %s", tt.now, got, tt.want)
 			}
-			if got.Location() != time.UTC {
-				t.Errorf("expiresAt location = %s, want UTC", got.Location())
-			}
 		})
 	}
 }

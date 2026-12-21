@@ -62,6 +62,10 @@ func TestFetchInstruments(t *testing.T) {
 		t.Fatalf("got %d instruments, want %d (only NSE EQ, the NSE index and NFO): %+v", len(got), len(want), got)
 	}
 	for i := range want {
+		if !got[i].Expiry.Equal(want[i].Expiry) {
+			t.Errorf("instrument %d expiry = %s, want %s", i, got[i].Expiry, want[i].Expiry)
+		}
+		got[i].Expiry = want[i].Expiry // compared above
 		if got[i] != want[i] {
 			t.Errorf("instrument %d =\n %+v\nwant\n %+v", i, got[i], want[i])
 		}

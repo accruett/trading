@@ -118,3 +118,17 @@ func TestHasData(t *testing.T) {
 func before(a, b clock) bool {
 	return a.hour*60+a.min < b.hour*60+b.min
 }
+
+func TestDayStart(t *testing.T) {
+	want := ist(2026, 11, 4, 0, 0)
+	for name, in := range map[string]time.Time{
+		"already the start":       want,
+		"late evening":            ist(2026, 11, 4, 23, 59),
+		"UTC, IST date differs":   time.Date(2026, 11, 3, 20, 0, 0, 0, time.UTC),
+		"date column (UTC 00:00)": time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC),
+	} {
+		if got := DayStart(in); !got.Equal(want) {
+			t.Errorf("%s: DayStart(%s) = %s, want %s", name, in, got, want)
+		}
+	}
+}

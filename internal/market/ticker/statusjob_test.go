@@ -19,8 +19,8 @@ func TestStatusParams(t *testing.T) {
 	if p.NextConnectAt != nil || p.LastError != nil || p.LastErrorAt != nil {
 		t.Errorf("unset fields = %v, %v, %v, want all nil", p.NextConnectAt, p.LastError, p.LastErrorAt)
 	}
-	if p.LastTickAt == nil || !p.LastTickAt.Equal(at) || p.LastTickAt.Location() != time.UTC {
-		t.Errorf("LastTickAt = %v, want %v in UTC", p.LastTickAt, at)
+	if p.LastTickAt == nil || !p.LastTickAt.Equal(at) {
+		t.Errorf("LastTickAt = %v, want %v", p.LastTickAt, at)
 	}
 
 	p = statusParams("host", StatusSnapshot{State: StateRetrying, LastError: "boom", LastErrorAt: at})

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/calendar"
 	"github.com/accruett/trading/internal/market/instrument"
 	"github.com/accruett/trading/internal/scheduler"
 )
@@ -68,7 +69,7 @@ func ScheduleHistory(sched *scheduler.Scheduler, q *db.Queries, fetch HistoryFet
 // fetched, so a stopped run keeps what it got; the next one fetches the rest
 // from where each was last synced to.
 func syncHistory(ctx context.Context, q *db.Queries, fetch HistoryFetcher, tm *instrument.TokenMap, ids []int64, now time.Time, log *slog.Logger) error {
-	today := dayStart(now)
+	today := calendar.DayStart(now)
 	total, rejected := 0, 0
 	for _, id := range ids {
 		token, ok := tm.Token(id)
@@ -125,7 +126,7 @@ func historyFrom(ctx context.Context, q *db.Queries, id int64, tf TimeFrame, tod
 	if err != nil {
 		return time.Time{}, fmt.Errorf("last %s sync of instrument %d: %w", tf, id, err)
 	}
-	return dayStart(last), nil
+	return calendar.DayStart(last), nil
 }
 
 // historyMessages gives the fetched candles instrument id and timeframe tf.

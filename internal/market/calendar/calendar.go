@@ -60,6 +60,13 @@ func SessionOn(day time.Time) (Session, bool) {
 	return sessionAt(d, "", normal), true
 }
 
+// DayStart is 00:00 IST on t's IST date. It also takes a date column's value
+// (midnight UTC), which falls on the same date in IST.
+func DayStart(t time.Time) time.Time {
+	y, m, d := t.In(config.IST).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, config.IST)
+}
+
 // HasData reports whether t's IST year has a holiday list. Without one every
 // day of that year is closed, so callers can tell missing data from a closure.
 func HasData(t time.Time) bool {

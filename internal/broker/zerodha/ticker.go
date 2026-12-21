@@ -173,13 +173,13 @@ func marketDataCredentials(ctx context.Context, accounts *account.Store, session
 	return creds.APIKey, sess.AccessToken, nil
 }
 
-// toTick converts a Kite tick to the domain Tick: rupees to paise, time to
-// UTC. InstrumentID is left for ticker.Run to map from the Kite token.
+// toTick converts a Kite tick to the domain Tick: rupees to paise.
+// InstrumentID is left for ticker.Run to map from the Kite token.
 func toTick(kt kitemodels.Tick) ticker.Tick {
 	return ticker.Tick{
 		LTPPaise: int64(math.Round(kt.LastPrice * 100)),
 		Volume:   int64(kt.VolumeTraded),
 		OI:       int64(kt.OI),
-		At:       kt.Timestamp.UTC(),
+		At:       kt.Timestamp.Time,
 	}
 }
