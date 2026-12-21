@@ -33,17 +33,21 @@ sequenceDiagram
    `parseCreate` holds the checks that need no database. `run` loads the row,
    calls `execute` and answers when it has finished; a second run of the same
    backtest meanwhile gets 409. Leaving the page cancels the run.
-3. UI `pages/backtests`: the list; `backtest-form` creates and duplicates,
+3. `execute` builds the strategy with an empty candle cache; `warmUpCache` then
+   loads the candles the strategy asks for, per timeframe and instrument
+   (`ListCandlesBefore`), only from before 00:00 IST on the first day.
+4. UI `pages/backtests`: the list; `backtest-form` creates and duplicates,
    `backtest-detail` shows one; `params.ts` turns saved params into labels.
 
 ## Data
 
-Reads and writes `backtests`; reads `universe_instruments`.
+Reads and writes `backtests`; reads `universe_instruments` and `candles`.
 
 ## Gaps
 
-- `execute` is empty: the Run button answers "not built yet" and there are no
-  results.
+- `execute` only loads the candles before the first day into the cache; it does
+  not run the strategy yet. The Run button answers "not built yet" and there
+  are no results.
 - Jumping through browser history from one backtest straight to another keeps
   showing the first; the page reads its id once.
 - Stopping trader does not cancel a running backtest: shutdown waits for it up

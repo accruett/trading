@@ -6,12 +6,19 @@
 // database, so the same code runs in backtests, paper trading and live trading.
 package strategy
 
-import "time"
+import (
+	"time"
+
+	"github.com/accruett/trading/internal/market/candle"
+)
 
 // Strategy is one trading strategy.
 type Strategy interface {
 	// In returns the instruments to enter at now.
 	In(now time.Time) []int64
+	// GetBackdatedCandleCount returns how many closed candles the strategy
+	// needs, per timeframe, before it can give its first signal.
+	GetBackdatedCandleCount() map[candle.TimeFrame]int
 }
 
 // Action says whether a signal opens or closes a position.

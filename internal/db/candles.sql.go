@@ -88,6 +88,61 @@ func (q *Queries) ListCandles(ctx context.Context, arg ListCandlesParams) ([]Lis
 	return items, nil
 }
 
+const listCandlesBefore = `-- name: ListCandlesBefore :many
+SELECT c.instrument_id, c.timeframe, c.start_at, c.open_paise, c.high_paise, c.low_paise, c.close_paise, c.volume
+FROM unnest($1::bigint[]) AS i(id)
+CROSS JOIN LATERAL (
+  SELECT instrument_id, timeframe, start_at, open_paise, high_paise, low_paise, close_paise, volume FROM candles
+  WHERE instrument_id = i.id AND timeframe = $2 AND start_at < $3
+  ORDER BY start_at DESC
+  LIMIT $4::bigint
+) AS c
+ORDER BY c.instrument_id, c.start_at
+`
+
+type ListCandlesBeforeParams struct {
+	InstrumentIds []int64
+	Timeframe     string
+	Before        time.Time
+	PerInstrument int64
+}
+
+// The newest per_instrument candles of each instrument that start before
+// before, oldest first: a backtest's warm-up.
+func (q *Queries) ListCandlesBefore(ctx context.Context, arg ListCandlesBeforeParams) ([]Candle, error) {
+	rows, err := q.db.Query(ctx, listCandlesBefore,
+		arg.InstrumentIds,
+		arg.Timeframe,
+		arg.Before,
+		arg.PerInstrument,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Candle{}
+	for rows.Next() {
+		var i Candle
+		if err := rows.Scan(
+			&i.InstrumentID,
+			&i.Timeframe,
+			&i.StartAt,
+			&i.OpenPaise,
+			&i.HighPaise,
+			&i.LowPaise,
+			&i.ClosePaise,
+			&i.Volume,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessionCandles = `-- name: ListSessionCandles :many
 SELECT instrument_id, timeframe, start_at, open_paise, high_paise, low_paise, close_paise, volume FROM candles
 WHERE start_at >= $1 AND start_at < $2

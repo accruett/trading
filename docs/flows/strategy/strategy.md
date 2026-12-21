@@ -23,6 +23,10 @@ describing those params. The UI draws its form from the fields, so a new
 strategy needs no UI code. Instruments are never part of the params: whoever
 runs a strategy needs them without knowing the strategy.
 
+A built strategy also says how many closed candles it needs per timeframe
+before its first signal (`GetBackdatedCandleCount`), so whoever runs it can
+fill the cache first. It depends on the params, so it is not in the `Definition`.
+
 ## Code path
 
 1. `strategy.Registry`: the strategies by name; `BuildStrategy` builds one, `Names` and
@@ -35,8 +39,8 @@ runs a strategy needs them without knowing the strategy.
    rejects a fast length below 1, a slow length not longer than fast, a
    direction other than Long or Short, and an unknown source.
 5. `macross.Strategy.In`: the sample strategy's entries. It reads
-   `max(Fast, Slow)+2` candles per instrument from the engine's candle cache
-   in one call, skips a forming newest candle, and returns the instruments
+   `max(Fast, Slow)+2` candles per instrument from the candle cache it was
+   built with in one call, skips a forming newest candle, and returns the instruments
    whose fast SMA crossed the slow one on the newest closed candle in
    `Params.Direction`.
 
@@ -45,5 +49,5 @@ runs a strategy needs them without knowing the strategy.
 - `macross.Strategy.Out` (exits) is empty, and `In` returns instrument ids, not
   `Signal`s.
 - `In` returns the same cross on every call until the next candle closes.
-- Nothing runs a strategy yet: no runner or engine wiring, and backtests are
-  only saved.
+- Nothing runs a strategy yet: no runner or engine wiring, and a backtest only
+  fills the cache.

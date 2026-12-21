@@ -12,6 +12,9 @@ import (
 	"github.com/accruett/trading/internal/strategy/indicator"
 )
 
+// previous and current SMA, to detect a cross
+const smaCountNeeded int = 2
+
 // Params configure one macross run.
 type Params struct {
 	Timeframe candle.TimeFrame
@@ -52,6 +55,14 @@ func NewStrategy(params Params, instrumentIDs []int64, cache *candle.Cache) (*St
 		return nil, fmt.Errorf("macross: %w", err)
 	}
 	return &Strategy{params: params, instrumentIDs: instrumentIDs, cache: cache}, nil
+}
+
+// GetBackdatedCandleCount returns the candles In reads, for its one timeframe.
+func (s *Strategy) GetBackdatedCandleCount() map[candle.TimeFrame]int {
+	countMap := make(map[candle.TimeFrame]int)
+	countMap[s.params.Timeframe] = max(s.params.Fast, s.params.Slow) + smaCountNeeded
+
+	return countMap
 }
 
 // Definition is what a strategy.Registry registers: Factory, and one field

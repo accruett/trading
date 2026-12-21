@@ -39,3 +39,16 @@ WHERE instrument_id = @instrument_id AND timeframe = @timeframe
   AND (sqlc.narg('before')::timestamptz IS NULL OR start_at < sqlc.narg('before'))
 ORDER BY start_at DESC
 LIMIT @row_limit;
+
+-- name: ListCandlesBefore :many
+-- The newest per_instrument candles of each instrument that start before
+-- before, oldest first: a backtest's warm-up.
+SELECT c.*
+FROM unnest(@instrument_ids::bigint[]) AS i(id)
+CROSS JOIN LATERAL (
+  SELECT * FROM candles
+  WHERE instrument_id = i.id AND timeframe = @timeframe AND start_at < @before
+  ORDER BY start_at DESC
+  LIMIT @per_instrument::bigint
+) AS c
+ORDER BY c.instrument_id, c.start_at;

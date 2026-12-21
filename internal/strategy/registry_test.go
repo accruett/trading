@@ -16,7 +16,8 @@ type echoStrategy struct {
 	instrumentIDs []int64
 }
 
-func (s echoStrategy) In(time.Time) []int64 { return s.instrumentIDs }
+func (s echoStrategy) In(time.Time) []int64                              { return s.instrumentIDs }
+func (s echoStrategy) GetBackdatedCandleCount() map[candle.TimeFrame]int { return nil }
 
 // echo is a Factory whose strategy holds the params and instruments it was
 // given.

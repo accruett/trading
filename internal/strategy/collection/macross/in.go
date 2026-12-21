@@ -12,8 +12,6 @@ import (
 // newest closed candle at now, in Params.Direction: above it for Long, below
 // it for Short. A candle still forming at now is ignored.
 func (s *Strategy) In(now time.Time) (result []int64) {
-	const smaCountNeeded = 2 // previous and current SMA, to detect a cross
-
 	for _, id := range s.instrumentIDs {
 		// One read, so both SMAs end on the same candle; one extra candle in
 		// case the newest is forming and gets dropped.

@@ -208,3 +208,17 @@ func mustJSON(t *testing.T, v any) json.RawMessage {
 	}
 	return b
 }
+
+// TestGetBackdatedCandleCount: the longer SMA plus two, in the run's own
+// timeframe only.
+func TestGetBackdatedCandleCount(t *testing.T) {
+	params := macross.Params{Timeframe: candle.TF1m, Fast: 2, Slow: 3, Source: indicator.Close, Direction: strategy.Long}
+	s, err := macross.NewStrategy(params, []int64{id}, candle.NewCache())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s.GetBackdatedCandleCount()
+	if len(got) != 1 || got[candle.TF1m] != 5 {
+		t.Errorf("GetBackdatedCandleCount() = %v, want 5 candles of 1m only", got)
+	}
+}
