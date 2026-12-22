@@ -38,6 +38,7 @@ func RegisterRoutes(authed *gin.RouterGroup, pool *pgxpool.Pool, strategyRegistr
 	authed.GET("/backtests/:id", h.get)
 	authed.DELETE("/backtests/:id", h.remove)
 	authed.POST("/backtests/:id/run", h.run)
+	authed.GET("/backtests/:id/entries", h.listEntries)
 }
 
 // backtestResponse is the API shape of a saved backtest.
@@ -287,6 +288,46 @@ func (h *handler) run(c *gin.Context) {
 	default:
 		c.Status(http.StatusNoContent)
 	}
+}
+
+// entryResponse is the API shape of one saved entry.
+type entryResponse struct {
+	ID            int64     `json:"id"`
+	Segment       string    `json:"segment"` // the same symbol can be in two, e.g. NSE_EQ and BSE_EQ
+	Tradingsymbol string    `json:"tradingsymbol"`
+	Side          string    `json:"side"` // long or short
+	EnteredAt     time.Time `json:"entered_at"`
+	PricePaise    int64     `json:"price_paise"`
+	Reason        string    `json:"reason"`
+}
+
+// listEntries returns the entries of a backtest's last finished run, oldest
+// first; none if it has not run or does not exist.
+// GET /api/v1/backtests/:id/entries
+func (h *handler) listEntries(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	rows, err := h.queries.ListBacktestEntries(c.Request.Context(), id)
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list the entries"})
+		return
+	}
+	out := make([]entryResponse, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, entryResponse{
+			ID:            r.ID,
+			Segment:       r.Segment,
+			Tradingsymbol: r.Tradingsymbol,
+			Side:          r.Side,
+			EnteredAt:     r.EnteredAt,
+			PricePaise:    r.PricePaise,
+			Reason:        r.Reason,
+		})
+	}
+	c.JSON(http.StatusOK, gin.H{"entries": out})
 }
 
 // idParam parses the :id path parameter, answering 400 when it is not a

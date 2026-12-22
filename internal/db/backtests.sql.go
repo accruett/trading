@@ -95,6 +95,53 @@ type InsertBacktestEntriesParams struct {
 	Reason       string
 }
 
+const listBacktestEntries = `-- name: ListBacktestEntries :many
+SELECT e.id, i.segment, i.tradingsymbol, e.side, e.entered_at, e.price_paise, e.reason
+FROM backtest_entries e
+JOIN instruments i ON i.id = e.instrument_id
+WHERE e.backtest_id = $1
+ORDER BY e.entered_at, i.tradingsymbol, i.segment, e.id
+`
+
+type ListBacktestEntriesRow struct {
+	ID            int64
+	Segment       string
+	Tradingsymbol string
+	Side          string
+	EnteredAt     time.Time
+	PricePaise    int64
+	Reason        string
+}
+
+// Oldest first, with each instrument's segment and symbol, for the UI.
+func (q *Queries) ListBacktestEntries(ctx context.Context, backtestID int64) ([]ListBacktestEntriesRow, error) {
+	rows, err := q.db.Query(ctx, listBacktestEntries, backtestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBacktestEntriesRow{}
+	for rows.Next() {
+		var i ListBacktestEntriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Segment,
+			&i.Tradingsymbol,
+			&i.Side,
+			&i.EnteredAt,
+			&i.PricePaise,
+			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBacktests = `-- name: ListBacktests :many
 SELECT id, strategy, params, instrument_ids, from_date, to_date, created_at FROM backtests ORDER BY id DESC
 `

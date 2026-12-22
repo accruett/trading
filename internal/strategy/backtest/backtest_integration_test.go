@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
@@ -176,7 +175,7 @@ func TestExecute(t *testing.T) {
 	for i, token := range tokens {
 		if err := pool.QueryRow(ctx, `INSERT INTO instruments
 			(segment, exchange_token, tradingsymbol, instrument_type, tick_size_paise, lot_size)
-			VALUES ('NSE_EQ', $1, 'ZZEXECUTE', 'EQ', 5, 1) RETURNING id`, token).Scan(&ids[i]); err != nil {
+			VALUES ('NSE_EQ', $1, $2, 'EQ', 5, 1) RETURNING id`, token, fmt.Sprintf("ZZEXECUTE%d", i)).Scan(&ids[i]); err != nil {
 			t.Fatalf("insert instrument: %v", err)
 		}
 	}
@@ -237,23 +236,34 @@ func TestExecute(t *testing.T) {
 		t.Fatalf("execute: %v", err)
 	}
 
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.POST("/:id/run", h.run)
+	r.GET("/:id/entries", h.listEntries)
+	do := func(method, action string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequestWithContext(ctx, method, fmt.Sprintf("/%d/%s", b.ID, action), nil))
+		return w
+	}
+
 	checkEntries := func(when string) {
 		t.Helper()
-		rows, err := pool.Query(ctx, `SELECT to_char(entered_at, 'DD HH24:MI') || ' ' || instrument_id || ' ' ||
-			side || ' ' || price_paise || ' ' || reason
-			FROM backtest_entries WHERE backtest_id = $1 ORDER BY entered_at, instrument_id`, b.ID)
-		if err != nil {
-			t.Fatalf("%s: load entries: %v", when, err)
+		w := do(http.MethodGet, "entries")
+		var body struct {
+			Entries []entryResponse `json:"entries"`
 		}
-		got, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			t.Fatalf("%s: load entries: %v", when, err)
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("%s: list entries: %d %s, want 200", when, w.Code, w.Body)
+		}
+		var got []string
+		for _, e := range body.Entries {
+			got = append(got, fmt.Sprint(e.EnteredAt.In(config.IST).Format("02 15:04"), " ", e.Segment, ":", e.Tradingsymbol, " ", e.Side, " ", e.PricePaise, " ", e.Reason))
 		}
 		want := []string{
-			fmt.Sprintf("04 09:17 %d short 1 spy", ids[0]),
-			fmt.Sprintf("04 09:17 %d short 0 spy", ids[1]),
-			fmt.Sprintf("04 15:30 %d short 374 spy", ids[1]),
-			fmt.Sprintf("07 09:16 %d short 0 spy", ids[0]),
+			"04 09:17 NSE_EQ:ZZEXECUTE0 short 1 spy",
+			"04 09:17 NSE_EQ:ZZEXECUTE1 short 0 spy",
+			"04 15:30 NSE_EQ:ZZEXECUTE1 short 374 spy",
+			"07 09:16 NSE_EQ:ZZEXECUTE0 short 0 spy",
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: entries = %q, want %q", when, got, want)
@@ -261,12 +271,7 @@ func TestExecute(t *testing.T) {
 	}
 	checkEntries("first run")
 
-	gin.SetMode(gin.TestMode)
-	r := gin.New()
-	r.POST("/:id/run", h.run)
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("/%d/run", b.ID), nil))
-	if w.Code != http.StatusNoContent {
+	if w := do(http.MethodPost, "run"); w.Code != http.StatusNoContent {
 		t.Errorf("run again: %d %s, want 204", w.Code, w.Body)
 	}
 	checkEntries("second run")

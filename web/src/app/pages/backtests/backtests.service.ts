@@ -20,6 +20,17 @@ export interface Backtest extends NewBacktest {
   created_at: string;
 }
 
+/** One entry of a backtest's last finished run. */
+export interface BacktestEntry {
+  id: number;
+  segment: string;
+  tradingsymbol: string;
+  side: 'long' | 'short';
+  entered_at: string;
+  price_paise: number;
+  reason: string;
+}
+
 /** One param a strategy asks for; the form draws an input for it. */
 export interface StrategyField {
   /** Key in params. */
@@ -67,6 +78,13 @@ export class BacktestsService {
   /** Runs a saved backtest; answers when it has finished. */
   run(id: string): Observable<void> {
     return this.http.post<void>(`${this.base}/${encodeURIComponent(id)}/run`, null);
+  }
+
+  /** The entries of the last finished run, oldest first. */
+  entries(id: string): Observable<BacktestEntry[]> {
+    return this.http
+      .get<{ entries: BacktestEntry[] }>(`${this.base}/${encodeURIComponent(id)}/entries`)
+      .pipe(map((r) => r.entries));
   }
 
   remove(id: number): Observable<void> {

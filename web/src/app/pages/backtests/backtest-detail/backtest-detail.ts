@@ -1,19 +1,21 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatTableModule } from '@angular/material/table';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 
 import { apiError } from '../../../ui/api-error';
-import { formatCandleTimeIST, formatDateTimeIST } from '../../../ui/format';
+import { formatCandleTimeIST, formatDateTimeIST, formatPaise } from '../../../ui/format';
 import { Loading } from '../../../ui/loading';
 import { PageHeader } from '../../../ui/page-header';
 import { InstrumentsService } from '../../instruments/instruments.service';
-import { Backtest, BacktestsService, Strategy } from '../backtests.service';
+import { Backtest, BacktestEntry, BacktestsService, Strategy } from '../backtests.service';
 import { describeParams } from '../params';
 
-/** /research/backtests/:id: one backtest's settings, with Run and Duplicate buttons. */
+/** /research/backtests/:id: one backtest's settings and entries, with Run and Duplicate buttons. */
 @Component({
   selector: 'app-backtest-detail',
-  imports: [Loading, PageHeader, RouterLink],
+  imports: [Loading, MatTableModule, PageHeader, RouterLink],
   templateUrl: './backtest-detail.html',
   styleUrl: './backtest-detail.scss',
 })
@@ -26,7 +28,11 @@ export class BacktestDetail {
   private readonly strategies = signal<Strategy[]>([]);
   /** Trading symbols of the universe, by instrument id. */
   private readonly symbols = signal(new Map<number, string>());
+  /** Entries of the last finished run; undefined until loaded. */
+  private readonly entries = signal<BacktestEntry[] | undefined>(undefined);
+  private entriesRequest?: Subscription;
   protected readonly error = signal('');
+  protected readonly entriesError = signal('');
   protected readonly running = signal(false);
   /** The run started from this page has finished. */
   protected readonly finished = signal(false);
@@ -49,7 +55,21 @@ export class BacktestDetail {
     };
   });
 
+  protected readonly columns = ['time', 'instrument', 'side', 'price', 'reason'];
+  /** The entries ready to show; undefined until loaded. */
+  protected readonly entryRows = computed(() =>
+    this.entries()?.map((e) => ({
+      time: formatCandleTimeIST(e.entered_at, false),
+      instrument: e.tradingsymbol,
+      segment: e.segment,
+      side: e.side,
+      price: formatPaise(e.price_paise),
+      reason: e.reason,
+    })),
+  );
+
   constructor() {
+    this.loadEntries();
     this.svc.get(this.id).subscribe({
       next: (b) => this.backtest.set(b),
       error: (err: unknown) => this.error.set(apiError(err, 'Failed to load the backtest')),
@@ -79,11 +99,26 @@ export class BacktestDetail {
         next: () => {
           this.running.set(false);
           this.finished.set(true);
+          this.loadEntries();
         },
         error: (err: unknown) => {
           this.running.set(false);
           this.error.set(apiError(err, 'The backtest failed'));
         },
+      });
+  }
+
+  /** Loads the entries afresh, dropping the ones shown and any older request. */
+  private loadEntries(): void {
+    this.entriesRequest?.unsubscribe();
+    this.entries.set(undefined);
+    this.entriesError.set('');
+    this.entriesRequest = this.svc
+      .entries(this.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (list) => this.entries.set(list),
+        error: (err: unknown) => this.entriesError.set(apiError(err, 'Failed to load the entries')),
       });
   }
 }

@@ -22,7 +22,7 @@ routes (RFC error codes, any origin allowed).
 | `GET /api/v1/market/ticker` | session | `market/ticker` |
 | `GET /api/v1/market/candles` | session | `market/candle` |
 | `GET /api/v1/market/universe`, `PUT` / `DELETE /api/v1/market/universe/:instrument_id`, `GET /api/v1/market/instruments/search` | session | `market/universe` |
-| `GET /api/v1/strategies`, `GET` / `POST /api/v1/backtests`, `GET` / `DELETE /api/v1/backtests/:id`, `POST .../:id/run` | session | `strategy/backtest` |
+| `GET /api/v1/strategies`, `GET` / `POST /api/v1/backtests`, `GET` / `DELETE /api/v1/backtests/:id`, `POST .../:id/run`, `GET .../:id/entries` | session | `strategy/backtest` |
 | `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`, `PUT .../:broker/market-data` | session | `broker/account` |
 | `GET /api/v1/broker-sessions`, `DELETE .../:broker`, `GET .../:broker/login`, `GET .../:broker/callback` | session | `broker/session` |
 | `GET /.well-known/oauth-protected-resource/api/v1/mcp`, `GET /.well-known/oauth-authorization-server`, `POST /oauth/register`, `POST /oauth/token` | public | `user/oauth` |

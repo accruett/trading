@@ -1,7 +1,7 @@
 # Backtests
 
 **Trigger:** the Backtests pages: `GET`, `POST /api/v1/backtests`, `GET`,
-`DELETE /api/v1/backtests/:id`, `POST /api/v1/backtests/:id/run`,
+`DELETE /api/v1/backtests/:id`, `POST /api/v1/backtests/:id/run`, `GET /api/v1/backtests/:id/entries`,
 `GET /api/v1/strategies`. **Runs in:** trader.
 
 A backtest is a strategy name, its params, instruments from the
@@ -30,7 +30,8 @@ sequenceDiagram
 ## Code path
 
 1. `cmd/trader`: `registerRoutes()` → `newStrategyRegistry()`, `backtest.RegisterRoutes`.
-2. `backtest` handler `listStrategies`, `list`, `create`, `get`, `remove`, `run`;
+2. `backtest` handler `listStrategies`, `list`, `create`, `get`, `remove`, `run`,
+   `listEntries`;
    `parseCreate` holds the checks that need no database. `run` loads the row,
    calls `execute` and answers when it has finished; a second run of the same
    backtest meanwhile gets 409. Leaving the page cancels the run.
@@ -56,17 +57,18 @@ sequenceDiagram
    with the stored one: later days see the official close, that day saw the
    last trade.
 7. UI `pages/backtests`: the list; `backtest-form` creates and duplicates,
-   `backtest-detail` shows one; `params.ts` turns saved params into labels.
+   `backtest-detail` shows one with its entries, loaded again after a run;
+   `params.ts` turns saved params into labels.
 
 ## Data
 
-Reads and writes `backtests`; writes `backtest_entries`, which deleting a
-backtest also deletes; reads `universe_instruments` and `candles`.
+Reads and writes `backtests` and `backtest_entries`; deleting a backtest also
+deletes its entries. Reads `instruments`, `universe_instruments` and `candles`.
 
 ## Gaps
 
-- Entries are saved but no route or page shows them. There are no exits, so no
-  profit or loss.
+- There are no exits, so no profit or loss.
+- The page loads every entry at once, without paging.
 - The sample strategy repeats a signal every minute until its next candle
   closes, and each repeat is saved as an entry.
 - An entry at the session's last minute is saved at that price, though it could

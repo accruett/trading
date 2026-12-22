@@ -20,3 +20,11 @@ VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: DeleteBacktestEntries :exec
 DELETE FROM backtest_entries WHERE backtest_id = $1;
+
+-- name: ListBacktestEntries :many
+-- Oldest first, with each instrument's segment and symbol, for the UI.
+SELECT e.id, i.segment, i.tradingsymbol, e.side, e.entered_at, e.price_paise, e.reason
+FROM backtest_entries e
+JOIN instruments i ON i.id = e.instrument_id
+WHERE e.backtest_id = $1
+ORDER BY e.entered_at, i.tradingsymbol, i.segment, e.id;
