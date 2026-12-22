@@ -110,7 +110,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `market/ticker` | Streams live broker ticks onto NATS during trading sessions (marketd) and decodes them for consumers (Subscribe, trader). |
 | `market/universe` | Serves the API for the universe: the cash and index instruments the app works with, chosen by an admin. |
 | **strategy** | |
-| `strategy/backtest` | Serves the API for backtests: it lists the strategies one can use, saves a backtest's settings (strategy, params, instruments and days) and runs it, which replays the stored 1m candles to the strategy minute by minute and saves its entries. |
+| `strategy/backtest` | Serves the API for backtests: it lists the strategies one can use, saves a backtest's settings (strategy, params, instruments and days) and runs it, which replays the stored 1m candles to the strategy minute by minute and saves its trades. |
 | `strategy/collection/macross` | The sample strategy: it enters when a fast simple moving average crosses a slow one and exits on the opposite cross. |
 | `strategy/indicator` | Computes technical indicators from candles. |
 | **system** | |
@@ -129,6 +129,6 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `logger` | Builds the process-wide slog logger: every record goes to stdout and, as JSON, to a second writer (logs.Publisher). |
 | `messaging` | Wraps NATS: the server and the client connection used by all binaries. |
 | `scheduler` | Wraps gocron v2: IST, no overlapping runs, logging and panic recovery. |
-| `strategy` | Defines what a trading strategy is: it reads candles and gives entry and exit signals; it does not know which positions are open. |
+| `strategy` | Defines what a trading strategy is: it reads candles and gives entry and exit signals; its caller says which positions are open. |
 | `ui` | Serves the Angular build that `make web` copies into dist/. |
 <!-- END GENERATED:table -->

@@ -1,13 +1,15 @@
 // Package backtest serves the API for backtests: it lists the strategies one
 // can use, saves a backtest's settings (strategy, params, instruments and
 // days) and runs it, which replays the stored 1m candles to the strategy
-// minute by minute and saves its entries.
+// minute by minute and saves its trades.
 package backtest
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -22,11 +24,15 @@ import (
 // sends its text to the page.
 var errCannotRun = errors.New("this backtest cannot run")
 
-// entry is one entry signal of a run, with when it came and the price then.
-type entry struct {
-	signal     strategy.Signal
-	at         time.Time
-	pricePaise int64
+// trade is one position of a run, from its entry to its exit. A trade still
+// open when the run ends has a zero exitAt.
+type trade struct {
+	entry           strategy.Signal
+	entryAt         time.Time
+	entryPricePaise int64
+	exit            strategy.Signal
+	exitAt          time.Time
+	exitPricePaise  int64
 }
 
 // execute runs the saved backtest b and returns when it has finished. ctx
@@ -44,7 +50,9 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 		return err
 	}
 
-	var entries []entry
+	var trades []*trade
+	open := make(map[int64]*trade) // by instrument; stays open overnight
+
 	lastDay := calendar.DayStart(b.ToDate)
 	for day := calendar.DayStart(b.FromDate); !day.After(lastDay); day = day.AddDate(0, 0, 1) {
 		if err := ctx.Err(); err != nil {
@@ -85,13 +93,28 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 			}
 
 			now := minute.Add(time.Minute) // the minute's candles are complete only at its end
-			for _, signal := range s.In(now) {
-				price, ok := lastPrice[signal.InstrumentID]
-				if !ok { // not traded yet today
+
+			for _, signal := range s.Out(now, slices.Collect(maps.Keys(open))) {
+				t, isOpen := open[signal.InstrumentID]
+				price, traded := lastPrice[signal.InstrumentID]
+				if !isOpen || !traded || signal.Side != t.entry.Side {
 					continue
 				}
-				entries = append(entries, entry{signal: signal, at: now, pricePaise: price})
+				t.exit, t.exitAt, t.exitPricePaise = signal, now, price
+				delete(open, signal.InstrumentID)
 			}
+
+			for _, signal := range s.In(now) {
+				_, isOpen := open[signal.InstrumentID]
+				price, traded := lastPrice[signal.InstrumentID]
+				if isOpen || !traded { // traded: has a price today
+					continue
+				}
+				t := &trade{entry: signal, entryAt: now, entryPricePaise: price}
+				trades = append(trades, t)
+				open[signal.InstrumentID] = t
+			}
+
 		}
 
 		if _, ok := tfs[candle.TF1d]; ok {
@@ -101,29 +124,35 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 		}
 	}
 
-	return h.saveEntries(ctx, b.ID, entries)
+	return h.saveTrades(ctx, b.ID, trades)
 }
 
-// saveEntries replaces the saved entries of a backtest with entries.
-func (h *handler) saveEntries(ctx context.Context, backtestID int64, entries []entry) error {
-	rows := make([]db.InsertBacktestEntriesParams, 0, len(entries))
-	for _, e := range entries {
-		rows = append(rows, db.InsertBacktestEntriesParams{
-			BacktestID:   backtestID,
-			InstrumentID: e.signal.InstrumentID,
-			Side:         string(e.signal.Side),
-			EnteredAt:    e.at,
-			PricePaise:   e.pricePaise,
-			Reason:       e.signal.Reason,
-		})
+// saveTrades replaces the saved trades of a backtest with trades.
+func (h *handler) saveTrades(ctx context.Context, backtestID int64, trades []*trade) error {
+	rows := make([]db.InsertBacktestTradesParams, 0, len(trades))
+	for _, t := range trades {
+		row := db.InsertBacktestTradesParams{
+			BacktestID:      backtestID,
+			InstrumentID:    t.entry.InstrumentID,
+			Side:            string(t.entry.Side),
+			EnteredAt:       t.entryAt,
+			EntryPricePaise: t.entryPricePaise,
+			EntryReason:     t.entry.Reason,
+		}
+		if !t.exitAt.IsZero() { // else still open: the exit columns stay NULL
+			row.ExitedAt = &t.exitAt
+			row.ExitPricePaise = &t.exitPricePaise
+			row.ExitReason = &t.exit.Reason
+		}
+		rows = append(rows, row)
 	}
 
 	return pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		if err := q.DeleteBacktestEntries(ctx, backtestID); err != nil {
+		if err := q.DeleteBacktestTrades(ctx, backtestID); err != nil {
 			return err
 		}
-		_, err := q.InsertBacktestEntries(ctx, rows)
+		_, err := q.InsertBacktestTrades(ctx, rows)
 		return err
 	})
 }

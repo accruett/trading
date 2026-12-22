@@ -44,14 +44,17 @@ sequenceDiagram
 4. For each trading day in `market/calendar`,
    `execute` loads the 1m candles of every instrument (`ListCandlesBetween`).
    Each minute it adds that minute's candles to the timeframes the strategy
-   asked for (`candle.Cache.AddMinute`), then calls `In` with the minute's end
+   asked for (`candle.Cache.AddMinute`), then calls `Out`, for the instruments with an
+   open trade, and `In` with the minute's end
    as the time, so a bigger candle forms as it does live and nothing later is
    visible. A trading day without any 1m candle, or a year without a
    holiday list, stops the run with an error.
-5. Each entry signal is kept with the time of that call and the instrument's
-   newest 1m close of the day as its price; one for an instrument that has not
-   traded yet that day is dropped. After the last day, `saveEntries` replaces
-   the backtest's saved entries in one transaction, so a run that fails or is
+5. An entry opens a `trade` and an exit closes it, each at the time of that call
+   and the instrument's newest 1m close of the day. An instrument has at most
+   one open trade, which stays open overnight: an entry while one is open, an
+   exit for the other side and any signal for an instrument that has not traded yet
+   that day are ignored. After the last day, `saveTrades` replaces
+   the backtest's saved trades in one transaction, those still open without an exit, so a run that fails or is
    cancelled leaves the previous ones.
 6. After the day's last minute, `setOfficialDay` replaces the built 1d candle
    with the stored one: later days see the official close, that day saw the
@@ -62,21 +65,27 @@ sequenceDiagram
 
 ## Data
 
-Reads and writes `backtests` and `backtest_entries`; deleting a backtest also
-deletes its entries. Reads `instruments`, `universe_instruments` and `candles`.
+Reads and writes `backtests` and `backtest_trades`; deleting a backtest also
+deletes its trades. Reads `instruments`, `universe_instruments` and `candles`.
 
 ## Gaps
 
-- A run never asks the strategy for exits, so there is no profit or loss.
+- The route and the page show only the entry of each trade, and no profit or loss.
+- Trades have no quantity, and brokerage, taxes and slippage are not counted.
+- A short stays open overnight like a long, though NSE and BSE allow a cash short
+  only within the day.
 - The page loads every entry at once, without paging.
-- The sample strategy repeats a signal every minute until its next candle
-  closes, and each repeat is saved as an entry.
-- An entry at the session's last minute is saved at that price, though it could
+- Stored candles from before a stock split or bonus issue may keep their old
+  prices, so a trade held across one shows a false profit or loss.
+- An entry or exit at the session's last minute is saved at that price, though it could
   not be traded any more. On 1d candles every cross is first seen then.
+- On 1d candles a signal at the last minute uses the last trade as the close. If the
+  official close then undoes the cross, the trade stays as it was, and a long can
+  stay open until the next opposite cross.
 - A day on which only some instruments have 1m candles runs without a warning.
   The first history sync goes back 60 days for 1m, so older days have none.
 - Deleting a backtest while it runs is allowed; the run then usually fails when it
-  saves its entries.
+  saves its trades.
 - Jumping through browser history from one backtest straight to another keeps
   showing the first; the page reads its id once.
 - Stopping trader does not cancel a running backtest: shutdown waits for it up

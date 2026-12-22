@@ -41,7 +41,8 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
 5. `macross.Strategy.In` and `Out`: the sample strategy's entries and exits.
    `In` returns an `Enter` signal for each instrument whose fast SMA crossed the
    slow one in `Params.Direction` on the newest closed candle, `Out` an `Exit`
-   signal for each that crossed the other way. Both use `crossed`, which reads
+   signal for each of the instruments passed to it, those with an open position,
+   that crossed the other way. Both use `crossed`, which reads
    `max(Fast, Slow)+2` candles from the cache in one call and skips a forming
    newest one.
 
@@ -52,5 +53,4 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
   closes.
 - `Out` gives an exit only while the crossing candle is the newest closed one. A
   caller that misses it gets no exit until the next opposite cross.
-- Only a backtest runs a strategy: there is no runner or engine wiring yet, and
-  the backtest does not call `Out`.
+- Only a backtest runs a strategy: there is no runner or engine wiring yet.

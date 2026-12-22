@@ -9,13 +9,13 @@ import (
 	"context"
 )
 
-// iteratorForInsertBacktestEntries implements pgx.CopyFromSource.
-type iteratorForInsertBacktestEntries struct {
-	rows                 []InsertBacktestEntriesParams
+// iteratorForInsertBacktestTrades implements pgx.CopyFromSource.
+type iteratorForInsertBacktestTrades struct {
+	rows                 []InsertBacktestTradesParams
 	skippedFirstNextCall bool
 }
 
-func (r *iteratorForInsertBacktestEntries) Next() bool {
+func (r *iteratorForInsertBacktestTrades) Next() bool {
 	if len(r.rows) == 0 {
 		return false
 	}
@@ -27,23 +27,26 @@ func (r *iteratorForInsertBacktestEntries) Next() bool {
 	return len(r.rows) > 0
 }
 
-func (r iteratorForInsertBacktestEntries) Values() ([]interface{}, error) {
+func (r iteratorForInsertBacktestTrades) Values() ([]interface{}, error) {
 	return []interface{}{
 		r.rows[0].BacktestID,
 		r.rows[0].InstrumentID,
 		r.rows[0].Side,
 		r.rows[0].EnteredAt,
-		r.rows[0].PricePaise,
-		r.rows[0].Reason,
+		r.rows[0].EntryPricePaise,
+		r.rows[0].EntryReason,
+		r.rows[0].ExitedAt,
+		r.rows[0].ExitPricePaise,
+		r.rows[0].ExitReason,
 	}, nil
 }
 
-func (r iteratorForInsertBacktestEntries) Err() error {
+func (r iteratorForInsertBacktestTrades) Err() error {
 	return nil
 }
 
-func (q *Queries) InsertBacktestEntries(ctx context.Context, arg []InsertBacktestEntriesParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"backtest_entries"}, []string{"backtest_id", "instrument_id", "side", "entered_at", "price_paise", "reason"}, &iteratorForInsertBacktestEntries{rows: arg})
+func (q *Queries) InsertBacktestTrades(ctx context.Context, arg []InsertBacktestTradesParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"backtest_trades"}, []string{"backtest_id", "instrument_id", "side", "entered_at", "entry_price_paise", "entry_reason", "exited_at", "exit_price_paise", "exit_reason"}, &iteratorForInsertBacktestTrades{rows: arg})
 }
 
 // iteratorForInsertBrokerInstruments implements pgx.CopyFromSource.

@@ -309,7 +309,7 @@ func (h *handler) listEntries(c *gin.Context) {
 	if !ok {
 		return
 	}
-	rows, err := h.queries.ListBacktestEntries(c.Request.Context(), id)
+	rows, err := h.queries.ListBacktestTrades(c.Request.Context(), id)
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list the entries"})
@@ -323,8 +323,8 @@ func (h *handler) listEntries(c *gin.Context) {
 			Tradingsymbol: r.Tradingsymbol,
 			Side:          r.Side,
 			EnteredAt:     r.EnteredAt,
-			PricePaise:    r.PricePaise,
-			Reason:        r.Reason,
+			PricePaise:    r.EntryPricePaise,
+			Reason:        r.EntryReason,
 		})
 	}
 	c.JSON(http.StatusOK, gin.H{"entries": out})

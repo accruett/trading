@@ -58,12 +58,12 @@ func (q *Queries) DeleteBacktest(ctx context.Context, id int64) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
-const deleteBacktestEntries = `-- name: DeleteBacktestEntries :exec
-DELETE FROM backtest_entries WHERE backtest_id = $1
+const deleteBacktestTrades = `-- name: DeleteBacktestTrades :exec
+DELETE FROM backtest_trades WHERE backtest_id = $1
 `
 
-func (q *Queries) DeleteBacktestEntries(ctx context.Context, backtestID int64) error {
-	_, err := q.db.Exec(ctx, deleteBacktestEntries, backtestID)
+func (q *Queries) DeleteBacktestTrades(ctx context.Context, backtestID int64) error {
+	_, err := q.db.Exec(ctx, deleteBacktestTrades, backtestID)
 	return err
 }
 
@@ -86,51 +86,61 @@ func (q *Queries) GetBacktest(ctx context.Context, id int64) (Backtest, error) {
 	return i, err
 }
 
-type InsertBacktestEntriesParams struct {
-	BacktestID   int64
-	InstrumentID int64
-	Side         string
-	EnteredAt    time.Time
-	PricePaise   int64
-	Reason       string
+type InsertBacktestTradesParams struct {
+	BacktestID      int64
+	InstrumentID    int64
+	Side            string
+	EnteredAt       time.Time
+	EntryPricePaise int64
+	EntryReason     string
+	ExitedAt        *time.Time
+	ExitPricePaise  *int64
+	ExitReason      *string
 }
 
-const listBacktestEntries = `-- name: ListBacktestEntries :many
-SELECT e.id, i.segment, i.tradingsymbol, e.side, e.entered_at, e.price_paise, e.reason
-FROM backtest_entries e
-JOIN instruments i ON i.id = e.instrument_id
-WHERE e.backtest_id = $1
-ORDER BY e.entered_at, i.tradingsymbol, i.segment, e.id
+const listBacktestTrades = `-- name: ListBacktestTrades :many
+SELECT t.id, i.segment, i.tradingsymbol, t.side, t.entered_at, t.entry_price_paise, t.entry_reason,
+  t.exited_at, t.exit_price_paise, t.exit_reason
+FROM backtest_trades t
+JOIN instruments i ON i.id = t.instrument_id
+WHERE t.backtest_id = $1
+ORDER BY t.entered_at, i.tradingsymbol, i.segment, t.id
 `
 
-type ListBacktestEntriesRow struct {
-	ID            int64
-	Segment       string
-	Tradingsymbol string
-	Side          string
-	EnteredAt     time.Time
-	PricePaise    int64
-	Reason        string
+type ListBacktestTradesRow struct {
+	ID              int64
+	Segment         string
+	Tradingsymbol   string
+	Side            string
+	EnteredAt       time.Time
+	EntryPricePaise int64
+	EntryReason     string
+	ExitedAt        *time.Time
+	ExitPricePaise  *int64
+	ExitReason      *string
 }
 
-// Oldest first, with each instrument's segment and symbol, for the UI.
-func (q *Queries) ListBacktestEntries(ctx context.Context, backtestID int64) ([]ListBacktestEntriesRow, error) {
-	rows, err := q.db.Query(ctx, listBacktestEntries, backtestID)
+// By entry time, with each instrument's segment and symbol, for the UI.
+func (q *Queries) ListBacktestTrades(ctx context.Context, backtestID int64) ([]ListBacktestTradesRow, error) {
+	rows, err := q.db.Query(ctx, listBacktestTrades, backtestID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListBacktestEntriesRow{}
+	items := []ListBacktestTradesRow{}
 	for rows.Next() {
-		var i ListBacktestEntriesRow
+		var i ListBacktestTradesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Segment,
 			&i.Tradingsymbol,
 			&i.Side,
 			&i.EnteredAt,
-			&i.PricePaise,
-			&i.Reason,
+			&i.EntryPricePaise,
+			&i.EntryReason,
+			&i.ExitedAt,
+			&i.ExitPricePaise,
+			&i.ExitReason,
 		); err != nil {
 			return nil, err
 		}

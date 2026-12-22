@@ -121,6 +121,8 @@ type spyStrategy struct {
 	seen  map[time.Time]map[int64][]candle.Candle // 15m, by now in UTC, then instrument
 	days  map[time.Time]map[int64][]candle.Candle // 1d, the same way
 	enter map[time.Time][]int64                   // instruments to enter, by now in UTC
+	exit  map[time.Time][]int64                   // instruments to exit, the same way
+	asked map[time.Time][]int64                   // instruments Out was asked about, by now in UTC, sorted
 }
 
 func (s *spyStrategy) GetBackdatedCandleCount() map[candle.TimeFrame]int {
@@ -137,18 +139,31 @@ func (s *spyStrategy) In(now time.Time) []strategy.Signal {
 
 	var signals []strategy.Signal
 	for _, id := range s.enter[now.UTC()] {
-		signals = append(signals, strategy.Signal{InstrumentID: id, Action: strategy.Enter, Side: strategy.Short, Reason: "spy"})
+		signals = append(signals, strategy.Signal{InstrumentID: id, Action: strategy.Enter, Side: strategy.Short, Reason: "in"})
 	}
 	return signals
 }
 
-func (s *spyStrategy) Out(time.Time) []strategy.Signal { return nil }
+func (s *spyStrategy) Out(now time.Time, instrumentIDs []int64) []strategy.Signal {
+	s.asked[now.UTC()] = slices.Sorted(slices.Values(instrumentIDs))
+
+	var signals []strategy.Signal
+	for _, id := range s.ids { // every trade is short, so none of these may close one
+		signals = append(signals, strategy.Signal{InstrumentID: id, Action: strategy.Exit, Side: strategy.Long, Reason: "wrong side"})
+	}
+	for _, id := range s.exit[now.UTC()] {
+		signals = append(signals, strategy.Signal{InstrumentID: id, Action: strategy.Exit, Side: strategy.Short, Reason: "out"})
+	}
+	return signals
+}
 
 // TestExecute replays a Friday and the Monday after it: In is called once at
 // the end of every session minute and sees every instrument's candles up to
 // that minute, never later ones. The official 1d candle replaces the built one
-// only once its day is over. Each entry is saved with the instrument's last
-// price of that day, and running again replaces the entries. A day without 1m
+// only once its day is over. An entry opens a trade and an exit closes it,
+// overnight too, each saved with the instrument's last
+// price of that day, and running again replaces the trades. Out is
+// asked only about instruments with an open trade. A day without 1m
 // candles or in a year without a holiday list is an error and keeps them.
 func TestExecute(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -211,9 +226,15 @@ func TestExecute(t *testing.T) {
 		seen: make(map[time.Time]map[int64][]candle.Candle),
 		days: make(map[time.Time]map[int64][]candle.Candle),
 		enter: map[time.Time][]int64{
-			at(4, 9, 17).UTC():  {ids[0], ids[1]}, // the second has no candle in this minute
+			at(4, 9, 17).UTC(): {ids[0], ids[1]}, // the second has no candle in this minute
+			at(4, 9, 20).UTC(): {ids[0]},         // already open: ignored
+			at(7, 9, 16).UTC(): {ids[0], ids[1]}, // the second has not traded yet: no entry
+		},
+		asked: make(map[time.Time][]int64),
+		exit: map[time.Time][]int64{
+			at(4, 9, 16).UTC():  {ids[0]}, // nothing open: ignored
 			at(4, 15, 30).UTC(): {ids[1]},
-			at(7, 9, 16).UTC():  {ids[0], ids[1]}, // the second has not traded yet: no entry
+			at(7, 9, 16).UTC():  {ids[0]}, // open since Friday; enters again in the same minute
 		},
 	}
 	registry := strategy.NewRegistry()
@@ -248,35 +269,60 @@ func TestExecute(t *testing.T) {
 		return w
 	}
 
-	checkEntries := func(when string) {
+	checkTrades := func(when string) {
 		t.Helper()
-		w := do(http.MethodGet, "entries")
-		var body struct {
-			Entries []entryResponse `json:"entries"`
-		}
-		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK {
-			t.Fatalf("%s: list entries: %d %s, want 200", when, w.Code, w.Body)
+		rows, err := h.queries.ListBacktestTrades(ctx, b.ID)
+		if err != nil {
+			t.Fatalf("%s: ListBacktestTrades: %v", when, err)
 		}
 		var got []string
-		for _, e := range body.Entries {
-			got = append(got, fmt.Sprint(e.EnteredAt.In(config.IST).Format("02 15:04"), " ", e.Segment, ":", e.Tradingsymbol, " ", e.Side, " ", e.PricePaise, " ", e.Reason))
+		for _, r := range rows {
+			line := fmt.Sprint(r.Tradingsymbol, " ", r.Side, " ", r.EnteredAt.In(config.IST).Format("02 15:04"), " ", r.EntryPricePaise, " ", r.EntryReason)
+			if r.ExitedAt != nil && r.ExitPricePaise != nil && r.ExitReason != nil {
+				line += fmt.Sprint(" -> ", r.ExitedAt.In(config.IST).Format("02 15:04"), " ", *r.ExitPricePaise, " ", *r.ExitReason)
+			} else if r.ExitedAt != nil || r.ExitPricePaise != nil || r.ExitReason != nil {
+				line += " -> half an exit"
+			}
+			got = append(got, line)
 		}
 		want := []string{
-			"04 09:17 NSE_EQ:ZZEXECUTE0 short 1 spy",
-			"04 09:17 NSE_EQ:ZZEXECUTE1 short 0 spy",
-			"04 15:30 NSE_EQ:ZZEXECUTE1 short 374 spy",
-			"07 09:16 NSE_EQ:ZZEXECUTE0 short 0 spy",
+			"ZZEXECUTE0 short 04 09:17 1 in -> 07 09:16 0 out",
+			"ZZEXECUTE1 short 04 09:17 0 in -> 04 15:30 374 out",
+			"ZZEXECUTE0 short 07 09:16 0 in", // still open at the end
 		}
 		if !slices.Equal(got, want) {
-			t.Errorf("%s: entries = %q, want %q", when, got, want)
+			t.Errorf("%s: trades = %q, want %q", when, got, want)
 		}
 	}
-	checkEntries("first run")
+	checkTrades("first run")
 
 	if w := do(http.MethodPost, "run"); w.Code != http.StatusNoContent {
 		t.Errorf("run again: %d %s, want 204", w.Code, w.Body)
 	}
-	checkEntries("second run")
+	checkTrades("second run")
+
+	var body struct {
+		Entries []entryResponse `json:"entries"`
+	}
+	w := do(http.MethodGet, "entries")
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || len(body.Entries) != 3 {
+		t.Fatalf("list entries: %d %s, want 200 and 3 entries", w.Code, w.Body)
+	}
+	if e := body.Entries[0]; !e.EnteredAt.Equal(at(4, 9, 17)) || e.Segment != "NSE_EQ" || e.Tradingsymbol != "ZZEXECUTE0" ||
+		e.Side != "short" || e.PricePaise != 1 || e.Reason != "in" {
+		t.Errorf("first entry = %+v, want the first trade's entry", e)
+	}
+
+	for now, want := range map[time.Time][]int64{
+		at(4, 9, 17): nil, // both enter in this minute, after Out
+		at(4, 9, 18): ids,
+		at(7, 9, 16): {ids[0]}, // the second closed on Friday
+		at(7, 9, 17): {ids[0]},
+	} {
+		if got := spy.asked[now.UTC()]; !slices.Equal(got, want) {
+			t.Errorf("Out at %s asked about %v, want %v", now, got, want)
+		}
+	}
 
 	if len(spy.seen) != 2*375 {
 		t.Errorf("In called at %d different times, want %d", len(spy.seen), 2*375)
@@ -343,7 +389,7 @@ func TestExecute(t *testing.T) {
 	if err := h.execute(ctx, b); !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), "2026-12-08") {
 		t.Errorf("execute with a day missing: %v, want errCannotRun for that day", err)
 	}
-	checkEntries("failed run")
+	checkTrades("failed run")
 
 	b.FromDate, b.ToDate = date(31).AddDate(-1, 0, 0), date(4) // 2025 has no holiday list
 	if err := h.execute(ctx, b); !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), "no holiday list for 2025") {

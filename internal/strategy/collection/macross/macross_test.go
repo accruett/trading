@@ -85,7 +85,7 @@ func TestInOut(t *testing.T) {
 			if got := s.In(tt.now); !slices.Equal(got, tt.wantIn) {
 				t.Errorf("In() = %v; want %v", got, tt.wantIn)
 			}
-			if got := s.Out(tt.now); !slices.Equal(got, tt.wantOut) {
+			if got := s.Out(tt.now, []int64{id}); !slices.Equal(got, tt.wantOut) {
 				t.Errorf("Out() = %v; want %v", got, tt.wantOut)
 			}
 		})
@@ -158,6 +158,23 @@ func TestFactory(t *testing.T) {
 				t.Errorf("Factory() = %T; want *macross.Strategy", s)
 			}
 		})
+	}
+}
+
+// TestOutInstruments: Out checks the instruments it is asked about, not all of
+// the strategy's.
+func TestOutInstruments(t *testing.T) {
+	params := macross.Params{Timeframe: candle.TF1m, Fast: 2, Slow: 3, Source: indicator.Close, Direction: strategy.Long}
+	crossBelow := cacheWith(100, 100, 110, 110, 70)
+	s, err := macross.NewStrategy(params, []int64{id}, crossBelow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Out(at(5, 0), nil); got != nil {
+		t.Errorf("Out(no instruments) = %v; want none", got)
+	}
+	if got := s.Out(at(5, 0), []int64{id + 1, id}); len(got) != 1 || got[0].InstrumentID != id {
+		t.Errorf("Out() = %v; want one signal, for instrument %d", got, id)
 	}
 }
 
