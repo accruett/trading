@@ -129,6 +129,6 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `logger` | Builds the process-wide slog logger: every record goes to stdout and, as JSON, to a second writer (logs.Publisher). |
 | `messaging` | Wraps NATS: the server and the client connection used by all binaries. |
 | `scheduler` | Wraps gocron v2: IST, no overlapping runs, logging and panic recovery. |
-| `strategy` | Defines what a trading strategy is: it reads candles and gives entry signals; exits and positions are not part of it yet. |
+| `strategy` | Defines what a trading strategy is: it reads candles and gives entry and exit signals; it does not know which positions are open. |
 | `ui` | Serves the Angular build that `make web` copies into dist/. |
 <!-- END GENERATED:table -->

@@ -67,7 +67,7 @@ deletes its entries. Reads `instruments`, `universe_instruments` and `candles`.
 
 ## Gaps
 
-- There are no exits, so no profit or loss.
+- A run never asks the strategy for exits, so there is no profit or loss.
 - The page loads every entry at once, without paging.
 - The sample strategy repeats a signal every minute until its next candle
   closes, and each repeat is saved as an entry.

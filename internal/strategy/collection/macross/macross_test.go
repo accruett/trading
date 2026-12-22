@@ -34,7 +34,9 @@ func cacheWith(closes ...int64) *candle.Cache {
 	return c
 }
 
-func TestIn(t *testing.T) {
+// TestInOut: a cross in the run's direction enters, the opposite one exits
+// that same side.
+func TestInOut(t *testing.T) {
 	// With fast 2 and slow 3, on the 10:04 candle:
 	// up:   fast 90 < slow 93.3 on 10:03, then fast 110 > slow 103.3.
 	// down: fast 110 > slow 106.7 on 10:03, then fast 90 < slow 96.7.
@@ -44,23 +46,28 @@ func TestIn(t *testing.T) {
 	enter := func(side strategy.Side) []strategy.Signal {
 		return []strategy.Signal{{InstrumentID: id, Action: strategy.Enter, Side: side, Reason: "SMA cross"}}
 	}
+	exit := func(side strategy.Side) []strategy.Signal {
+		return []strategy.Signal{{InstrumentID: id, Action: strategy.Exit, Side: side, Reason: "opposite SMA cross"}}
+	}
 
 	tests := []struct {
 		name      string
 		closes    []int64
 		direction strategy.Side
 		now       time.Time
-		want      []strategy.Signal
+		wantIn    []strategy.Signal
+		wantOut   []strategy.Signal
 	}{
-		{"long on cross above", up, strategy.Long, closed, enter(strategy.Long)},
-		{"short on cross below", down, strategy.Short, closed, enter(strategy.Short)},
-		{"long ignores cross below", down, strategy.Long, closed, nil},
-		{"short ignores cross above", up, strategy.Short, closed, nil},
-		{"no cross", []int64{100, 100, 100, 100, 100}, strategy.Long, closed, nil},
-		{"cross on forming candle ignored", up, strategy.Long, at(4, 30), nil},
-		{"closed newest candle with no newer tick", up, strategy.Long, at(30, 0), enter(strategy.Long)},
-		{"too few candles", up[2:], strategy.Long, closed, nil},
-		{"no candles", nil, strategy.Long, closed, nil},
+		{"long enters on cross above", up, strategy.Long, closed, enter(strategy.Long), nil},
+		{"short enters on cross below", down, strategy.Short, closed, enter(strategy.Short), nil},
+		{"long exits on cross below", down, strategy.Long, closed, nil, exit(strategy.Long)},
+		{"short exits on cross above", up, strategy.Short, closed, nil, exit(strategy.Short)},
+		{"no cross", []int64{100, 100, 100, 100, 100}, strategy.Long, closed, nil, nil},
+		{"entry cross on forming candle ignored", up, strategy.Long, at(4, 30), nil, nil},
+		{"exit cross on forming candle ignored", down, strategy.Long, at(4, 30), nil, nil},
+		{"closed newest candle with no newer tick", up, strategy.Long, at(30, 0), enter(strategy.Long), nil},
+		{"too few candles", up[2:], strategy.Long, closed, nil, nil},
+		{"no candles", nil, strategy.Long, closed, nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -75,8 +82,11 @@ func TestIn(t *testing.T) {
 				t.Fatalf("NewStrategy() error = %v", err)
 			}
 
-			if got := s.In(tt.now); !slices.Equal(got, tt.want) {
-				t.Errorf("In() = %v; want %v", got, tt.want)
+			if got := s.In(tt.now); !slices.Equal(got, tt.wantIn) {
+				t.Errorf("In() = %v; want %v", got, tt.wantIn)
+			}
+			if got := s.Out(tt.now); !slices.Equal(got, tt.wantOut) {
+				t.Errorf("Out() = %v; want %v", got, tt.wantOut)
 			}
 		})
 	}

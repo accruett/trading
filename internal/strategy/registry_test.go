@@ -17,6 +17,7 @@ type echoStrategy struct {
 }
 
 func (s echoStrategy) In(time.Time) []strategy.Signal                    { return nil }
+func (s echoStrategy) Out(time.Time) []strategy.Signal                   { return nil }
 func (s echoStrategy) GetBackdatedCandleCount() map[candle.TimeFrame]int { return nil }
 
 // echo is a Factory whose strategy holds the params and instruments it was

@@ -142,6 +142,8 @@ func (s *spyStrategy) In(now time.Time) []strategy.Signal {
 	return signals
 }
 
+func (s *spyStrategy) Out(time.Time) []strategy.Signal { return nil }
+
 // TestExecute replays a Friday and the Monday after it: In is called once at
 // the end of every session minute and sees every instrument's candles up to
 // that minute, never later ones. The official 1d candle replaces the built one
