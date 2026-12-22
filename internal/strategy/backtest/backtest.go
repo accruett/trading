@@ -46,7 +46,12 @@ func pnlPaise(side strategy.Side, entryPaise, exitPaise int64) int64 {
 
 // execute runs the saved backtest b and returns when it has finished. ctx
 // ends when the browser closes the request.
+//
+// It replays the days one minute at a time. A signal given at the end of a
+// minute fills at the open of the instrument's next 1m candle: a price the
+// strategy had not seen when it decided.
 func (h *handler) execute(ctx context.Context, b db.Backtest) error {
+	// The strategy reads its candles from this cache; the replay fills it.
 	cache := candle.NewCache()
 
 	s, err := h.buildStrategy(b.Strategy, b.Params, b.InstrumentIds, cache)
@@ -54,29 +59,39 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 		return fmt.Errorf("%w: %w", errCannotRun, err)
 	}
 
+	// Load the candles from before the first day, so the strategy can give
+	// signals from the start.
 	tfs := s.GetBackdatedCandleCount()
 	if err := warmUpCache(ctx, h.queries, cache, tfs, b); err != nil {
 		return err
 	}
 
 	var trades []*trade
-	open := make(map[int64]*trade) // by instrument; stays open overnight
+	// All three are by instrument and carry over to the next day.
+	open := make(map[int64]*trade)              // trades entered and not exited yet
+	entering := make(map[int64]strategy.Signal) // entries waiting for the instrument's next 1m candle
+	exiting := make(map[int64]strategy.Signal)  // exits waiting the same way
 
+	// Go through every calendar day of the backtest, the last one included.
 	lastDay := calendar.DayStart(b.ToDate)
 	for day := calendar.DayStart(b.FromDate); !day.After(lastDay); day = day.AddDate(0, 0, 1) {
+		// Stop if the user left the page.
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 
+		// Without the year's holiday list we cannot tell a trading day from a holiday.
 		if !calendar.HasData(day) {
 			return fmt.Errorf("%w: no holiday list for %d", errCannotRun, day.Year())
 		}
 
+		// Skip weekends and holidays.
 		session, ok := calendar.SessionOn(day)
-		if !ok { // weekend or holiday
+		if !ok {
 			continue
 		}
 
+		// The day's 1m candles of all instruments together, oldest first.
 		rows, err := h.queries.ListCandlesBetween(ctx, db.ListCandlesBetweenParams{
 			InstrumentIds: b.InstrumentIds,
 			Timeframe:     candle.TF1m.String(),
@@ -86,46 +101,69 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 		if err != nil {
 			return err
 		}
+		// The market was open, so no candles means our data is missing.
 		if len(rows) == 0 {
 			return fmt.Errorf("%w: no 1m candles on %s", errCannotRun, day.Format(time.DateOnly))
 		}
 
-		lastPrice := make(map[int64]int64) // newest 1m close of the day, by instrument
-		next := 0                          // first row not replayed yet
+		// Go through the session minute by minute, as it happened live.
+		next := 0 // first row not replayed yet
 		for minute := session.OpenAt; minute.Before(session.CloseAt); minute = minute.Add(time.Minute) {
-			// loop on rows for each each instrument upto `minute`
+			// Replay this minute's candles, one per instrument that traded in it.
+			// next remembers where to go on in the next minute.
 			for ; next < len(rows) && !rows[next].StartAt.After(minute); next++ {
-				lastPrice[rows[next].InstrumentID] = rows[next].ClosePaise
+				row := rows[next]
+
+				// An exit was waiting for this candle: close the trade at its open.
+				// Exits go before entries, so one candle can close a trade and open
+				// the next.
+				if signal, ok := exiting[row.InstrumentID]; ok {
+					t := open[row.InstrumentID]
+					t.exit, t.exitAt, t.exitPricePaise = signal, row.StartAt, row.OpenPaise
+					delete(open, row.InstrumentID)
+					delete(exiting, row.InstrumentID)
+				}
+
+				// An entry was waiting for this candle: open a trade at its open.
+				if signal, ok := entering[row.InstrumentID]; ok {
+					t := &trade{entry: signal, entryAt: row.StartAt, entryPricePaise: row.OpenPaise}
+					trades = append(trades, t)
+					open[row.InstrumentID] = t
+					delete(entering, row.InstrumentID)
+				}
+
+				// Add the minute to the candle of each timeframe the strategy uses.
 				for tf := range tfs {
-					cache.AddMinute(session, tf, toCandle(rows[next]))
+					cache.AddMinute(session, tf, toCandle(row))
 				}
 			}
 
 			now := minute.Add(time.Minute) // the minute's candles are complete only at its end
 
-			for _, signal := range s.Out(now, slices.Collect(maps.Keys(open))) {
+			// Ask which open trades to exit. The exits wait for the next candle.
+			for _, signal := range s.Out(now, slices.Sorted(maps.Keys(open))) {
+				// Ignore an exit without an open trade, or for the other side.
 				t, isOpen := open[signal.InstrumentID]
-				price, traded := lastPrice[signal.InstrumentID]
-				if !isOpen || !traded || signal.Side != t.entry.Side {
+				if !isOpen || signal.Side != t.entry.Side {
 					continue
 				}
-				t.exit, t.exitAt, t.exitPricePaise = signal, now, price
-				delete(open, signal.InstrumentID)
+				exiting[signal.InstrumentID] = signal
 			}
 
+			// Ask what to enter. The entries wait for the next candle too.
 			for _, signal := range s.In(now) {
+				// One trade per instrument: ignore an entry while one is open, unless
+				// that one is about to exit.
 				_, isOpen := open[signal.InstrumentID]
-				price, traded := lastPrice[signal.InstrumentID]
-				if isOpen || !traded { // traded: has a price today
+				_, isExiting := exiting[signal.InstrumentID]
+				if isOpen && !isExiting {
 					continue
 				}
-				t := &trade{entry: signal, entryAt: now, entryPricePaise: price}
-				trades = append(trades, t)
-				open[signal.InstrumentID] = t
+				entering[signal.InstrumentID] = signal
 			}
-
 		}
 
+		// The day is over: the strategy sees its official 1d candle from tomorrow.
 		if _, ok := tfs[candle.TF1d]; ok {
 			if err := setOfficialDay(ctx, h.queries, cache, b.InstrumentIds, day); err != nil {
 				return err
@@ -133,11 +171,13 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 		}
 	}
 
+	// Signals still waiting have no candle left to fill at, so they are dropped.
 	return h.saveTrades(ctx, b.ID, trades)
 }
 
 // saveTrades replaces the saved trades of a backtest with trades.
 func (h *handler) saveTrades(ctx context.Context, backtestID int64, trades []*trade) error {
+	// Turn each trade into a table row.
 	rows := make([]db.InsertBacktestTradesParams, 0, len(trades))
 	for _, t := range trades {
 		row := db.InsertBacktestTradesParams{
@@ -148,7 +188,8 @@ func (h *handler) saveTrades(ctx context.Context, backtestID int64, trades []*tr
 			EntryPricePaise: t.entryPricePaise,
 			EntryReason:     t.entry.Reason,
 		}
-		if !t.exitAt.IsZero() { // else still open: the exit columns stay NULL
+		// Only a closed trade has an exit; for an open one the columns stay NULL.
+		if !t.exitAt.IsZero() {
 			row.ExitedAt = &t.exitAt
 			row.ExitPricePaise = &t.exitPricePaise
 			row.ExitReason = &t.exit.Reason
@@ -156,6 +197,7 @@ func (h *handler) saveTrades(ctx context.Context, backtestID int64, trades []*tr
 		rows = append(rows, row)
 	}
 
+	// Delete and insert in one transaction: if either fails, the old trades stay.
 	return pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		if err := q.DeleteBacktestTrades(ctx, backtestID); err != nil {
@@ -166,6 +208,8 @@ func (h *handler) saveTrades(ctx context.Context, backtestID int64, trades []*tr
 	})
 }
 
+// warmUpCache fills cache with the newest candles from before the backtest's
+// first day: for each timeframe in tfs, as many per instrument as it says.
 func warmUpCache(ctx context.Context, queries *db.Queries, cache *candle.Cache, tfs map[candle.TimeFrame]int, b db.Backtest) error {
 	for tf, count := range tfs {
 		rows, err := queries.ListCandlesBefore(ctx, db.ListCandlesBeforeParams{
@@ -178,6 +222,7 @@ func warmUpCache(ctx context.Context, queries *db.Queries, cache *candle.Cache, 
 			return err
 		}
 
+		// The rows come oldest first, the order the cache needs.
 		for _, r := range rows {
 			cache.Set(candle.Message{TimeFrame: tf, Candle: toCandle(r)})
 		}
@@ -199,6 +244,8 @@ func setOfficialDay(ctx context.Context, queries *db.Queries, cache *candle.Cach
 		return err
 	}
 
+	// Same start time as the built candle, so Set replaces it. An instrument
+	// without a stored 1d candle keeps the built one.
 	for _, r := range rows {
 		cache.Set(candle.Message{TimeFrame: candle.TF1d, Candle: toCandle(r)})
 	}

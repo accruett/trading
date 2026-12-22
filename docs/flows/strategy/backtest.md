@@ -49,11 +49,12 @@ sequenceDiagram
    as the time, so a bigger candle forms as it does live and nothing later is
    visible. A trading day without any 1m candle, or a year without a
    holiday list, stops the run with an error.
-5. An entry opens a `trade` and an exit closes it, each at the time of that call
-   and the instrument's newest 1m close of the day. An instrument has at most
-   one open trade, which stays open overnight: an entry while one is open, an
-   exit for the other side and any signal for an instrument that has not traded yet
-   that day are ignored. After the last day, `saveTrades` replaces
+5. A signal fills at the open of the instrument's next 1m candle, a price the
+   strategy had not seen: an entry opens a `trade` there, an exit closes it. A signal
+   at the session's end, or for an instrument that is not trading, waits for that
+   candle, over days if need be; one still waiting at the end of the run is dropped.
+   An instrument has at most one open trade, which stays open overnight: an entry
+   while one is open and not exiting, and an exit for the other side, are ignored. After the last day, `saveTrades` replaces
    the backtest's saved trades in one transaction, those still open without an exit, so a run that fails or is
    cancelled leaves the previous ones.
 6. After the day's last minute, `setOfficialDay` replaces the built 1d candle
@@ -77,8 +78,10 @@ deletes its trades. Reads `instruments`, `universe_instruments` and `candles`.
 - The page loads every trade at once, without paging.
 - Stored candles from before a stock split or bonus issue may keep their old
   prices, so a trade held across one shows a false profit or loss.
-- An entry or exit at the session's last minute is saved at that price, though it could
-  not be traded any more. On 1d candles every cross is first seen then.
+- A waiting entry is not cancelled when the strategy's reason for it is gone, as
+  `Out` is asked only about open trades. It matters for instruments that trade rarely.
+- An exit signal at the end of the last day has no candle to fill at, so its trade
+  shows as open.
 - On 1d candles a signal at the last minute uses the last trade as the close. If the
   official close then undoes the cross, the trade stays as it was, and a long can
   stay open until the next opposite cross. A cross that only the official close

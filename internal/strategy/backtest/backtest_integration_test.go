@@ -161,8 +161,8 @@ func (s *spyStrategy) Out(now time.Time, instrumentIDs []int64) []strategy.Signa
 // the end of every session minute and sees every instrument's candles up to
 // that minute, never later ones. The official 1d candle replaces the built one
 // only once its day is over. An entry opens a trade and an exit closes it,
-// overnight too, each saved with the instrument's last
-// price of that day, and running again replaces the trades. Out is
+// each at the open of the instrument's next 1m candle, the next session's if
+// need be; without one it is dropped. Running again replaces the trades. Out is
 // asked only about instruments with an open trade. A day without 1m
 // candles or in a year without a holiday list is an error and keeps them.
 func TestExecute(t *testing.T) {
@@ -201,11 +201,12 @@ func TestExecute(t *testing.T) {
 		return time.Date(2026, time.December, day, hour, minute, 0, 0, config.IST)
 	}
 	// Full sessions on Friday 4 and Monday 7 December: the close is the minute
-	// of the session, the volume 1. The second instrument has no 09:16 candle,
+	// of the session, the open 1000 more (so a fill shows which it used), the
+	// volume 1. The second instrument has no 09:16 candle,
 	// and on Monday no 09:15 one either.
 	for _, open := range []time.Time{at(4, 9, 15), at(7, 9, 15)} {
 		if _, err := pool.Exec(ctx, `INSERT INTO candles
-			SELECT id, '1m', $2::timestamptz + n * interval '1 minute', n, n, n, n, 1
+			SELECT id, '1m', $2::timestamptz + n * interval '1 minute', 1000 + n, 1000 + n, n, n, 1
 			FROM unnest($1::bigint[]) AS id, generate_series(0, 374) AS n
 			WHERE NOT (id = $3 AND (n = 1 OR n = 0 AND $2 = $4::timestamptz))`, ids, open, ids[1], at(7, 9, 15)); err != nil {
 			t.Fatalf("insert 1m candles: %v", err)
@@ -226,15 +227,18 @@ func TestExecute(t *testing.T) {
 		seen: make(map[time.Time]map[int64][]candle.Candle),
 		days: make(map[time.Time]map[int64][]candle.Candle),
 		enter: map[time.Time][]int64{
-			at(4, 9, 17).UTC(): {ids[0], ids[1]}, // the second has no candle in this minute
-			at(4, 9, 20).UTC(): {ids[0]},         // already open: ignored
-			at(7, 9, 16).UTC(): {ids[0], ids[1]}, // the second has not traded yet: no entry
+			at(4, 9, 17).UTC():  {ids[0], ids[1]},
+			at(4, 9, 20).UTC():  {ids[0]},         // already open: ignored
+			at(7, 9, 16).UTC():  {ids[0], ids[1]}, // both are exiting; the second next trades at 09:17
+			at(7, 15, 30).UTC(): {ids[1]},         // no candle left: dropped
 		},
 		asked: make(map[time.Time][]int64),
 		exit: map[time.Time][]int64{
 			at(4, 9, 16).UTC():  {ids[0]}, // nothing open: ignored
-			at(4, 15, 30).UTC(): {ids[1]},
+			at(4, 15, 30).UTC(): {ids[1]}, // waits for Monday
 			at(7, 9, 16).UTC():  {ids[0]}, // open since Friday; enters again in the same minute
+			at(7, 10, 0).UTC():  {ids[1]},
+			at(7, 15, 30).UTC(): {ids[0]}, // no candle left: stays open
 		},
 	}
 	registry := strategy.NewRegistry()
@@ -286,9 +290,10 @@ func TestExecute(t *testing.T) {
 			got = append(got, line)
 		}
 		want := []string{
-			"ZZEXECUTE0 short 04 09:17 1 in -> 07 09:16 0 out",
-			"ZZEXECUTE1 short 04 09:17 0 in -> 04 15:30 374 out",
-			"ZZEXECUTE0 short 07 09:16 0 in", // still open at the end
+			"ZZEXECUTE0 short 04 09:17 1002 in -> 07 09:16 1001 out",
+			"ZZEXECUTE1 short 04 09:17 1002 in -> 07 09:17 1002 out",
+			"ZZEXECUTE0 short 07 09:16 1001 in", // still open at the end
+			"ZZEXECUTE1 short 07 09:17 1002 in -> 07 10:00 1045 out",
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: trades = %q, want %q", when, got, want)
@@ -305,21 +310,22 @@ func TestExecute(t *testing.T) {
 		Trades []tradeResponse `json:"trades"`
 	}
 	w := do(http.MethodGet, "trades")
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || len(body.Trades) != 3 {
-		t.Fatalf("list trades: %d %s, want 200 and 3 trades", w.Code, w.Body)
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || len(body.Trades) != 4 {
+		t.Fatalf("list trades: %d %s, want 200 and 4 trades", w.Code, w.Body)
 	}
-	if got := body.Trades[0]; got.Segment != "NSE_EQ" || got.PnLPaise == nil || *got.PnLPaise != 1 { // short, 1 to 0
+	if got := body.Trades[0]; got.Segment != "NSE_EQ" || got.PnLPaise == nil || *got.PnLPaise != 1 { // short, 1002 to 1001
 		t.Errorf("first trade = %+v, want NSE_EQ and a P&L of 1", got)
 	}
 	if got := body.Trades[2]; got.ExitedAt != nil || got.PnLPaise != nil {
-		t.Errorf("last trade = %+v, want no exit and no P&L", got)
+		t.Errorf("open trade = %+v, want no exit and no P&L", got)
 	}
 
 	for now, want := range map[time.Time][]int64{
-		at(4, 9, 17): nil, // both enter in this minute, after Out
+		at(4, 9, 17): nil, // both signals come after Out and fill in the next minute
 		at(4, 9, 18): ids,
-		at(7, 9, 16): {ids[0]}, // the second closed on Friday
-		at(7, 9, 17): {ids[0]},
+		at(7, 9, 16): ids, // the second's exit from Friday still waits
+		at(7, 10, 0): ids,
+		at(7, 10, 1): {ids[0]},
 	} {
 		if got := spy.asked[now.UTC()]; !slices.Equal(got, want) {
 			t.Errorf("Out at %s asked about %v, want %v", now, got, want)
