@@ -17,6 +17,7 @@ const SAVED = {
   instrument_ids: [7, 8],
   from_date: '2026-12-01',
   to_date: '2026-12-12',
+  amount_per_trade_paise: 10_000_000,
   created_at: '2026-12-15T04:30:00Z',
 };
 
@@ -31,9 +32,11 @@ const TRADE = {
   exited_at: '2026-12-01T07:50:00Z',
   exit_price_paise: 247450,
   exit_reason: 'opposite SMA cross',
-  pnl_paise: 2450,
+  quantity: 40,
+  pnl_paise: 98_000,
 };
-const LOSS = { ...TRADE, id: 2, exit_price_paise: 242550, pnl_paise: -2450 };
+const LOSS = { ...TRADE, id: 2, exit_price_paise: 242550, pnl_paise: -98_000 };
+const SMALL = { ...TRADE, id: 4, quantity: 1, pnl_paise: 2450 };
 const OPEN = {
   ...TRADE,
   id: 3,
@@ -91,7 +94,11 @@ describe('BacktestDetail', () => {
     expect(el.querySelector('h1')?.textContent).toBe('Backtest 3');
     expect(el.querySelector('.stat')?.textContent).toContain('Close');
     const values = [...el.querySelectorAll('dd')].map((d) => d.textContent);
-    expect(values.slice(0, 2)).toEqual(['RELIANCE, #8', '01 Dec 2026 – 12 Dec 2026']);
+    expect(values.slice(0, 3)).toEqual([
+      'RELIANCE, #8',
+      '01 Dec 2026 – 12 Dec 2026',
+      '₹1,00,000.00',
+    ]);
     expect(el.querySelector('a.button')?.getAttribute('href')).toBe(
       '/research/backtests/new?from=3',
     );
@@ -117,7 +124,7 @@ describe('BacktestDetail', () => {
 
     // The old trades are gone while the new ones load.
     expect(el.querySelector('tr.no-data app-loading')).not.toBeNull();
-    http.expectOne('/api/v1/backtests/3/trades').flush({ trades: [TRADE, LOSS, OPEN] });
+    http.expectOne('/api/v1/backtests/3/trades').flush({ trades: [TRADE, LOSS, OPEN, SMALL] });
     harness.detectChanges();
     const rows = [...el.querySelectorAll('tr.mat-mdc-row')].map((tr) =>
       [...tr.querySelectorAll('td')].map((d) => d.textContent?.trim()),
@@ -125,19 +132,22 @@ describe('BacktestDetail', () => {
     expect(rows[0]).toEqual([
       'RELIANCE NSE_EQ',
       'long',
+      '40',
       '01 Dec 2026, 10:05',
       '2,450.00',
       '01 Dec 2026, 13:20',
       '2,474.50',
-      '+24.50 (+1.00%)',
+      '+980.00 (+1.00%)',
       'SMA cross → opposite SMA cross',
     ]);
-    expect(rows[1][6]).toBe('-24.50 (-1.00%)');
-    expect(rows[2].slice(4)).toEqual(['open', '', '', 'SMA cross']);
+    expect(rows[1][7]).toBe('-980.00 (-1.00%)');
+    expect(rows[2].slice(5)).toEqual(['open', '', '', 'SMA cross']);
     const tones = [...el.querySelectorAll('td.mat-column-pnl')].map((d) =>
       ['up', 'down'].filter((c) => d.classList.contains(c)).join(),
     );
-    expect(tones).toEqual(['up', 'down', '']);
+    expect(tones).toEqual(['up', 'down', '', 'up']);
+    // 980.00 - 980.00 + 24.50; the open trade does not count.
+    expect(el.querySelector('.total .up')?.textContent).toBe('+24.50');
   });
 
   it('drops a slow first load of the trades once a run has finished', () => {

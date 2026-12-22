@@ -12,6 +12,8 @@ export interface NewBacktest {
   from_date: string;
   /** Last day, included. */
   to_date: string;
+  /** Money put into each trade, in paise. */
+  amount_per_trade_paise: number;
 }
 
 /** A saved backtest, from GET /api/v1/backtests. */
@@ -35,7 +37,9 @@ export interface BacktestTrade {
   exited_at: string | null;
   exit_price_paise: number | null;
   exit_reason: string | null;
-  /** Per share, before costs. */
+  /** Whole shares. */
+  quantity: number;
+  /** Of all its shares, before costs. */
   pnl_paise: number | null;
 }
 

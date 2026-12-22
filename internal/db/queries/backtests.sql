@@ -1,6 +1,6 @@
 -- name: CreateBacktest :one
-INSERT INTO backtests (strategy, params, instrument_ids, from_date, to_date)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO backtests (strategy, params, instrument_ids, from_date, to_date, amount_per_trade_paise)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
 -- name: ListBacktests :many
@@ -16,8 +16,8 @@ DELETE FROM backtests WHERE id = $1;
 
 -- name: InsertBacktestTrades :copyfrom
 INSERT INTO backtest_trades (backtest_id, instrument_id, side, entered_at, entry_price_paise, entry_reason,
-  exited_at, exit_price_paise, exit_reason)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+  exited_at, exit_price_paise, exit_reason, quantity)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: DeleteBacktestTrades :exec
 DELETE FROM backtest_trades WHERE backtest_id = $1;
@@ -25,7 +25,7 @@ DELETE FROM backtest_trades WHERE backtest_id = $1;
 -- name: ListBacktestTrades :many
 -- By entry time, with each instrument's segment and symbol, for the UI.
 SELECT t.id, i.segment, i.tradingsymbol, t.side, t.entered_at, t.entry_price_paise, t.entry_reason,
-  t.exited_at, t.exit_price_paise, t.exit_reason
+  t.exited_at, t.exit_price_paise, t.exit_reason, t.quantity
 FROM backtest_trades t
 JOIN instruments i ON i.id = t.instrument_id
 WHERE t.backtest_id = $1

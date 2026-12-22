@@ -20,7 +20,8 @@ const validBody = `{
 	"params": {"Timeframe": "5m", "Fast": 9, "Slow": 21, "Source": 3, "Direction": "long", "StopPercent": 2},
 	"instrument_ids": [1],
 	"from_date": "2026-12-01",
-	"to_date": "2026-12-12"
+	"to_date": "2026-12-12",
+	"amount_per_trade_paise": 10000000
 }`
 
 // newRegistry returns a registry holding only macross.
@@ -51,6 +52,8 @@ func TestCreateBadInput(t *testing.T) {
 		{"to_date before from_date", `"2026-12-12"`, `"2026-11-30"`, "before from_date"},
 		{"to_date today", `"2026-12-12"`, today, "before today"},
 		{"no instruments", `[1]`, `[]`, "at least one instrument"},
+		{"no amount", `"amount_per_trade_paise"`, `"other"`, "amount per trade"},
+		{"negative amount", `10000000`, `-1`, "amount per trade"},
 		{"unknown strategy", `"macross"`, `"missing"`, "unknown strategy"},
 		{"params the strategy rejects", `"Slow": 21`, `"Slow": 5`, "slow length"},
 		{"missing param", `"Source": 3,`, ``, "Source is missing"},

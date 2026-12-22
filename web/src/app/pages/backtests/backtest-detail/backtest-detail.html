@@ -37,6 +37,8 @@
         <dd>{{ v.instruments }}</dd>
         <dt class="lbl">Days</dt>
         <dd>{{ v.from }} – {{ v.to }}</dd>
+        <dt class="lbl">Amount per trade</dt>
+        <dd>₹{{ v.amount }}</dd>
         <dt class="lbl">Created</dt>
         <dd>{{ v.created }}</dd>
       </dl>
@@ -46,6 +48,12 @@
         <h2>Trades</h2>
         @if (tradeRows(); as rows) {
           <span class="mono muted">{{ rows.length }}</span>
+        }
+        @if (total(); as t) {
+          <span class="total">
+            <span class="lbl">Closed trades, before costs</span>
+            <span class="mono" [class]="t.tone">{{ t.text }}</span>
+          </span>
         }
       </div>
       @if (tradesError()) {
@@ -63,6 +71,10 @@
           <ng-container matColumnDef="side">
             <th mat-header-cell *matHeaderCellDef>Side</th>
             <td mat-cell *matCellDef="let r">{{ r.side }}</td>
+          </ng-container>
+          <ng-container matColumnDef="quantity">
+            <th mat-header-cell *matHeaderCellDef class="num">Quantity</th>
+            <td mat-cell *matCellDef="let r" class="num">{{ r.quantity }}</td>
           </ng-container>
           <ng-container matColumnDef="entered">
             <th mat-header-cell *matHeaderCellDef>Entered (IST)</th>
@@ -87,7 +99,7 @@
             <td mat-cell *matCellDef="let r" class="num">{{ r.exitPrice }}</td>
           </ng-container>
           <ng-container matColumnDef="pnl">
-            <th mat-header-cell *matHeaderCellDef class="num">P&amp;L per share</th>
+            <th mat-header-cell *matHeaderCellDef class="num">P&amp;L</th>
             <td mat-cell *matCellDef="let r" class="num nowrap" [class]="r.tone">{{ r.pnl }}</td>
           </ng-container>
           <ng-container matColumnDef="reasons">

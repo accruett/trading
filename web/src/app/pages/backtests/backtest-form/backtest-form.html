@@ -58,6 +58,19 @@
         <p class="muted">{{ n }} instrument(s) left out: no longer in the universe.</p>
       }
 
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Amount per trade (₹)</mat-label>
+        <input
+          matInput
+          type="number"
+          name="amount"
+          min="1"
+          step="any"
+          [value]="startAmount()"
+          (input)="amount.set(number($event))"
+        />
+      </mat-form-field>
+
       <div class="fields">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>First day</mat-label>

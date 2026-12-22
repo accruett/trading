@@ -78,7 +78,7 @@ func TestBacktests(t *testing.T) {
 			t.Errorf("%s: params = %s, want those sent", name, got.Params)
 		}
 		if got.Strategy != "macross" || !slices.Equal(got.InstrumentIDs, []int64{instrumentID}) ||
-			got.FromDate != "2026-12-01" || got.ToDate != "2026-12-12" || got.CreatedAt.IsZero() {
+			got.FromDate != "2026-12-01" || got.ToDate != "2026-12-12" || got.AmountPerTradePaise != 10000000 || got.CreatedAt.IsZero() {
 			t.Errorf("%s = %+v, want what was sent", name, got)
 		}
 	}
@@ -113,8 +113,8 @@ func TestBacktests(t *testing.T) {
 
 	// A row saved before the strategy gained a param: the page is told why.
 	var oldID int64
-	if err := pool.QueryRow(ctx, `INSERT INTO backtests (strategy, params, instrument_ids, from_date, to_date)
-		VALUES ('macross', '{"Timeframe": "5m", "Fast": 9, "Slow": 21, "Direction": "long", "StopPercent": 2}', $1, '2026-12-01', '2026-12-01')
+	if err := pool.QueryRow(ctx, `INSERT INTO backtests (strategy, params, instrument_ids, from_date, to_date, amount_per_trade_paise)
+		VALUES ('macross', '{"Timeframe": "5m", "Fast": 9, "Slow": 21, "Direction": "long", "StopPercent": 2}', $1, '2026-12-01', '2026-12-01', 10000000)
 		RETURNING id`, []int64{instrumentID}).Scan(&oldID); err != nil {
 		t.Fatalf("insert old backtest: %v", err)
 	}

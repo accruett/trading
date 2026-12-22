@@ -43,25 +43,27 @@ func RegisterRoutes(authed *gin.RouterGroup, pool *pgxpool.Pool, strategyRegistr
 
 // backtestResponse is the API shape of a saved backtest.
 type backtestResponse struct {
-	ID            int64           `json:"id"`
-	Strategy      string          `json:"strategy"`
-	Params        json.RawMessage `json:"params"`
-	InstrumentIDs []int64         `json:"instrument_ids"`
-	FromDate      string          `json:"from_date"` // YYYY-MM-DD
-	ToDate        string          `json:"to_date"`   // YYYY-MM-DD, included
-	CreatedAt     time.Time       `json:"created_at"`
+	ID                  int64           `json:"id"`
+	Strategy            string          `json:"strategy"`
+	Params              json.RawMessage `json:"params"`
+	InstrumentIDs       []int64         `json:"instrument_ids"`
+	FromDate            string          `json:"from_date"` // YYYY-MM-DD
+	ToDate              string          `json:"to_date"`   // YYYY-MM-DD, included
+	AmountPerTradePaise int64           `json:"amount_per_trade_paise"`
+	CreatedAt           time.Time       `json:"created_at"`
 }
 
 // newResponse maps a backtests row to its API shape.
 func newResponse(b db.Backtest) backtestResponse {
 	return backtestResponse{
-		ID:            b.ID,
-		Strategy:      b.Strategy,
-		Params:        b.Params,
-		InstrumentIDs: b.InstrumentIds,
-		FromDate:      b.FromDate.Format(time.DateOnly),
-		ToDate:        b.ToDate.Format(time.DateOnly),
-		CreatedAt:     b.CreatedAt,
+		ID:                  b.ID,
+		Strategy:            b.Strategy,
+		Params:              b.Params,
+		InstrumentIDs:       b.InstrumentIds,
+		FromDate:            b.FromDate.Format(time.DateOnly),
+		ToDate:              b.ToDate.Format(time.DateOnly),
+		AmountPerTradePaise: b.AmountPerTradePaise,
+		CreatedAt:           b.CreatedAt,
 	}
 }
 
@@ -100,11 +102,12 @@ func (h *handler) list(c *gin.Context) {
 
 // createRequest is the body of POST /backtests.
 type createRequest struct {
-	Strategy      string          `json:"strategy"`
-	Params        json.RawMessage `json:"params"`
-	InstrumentIDs []int64         `json:"instrument_ids"`
-	FromDate      string          `json:"from_date"` // YYYY-MM-DD
-	ToDate        string          `json:"to_date"`   // YYYY-MM-DD, included
+	Strategy            string          `json:"strategy"`
+	Params              json.RawMessage `json:"params"`
+	InstrumentIDs       []int64         `json:"instrument_ids"`
+	FromDate            string          `json:"from_date"`              // YYYY-MM-DD
+	ToDate              string          `json:"to_date"`                // YYYY-MM-DD, included
+	AmountPerTradePaise int64           `json:"amount_per_trade_paise"` // buys as many whole shares as it pays for
 }
 
 // create saves a backtest and returns it.
@@ -164,6 +167,9 @@ func (h *handler) parseCreate(req createRequest) (row db.CreateBacktestParams, m
 	if len(req.InstrumentIDs) == 0 {
 		return row, "choose at least one instrument"
 	}
+	if req.AmountPerTradePaise <= 0 {
+		return row, "amount per trade must be more than 0"
+	}
 	slices.Sort(req.InstrumentIDs)
 	ids := slices.Compact(req.InstrumentIDs) // the same instrument twice would give every entry twice
 
@@ -172,11 +178,12 @@ func (h *handler) parseCreate(req createRequest) (row db.CreateBacktestParams, m
 		return row, err.Error()
 	}
 	return db.CreateBacktestParams{
-		Strategy:      req.Strategy,
-		Params:        req.Params,
-		InstrumentIds: ids,
-		FromDate:      from,
-		ToDate:        to,
+		Strategy:            req.Strategy,
+		Params:              req.Params,
+		InstrumentIds:       ids,
+		FromDate:            from,
+		ToDate:              to,
+		AmountPerTradePaise: req.AmountPerTradePaise,
 	}, ""
 }
 
@@ -303,7 +310,8 @@ type tradeResponse struct {
 	ExitedAt        *time.Time `json:"exited_at"`
 	ExitPricePaise  *int64     `json:"exit_price_paise"`
 	ExitReason      *string    `json:"exit_reason"`
-	PnLPaise        *int64     `json:"pnl_paise"` // per share, before costs
+	Quantity        int64      `json:"quantity"`  // whole shares
+	PnLPaise        *int64     `json:"pnl_paise"` // of all its shares, before costs
 }
 
 // newTradeResponse maps a trade's row to its API shape.
@@ -319,9 +327,10 @@ func newTradeResponse(r db.ListBacktestTradesRow) tradeResponse {
 		ExitedAt:        r.ExitedAt,
 		ExitPricePaise:  r.ExitPricePaise,
 		ExitReason:      r.ExitReason,
+		Quantity:        r.Quantity,
 	}
 	if r.ExitPricePaise != nil {
-		pnl := pnlPaise(strategy.Side(r.Side), r.EntryPricePaise, *r.ExitPricePaise)
+		pnl := r.Quantity * pnlPaise(strategy.Side(r.Side), r.EntryPricePaise, *r.ExitPricePaise)
 		out.PnLPaise = &pnl
 	}
 	return out

@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/market/calendar"
 	"github.com/accruett/trading/internal/market/candle"
@@ -30,6 +31,7 @@ type trade struct {
 	entry           strategy.Signal
 	entryAt         time.Time
 	entryPricePaise int64
+	quantity        int64 // whole shares
 	exit            strategy.Signal
 	exitAt          time.Time
 	exitPricePaise  int64
@@ -136,6 +138,12 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 			for ; next < len(rows) && !rows[next].StartAt.After(minute); next++ {
 				row := rows[next]
 
+				// Trades fill at the open, so a candle without one is bad data.
+				if row.OpenPaise <= 0 {
+					return fmt.Errorf("%w: the 1m candle of instrument %d at %s has no open price",
+						errCannotRun, row.InstrumentID, row.StartAt.In(config.IST).Format("2006-01-02 15:04"))
+				}
+
 				// An exit was waiting for this candle: close the trade at its open.
 				// Exits go before entries, so one candle can close a trade and open
 				// the next.
@@ -146,12 +154,15 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 					delete(exiting, row.InstrumentID)
 				}
 
-				// An entry was waiting for this candle: open a trade at its open.
+				// An entry was waiting for this candle: open a trade at its open, for as
+				// many shares as the amount buys. Skip it if that is not even one.
 				if signal, ok := entering[row.InstrumentID]; ok {
-					t := &trade{entry: signal, entryAt: row.StartAt, entryPricePaise: row.OpenPaise}
-					trades = append(trades, t)
-					open[row.InstrumentID] = t
 					delete(entering, row.InstrumentID)
+					if quantity := b.AmountPerTradePaise / row.OpenPaise; quantity > 0 {
+						t := &trade{entry: signal, entryAt: row.StartAt, entryPricePaise: row.OpenPaise, quantity: quantity}
+						trades = append(trades, t)
+						open[row.InstrumentID] = t
+					}
 				}
 
 				// The price reached an open trade's stop in this candle: close the
@@ -222,6 +233,7 @@ func (h *handler) saveTrades(ctx context.Context, backtestID int64, trades []*tr
 			EnteredAt:       t.entryAt,
 			EntryPricePaise: t.entryPricePaise,
 			EntryReason:     t.entry.Reason,
+			Quantity:        t.quantity,
 		}
 		// Only a closed trade has an exit; for an open one the columns stay NULL.
 		if !t.exitAt.IsZero() {

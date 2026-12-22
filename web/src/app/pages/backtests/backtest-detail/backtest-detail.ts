@@ -5,7 +5,12 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { apiError } from '../../../ui/api-error';
-import { formatCandleTimeIST, formatDateTimeIST, formatPaise } from '../../../ui/format';
+import {
+  formatCandleTimeIST,
+  formatCount,
+  formatDateTimeIST,
+  formatPaise,
+} from '../../../ui/format';
 import { Loading } from '../../../ui/loading';
 import { PageHeader } from '../../../ui/page-header';
 import { InstrumentsService } from '../../instruments/instruments.service';
@@ -51,6 +56,7 @@ export class BacktestDetail {
       instruments: b.instrument_ids.map((id) => this.symbols().get(id) ?? `#${id}`).join(', '),
       from: formatCandleTimeIST(b.from_date, true),
       to: formatCandleTimeIST(b.to_date, true),
+      amount: formatPaise(b.amount_per_trade_paise),
       created: formatDateTimeIST(b.created_at),
     };
   });
@@ -58,6 +64,7 @@ export class BacktestDetail {
   protected readonly columns = [
     'instrument',
     'side',
+    'quantity',
     'entered',
     'entryPrice',
     'exited',
@@ -67,6 +74,15 @@ export class BacktestDetail {
   ];
   /** The trades ready to show; undefined until loaded. */
   protected readonly tradeRows = computed(() => this.trades()?.map(toRow));
+  /** P&L of all closed trades together; undefined until loaded or without any. */
+  protected readonly total = computed(() => {
+    const closed = this.trades()?.filter((t) => t.pnl_paise !== null);
+    if (!closed?.length) {
+      return undefined;
+    }
+    const pnl = closed.reduce((sum, t) => sum + (t.pnl_paise ?? 0), 0);
+    return { text: signedPaise(pnl), tone: toneOf(pnl) };
+  });
 
   constructor() {
     this.loadTrades();
@@ -123,14 +139,25 @@ export class BacktestDetail {
   }
 }
 
+/** Paise as rupees, with a plus sign for a profit. */
+function signedPaise(paise: number): string {
+  return `${paise > 0 ? '+' : ''}${formatPaise(paise)}`;
+}
+
+/** The colour class of a profit or loss; none for zero. */
+function toneOf(paise: number): string {
+  return paise === 0 ? '' : paise > 0 ? 'up' : 'down';
+}
+
 /** A trade as its table row; one still open has no exit price or P&L. */
 function toRow(t: BacktestTrade) {
   const pnl = t.pnl_paise;
-  const sign = pnl !== null && pnl > 0 ? '+' : '';
+  const cost = t.entry_price_paise * t.quantity;
   return {
     instrument: t.tradingsymbol,
     segment: t.segment,
     side: t.side,
+    quantity: formatCount(t.quantity),
     entered: formatCandleTimeIST(t.entered_at, false),
     entryPrice: formatPaise(t.entry_price_paise),
     exited: t.exited_at === null ? '' : formatCandleTimeIST(t.exited_at, false),
@@ -138,8 +165,8 @@ function toRow(t: BacktestTrade) {
     pnl:
       pnl === null
         ? ''
-        : `${sign}${formatPaise(pnl)} (${sign}${((pnl / t.entry_price_paise) * 100).toFixed(2)}%)`,
-    tone: pnl === null || pnl === 0 ? '' : pnl > 0 ? 'up' : 'down',
+        : `${signedPaise(pnl)} (${pnl > 0 ? '+' : ''}${((pnl / cost) * 100).toFixed(2)}%)`,
+    tone: pnl === null ? '' : toneOf(pnl),
     reasons: t.exit_reason === null ? t.entry_reason : `${t.entry_reason} → ${t.exit_reason}`,
   };
 }

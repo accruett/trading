@@ -30,13 +30,14 @@ type AiMessage struct {
 }
 
 type Backtest struct {
-	ID            int64
-	Strategy      string
-	Params        []byte
-	InstrumentIds []int64
-	FromDate      time.Time
-	ToDate        time.Time
-	CreatedAt     time.Time
+	ID                  int64
+	Strategy            string
+	Params              []byte
+	InstrumentIds       []int64
+	FromDate            time.Time
+	ToDate              time.Time
+	CreatedAt           time.Time
+	AmountPerTradePaise int64
 }
 
 type BacktestTrade struct {
@@ -50,6 +51,7 @@ type BacktestTrade struct {
 	ExitedAt        *time.Time
 	ExitPricePaise  *int64
 	ExitReason      *string
+	Quantity        int64
 }
 
 type BrokerAccount struct {

@@ -82,6 +82,12 @@ export class BacktestForm {
   /** The picked days; null while empty or not a date. */
   protected readonly fromDate = linkedSignal(() => this.startFrom());
   protected readonly toDate = linkedSignal(() => this.startTo());
+  /** Rupees the form starts with: the duplicated amount or 1,00,000. */
+  protected readonly startAmount = computed(
+    () => (this.source()?.amount_per_trade_paise ?? 10_000_000) / 100,
+  );
+  /** Rupees put into each trade; NaN while the input is empty. */
+  protected readonly amount = linkedSignal(() => this.startAmount());
 
   /** Everything is filled in; the API checks whether the values make sense. */
   protected readonly complete = computed(
@@ -89,6 +95,7 @@ export class BacktestForm {
       this.strategy() !== '' &&
       this.fields().every((f) => f.type !== 'number' || Number.isInteger(this.params()[f.name])) &&
       this.instrumentIds().length > 0 &&
+      this.amount() > 0 &&
       this.fromDate() !== null &&
       this.toDate() !== null,
   );
@@ -138,6 +145,7 @@ export class BacktestForm {
         instrument_ids: this.instrumentIds(),
         from_date: toDay(from),
         to_date: toDay(to),
+        amount_per_trade_paise: Math.round(this.amount() * 100),
       })
       .subscribe({
         next: () => void this.router.navigateByUrl('/research/backtests'),

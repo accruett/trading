@@ -5,7 +5,7 @@
 `GET /api/v1/strategies`. **Runs in:** trader.
 
 A backtest is a strategy name, its params, instruments from the
-[universe](../market/universe.md) and a range of days. A backtest never touches
+[universe](../market/universe.md), a range of days and an amount per trade. A backtest never touches
 live trading, so it runs in trader, not in engine. A saved backtest is never changed, so it always shows the settings it
 was created with; Duplicate opens the form with them and saves a new row.
 
@@ -31,7 +31,7 @@ sequenceDiagram
 
 1. `cmd/trader`: `registerRoutes()` → `newStrategyRegistry()`, `backtest.RegisterRoutes`.
 2. `backtest` handler `listStrategies`, `list`, `create`, `get`, `remove`, `run`,
-   `listTrades`, which adds each closed trade's P&L per share;
+   `listTrades`, which adds each closed trade's P&L;
    `parseCreate` holds the checks that need no database. `run` loads the row,
    calls `execute` and answers when it has finished; a second run of the same
    backtest meanwhile gets 409. Leaving the page cancels the run.
@@ -47,10 +47,12 @@ sequenceDiagram
    asked for (`candle.Cache.AddMinute`), then calls `Out`, for the instruments with an
    open trade, and `In` with the minute's end
    as the time, so a bigger candle forms as it does live and nothing later is
-   visible. A trading day without any 1m candle, or a year without a
-   holiday list, stops the run with an error.
+   visible. A trading day without any 1m candle, a 1m candle without an open
+   price, or a year without a holiday list, stops the run with an error.
 5. A signal fills at the open of the instrument's next 1m candle, a price the
-   strategy had not seen: an entry opens a `trade` there, an exit closes it. A signal
+   strategy had not seen: an entry opens a `trade` there, for as many whole shares as the
+   amount per trade buys, an exit closes it. An entry is skipped when the amount does
+   not buy one share. A signal
    at the session's end, or for an instrument that is not trading, waits for that
    candle, over days if need be; one still waiting at the end of the run is dropped.
    An instrument has at most one open trade, which stays open overnight: an entry
@@ -75,8 +77,11 @@ deletes its trades. Reads `instruments`, `universe_instruments` and `candles`.
 
 ## Gaps
 
-- Trades have no quantity, so there is only a P&L per share and no total.
-  Brokerage, taxes and slippage are not counted.
+- Brokerage, taxes and slippage are not counted.
+- Every trade gets the full amount, however many are open: nothing limits the money
+  a run uses at once.
+- An entry skipped because the amount does not buy one share leaves no trace.
+- The total on the page counts closed trades only, not those still open.
 - A short stays open overnight like a long, though NSE and BSE allow a cash short
   only within the day.
 - The page loads every trade at once, without paging.

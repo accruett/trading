@@ -38,6 +38,7 @@ func (r iteratorForInsertBacktestTrades) Values() ([]interface{}, error) {
 		r.rows[0].ExitedAt,
 		r.rows[0].ExitPricePaise,
 		r.rows[0].ExitReason,
+		r.rows[0].Quantity,
 	}, nil
 }
 
@@ -46,7 +47,7 @@ func (r iteratorForInsertBacktestTrades) Err() error {
 }
 
 func (q *Queries) InsertBacktestTrades(ctx context.Context, arg []InsertBacktestTradesParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"backtest_trades"}, []string{"backtest_id", "instrument_id", "side", "entered_at", "entry_price_paise", "entry_reason", "exited_at", "exit_price_paise", "exit_reason"}, &iteratorForInsertBacktestTrades{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"backtest_trades"}, []string{"backtest_id", "instrument_id", "side", "entered_at", "entry_price_paise", "entry_reason", "exited_at", "exit_price_paise", "exit_reason", "quantity"}, &iteratorForInsertBacktestTrades{rows: arg})
 }
 
 // iteratorForInsertBrokerInstruments implements pgx.CopyFromSource.

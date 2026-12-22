@@ -85,6 +85,7 @@ describe('BacktestForm', () => {
       'Fast SMA',
       'Source',
       'Instruments',
+      'Amount per trade (₹)',
       'First day',
       'Last day (included)',
     ]);
@@ -96,6 +97,7 @@ describe('BacktestForm', () => {
     expect(submit().disabled).toBe(true);
     fill();
     type('Fast', '12');
+    type('amount', '1.15');
     submit().click();
     const req = http.expectOne('/api/v1/backtests');
     expect(req.request.method).toBe('POST');
@@ -105,6 +107,7 @@ describe('BacktestForm', () => {
       instrument_ids: [7],
       from_date: '2026-12-01',
       to_date: '2026-12-12',
+      amount_per_trade_paise: 115,
     });
     req.flush({ id: 1 }, { status: 201, statusText: 'Created' });
     expect(navigate).toHaveBeenCalledWith('/research/backtests');
@@ -142,6 +145,17 @@ describe('BacktestForm', () => {
     expect(submit().disabled).toBe(true);
     type('Fast', '9.5');
     expect(submit().disabled).toBe(true);
+  });
+
+  it('starts with an amount and cannot save without one', () => {
+    fill();
+    expect(el.querySelector<HTMLInputElement>('input[name="amount"]')?.value).toBe('100000');
+    for (const bad of ['', '0', '-5']) {
+      type('amount', bad);
+      expect(submit().disabled).toBe(true);
+    }
+    type('amount', '5000');
+    expect(submit().disabled).toBe(false);
   });
 
   it('marks an instrument the broker no longer lists', () => {
@@ -218,6 +232,7 @@ describe('BacktestForm duplicating', () => {
       instrument_ids: [7, 8],
       from_date: '2026-12-01',
       to_date: '2026-12-12',
+      amount_per_trade_paise: 2_500_050,
       created_at: '2026-12-15T04:30:00Z',
     });
     harness.detectChanges();
@@ -233,6 +248,7 @@ describe('BacktestForm duplicating', () => {
       instrument_ids: [7],
       from_date: '2026-12-01',
       to_date: '2026-12-12',
+      amount_per_trade_paise: 2_500_050,
     });
     req.flush({ id: 4 }, { status: 201, statusText: 'Created' });
     vi.restoreAllMocks();

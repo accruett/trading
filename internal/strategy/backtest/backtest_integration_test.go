@@ -263,6 +263,7 @@ func TestExecute(t *testing.T) {
 
 	b, err := h.queries.CreateBacktest(ctx, db.CreateBacktestParams{
 		Strategy: "spy", Params: []byte(`{}`), InstrumentIds: ids, FromDate: date(4), ToDate: date(7),
+		AmountPerTradePaise: 2100, // two shares up to 1050 each, one up to 2100
 	})
 	if err != nil {
 		t.Fatalf("CreateBacktest: %v", err)
@@ -289,7 +290,7 @@ func TestExecute(t *testing.T) {
 		}
 		var got []string
 		for _, r := range rows {
-			line := fmt.Sprint(r.Tradingsymbol, " ", r.Side, " ", r.EnteredAt.In(config.IST).Format("02 15:04"), " ", r.EntryPricePaise, " ", r.EntryReason)
+			line := fmt.Sprint(r.Tradingsymbol, " ", r.Side, " ", r.EnteredAt.In(config.IST).Format("02 15:04"), " ", r.Quantity, "x", r.EntryPricePaise, " ", r.EntryReason)
 			if r.ExitedAt != nil && r.ExitPricePaise != nil && r.ExitReason != nil {
 				line += fmt.Sprint(" -> ", r.ExitedAt.In(config.IST).Format("02 15:04"), " ", *r.ExitPricePaise, " ", *r.ExitReason)
 			} else if r.ExitedAt != nil || r.ExitPricePaise != nil || r.ExitReason != nil {
@@ -298,12 +299,12 @@ func TestExecute(t *testing.T) {
 			got = append(got, line)
 		}
 		want := []string{
-			"ZZEXECUTE0 short 04 09:17 1002 in -> 07 09:16 1001 out",
-			"ZZEXECUTE1 short 04 09:17 1002 in -> 07 09:17 1002 out",
-			"ZZEXECUTE0 short 07 09:16 1001 in", // still open at the end
-			"ZZEXECUTE1 short 07 09:17 1002 in -> 07 10:00 1045 out",
-			"ZZEXECUTE1 short 07 11:00 1105 in -> 07 12:35 1200 stop loss",
-			"ZZEXECUTE1 short 07 13:00 1225 in -> 07 13:00 1225 stop loss",
+			"ZZEXECUTE0 short 04 09:17 2x1002 in -> 07 09:16 1001 out",
+			"ZZEXECUTE1 short 04 09:17 2x1002 in -> 07 09:17 1002 out",
+			"ZZEXECUTE0 short 07 09:16 2x1001 in", // still open at the end
+			"ZZEXECUTE1 short 07 09:17 2x1002 in -> 07 10:00 1045 out",
+			"ZZEXECUTE1 short 07 11:00 1x1105 in -> 07 12:35 1200 stop loss",
+			"ZZEXECUTE1 short 07 13:00 1x1225 in -> 07 13:00 1225 stop loss",
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: trades = %q, want %q", when, got, want)
@@ -323,8 +324,8 @@ func TestExecute(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || len(body.Trades) != 6 {
 		t.Fatalf("list trades: %d %s, want 200 and 6 trades", w.Code, w.Body)
 	}
-	if got := body.Trades[0]; got.Segment != "NSE_EQ" || got.PnLPaise == nil || *got.PnLPaise != 1 { // short, 1002 to 1001
-		t.Errorf("first trade = %+v, want NSE_EQ and a P&L of 1", got)
+	if got := body.Trades[0]; got.Segment != "NSE_EQ" || got.PnLPaise == nil || got.Quantity != 2 || *got.PnLPaise != 2 { // short, two shares from 1002 to 1001
+		t.Errorf("first trade = %+v, want NSE_EQ, 2 shares and a P&L of 2", got)
 	}
 	if got := body.Trades[2]; got.ExitedAt != nil || got.PnLPaise != nil {
 		t.Errorf("open trade = %+v, want no exit and no P&L", got)
@@ -406,11 +407,33 @@ func TestExecute(t *testing.T) {
 		}
 	}
 
+	small := b
+	small.AmountPerTradePaise = 1000 // less than one share at any entry
+	if err := h.execute(ctx, small); err != nil {
+		t.Fatalf("execute with a small amount: %v", err)
+	}
+	if rows, err := h.queries.ListBacktestTrades(ctx, b.ID); err != nil || len(rows) != 0 {
+		t.Errorf("small amount: %d trades, %v, want none", len(rows), err)
+	}
+	if err := h.execute(ctx, b); err != nil { // the trades the failed run below must keep
+		t.Fatalf("execute again: %v", err)
+	}
+
 	b.ToDate = date(8) // a trading day with no candles
 	if err := h.execute(ctx, b); !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), "2026-12-08") {
 		t.Errorf("execute with a day missing: %v, want errCannotRun for that day", err)
 	}
 	checkTrades("failed run")
+
+	b.ToDate = date(7)
+	if _, err := pool.Exec(ctx, `UPDATE candles SET open_paise = 0
+		WHERE instrument_id = $1 AND timeframe = '1m' AND start_at = $2`, ids[0], at(4, 10, 0)); err != nil {
+		t.Fatalf("clear an open: %v", err)
+	}
+	if err := h.execute(ctx, b); !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), "2026-12-04 10:00") {
+		t.Errorf("execute with an open of 0: %v, want errCannotRun for that candle", err)
+	}
+	checkTrades("run with an open of 0")
 
 	b.FromDate, b.ToDate = date(31).AddDate(-1, 0, 0), date(4) // 2025 has no holiday list
 	if err := h.execute(ctx, b); !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), "no holiday list for 2025") {

@@ -11,17 +11,18 @@ import (
 )
 
 const createBacktest = `-- name: CreateBacktest :one
-INSERT INTO backtests (strategy, params, instrument_ids, from_date, to_date)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, strategy, params, instrument_ids, from_date, to_date, created_at
+INSERT INTO backtests (strategy, params, instrument_ids, from_date, to_date, amount_per_trade_paise)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, strategy, params, instrument_ids, from_date, to_date, created_at, amount_per_trade_paise
 `
 
 type CreateBacktestParams struct {
-	Strategy      string
-	Params        []byte
-	InstrumentIds []int64
-	FromDate      time.Time
-	ToDate        time.Time
+	Strategy            string
+	Params              []byte
+	InstrumentIds       []int64
+	FromDate            time.Time
+	ToDate              time.Time
+	AmountPerTradePaise int64
 }
 
 func (q *Queries) CreateBacktest(ctx context.Context, arg CreateBacktestParams) (Backtest, error) {
@@ -31,6 +32,7 @@ func (q *Queries) CreateBacktest(ctx context.Context, arg CreateBacktestParams) 
 		arg.InstrumentIds,
 		arg.FromDate,
 		arg.ToDate,
+		arg.AmountPerTradePaise,
 	)
 	var i Backtest
 	err := row.Scan(
@@ -41,6 +43,7 @@ func (q *Queries) CreateBacktest(ctx context.Context, arg CreateBacktestParams) 
 		&i.FromDate,
 		&i.ToDate,
 		&i.CreatedAt,
+		&i.AmountPerTradePaise,
 	)
 	return i, err
 }
@@ -68,7 +71,7 @@ func (q *Queries) DeleteBacktestTrades(ctx context.Context, backtestID int64) er
 }
 
 const getBacktest = `-- name: GetBacktest :one
-SELECT id, strategy, params, instrument_ids, from_date, to_date, created_at FROM backtests WHERE id = $1
+SELECT id, strategy, params, instrument_ids, from_date, to_date, created_at, amount_per_trade_paise FROM backtests WHERE id = $1
 `
 
 func (q *Queries) GetBacktest(ctx context.Context, id int64) (Backtest, error) {
@@ -82,6 +85,7 @@ func (q *Queries) GetBacktest(ctx context.Context, id int64) (Backtest, error) {
 		&i.FromDate,
 		&i.ToDate,
 		&i.CreatedAt,
+		&i.AmountPerTradePaise,
 	)
 	return i, err
 }
@@ -96,11 +100,12 @@ type InsertBacktestTradesParams struct {
 	ExitedAt        *time.Time
 	ExitPricePaise  *int64
 	ExitReason      *string
+	Quantity        int64
 }
 
 const listBacktestTrades = `-- name: ListBacktestTrades :many
 SELECT t.id, i.segment, i.tradingsymbol, t.side, t.entered_at, t.entry_price_paise, t.entry_reason,
-  t.exited_at, t.exit_price_paise, t.exit_reason
+  t.exited_at, t.exit_price_paise, t.exit_reason, t.quantity
 FROM backtest_trades t
 JOIN instruments i ON i.id = t.instrument_id
 WHERE t.backtest_id = $1
@@ -118,6 +123,7 @@ type ListBacktestTradesRow struct {
 	ExitedAt        *time.Time
 	ExitPricePaise  *int64
 	ExitReason      *string
+	Quantity        int64
 }
 
 // By entry time, with each instrument's segment and symbol, for the UI.
@@ -141,6 +147,7 @@ func (q *Queries) ListBacktestTrades(ctx context.Context, backtestID int64) ([]L
 			&i.ExitedAt,
 			&i.ExitPricePaise,
 			&i.ExitReason,
+			&i.Quantity,
 		); err != nil {
 			return nil, err
 		}
@@ -153,7 +160,7 @@ func (q *Queries) ListBacktestTrades(ctx context.Context, backtestID int64) ([]L
 }
 
 const listBacktests = `-- name: ListBacktests :many
-SELECT id, strategy, params, instrument_ids, from_date, to_date, created_at FROM backtests ORDER BY id DESC
+SELECT id, strategy, params, instrument_ids, from_date, to_date, created_at, amount_per_trade_paise FROM backtests ORDER BY id DESC
 `
 
 // Newest first, for the UI.
@@ -174,6 +181,7 @@ func (q *Queries) ListBacktests(ctx context.Context) ([]Backtest, error) {
 			&i.FromDate,
 			&i.ToDate,
 			&i.CreatedAt,
+			&i.AmountPerTradePaise,
 		); err != nil {
 			return nil, err
 		}
