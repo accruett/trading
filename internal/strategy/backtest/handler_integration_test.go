@@ -111,6 +111,18 @@ func TestBacktests(t *testing.T) {
 	}
 	check("list", list.Backtests[i])
 
+	// A row saved before the strategy gained a param: the page is told why.
+	var oldID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO backtests (strategy, params, instrument_ids, from_date, to_date)
+		VALUES ('macross', '{"Timeframe": "5m", "Fast": 9, "Slow": 21, "Direction": "long"}', $1, '2026-12-01', '2026-12-01')
+		RETURNING id`, []int64{instrumentID}).Scan(&oldID); err != nil {
+		t.Fatalf("insert old backtest: %v", err)
+	}
+	w = do(http.MethodPost, fmt.Sprintf("/api/v1/backtests/%d/run", oldID), "")
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "Source is missing") {
+		t.Errorf("run without a param: %d %s, want 422 with the missing name", w.Code, w.Body)
+	}
+
 	if w := do(http.MethodDelete, path, ""); w.Code != http.StatusNoContent {
 		t.Errorf("delete: status %d, want 204", w.Code)
 	}

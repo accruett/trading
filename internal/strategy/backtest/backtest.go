@@ -18,14 +18,18 @@ import (
 // errNotBuilt is what execute returns until it saves the strategy's entries.
 var errNotBuilt = errors.New("running a backtest is not built yet")
 
+// errCannotRun marks an execute error whose reason the user can act on, so run
+// sends its text to the page.
+var errCannotRun = errors.New("this backtest cannot run")
+
 // execute runs the saved backtest b and returns when it has finished. ctx
 // ends when the browser closes the request.
 func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 	cache := candle.NewCache()
 
-	s, err := h.strategyRegistry.BuildStrategy(b.Strategy, b.Params, b.InstrumentIds, cache)
+	s, err := h.buildStrategy(b.Strategy, b.Params, b.InstrumentIds, cache)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errCannotRun, err)
 	}
 
 	tfs := s.GetBackdatedCandleCount()
@@ -40,7 +44,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 		}
 
 		if !calendar.HasData(day) {
-			return fmt.Errorf("no holiday list for %d", day.Year())
+			return fmt.Errorf("%w: no holiday list for %d", errCannotRun, day.Year())
 		}
 
 		session, ok := calendar.SessionOn(day)
@@ -58,7 +62,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 			return err
 		}
 		if len(rows) == 0 {
-			return fmt.Errorf("no 1m candles on %s", day.Format(time.DateOnly))
+			return fmt.Errorf("%w: no 1m candles on %s", errCannotRun, day.Format(time.DateOnly))
 		}
 
 		next := 0 // first row not replayed yet

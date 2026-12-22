@@ -207,7 +207,7 @@ func TestExecute(t *testing.T) {
 	h := &handler{queries: db.New(pool), strategyRegistry: registry}
 	date := func(day int) time.Time { return time.Date(2026, time.December, day, 0, 0, 0, 0, time.UTC) } // as a date column reads
 
-	b := db.Backtest{Strategy: "spy", InstrumentIds: ids, FromDate: date(4), ToDate: date(7)}
+	b := db.Backtest{Strategy: "spy", Params: []byte(`{}`), InstrumentIds: ids, FromDate: date(4), ToDate: date(7)}
 	if err := h.execute(ctx, b); !errors.Is(err, errNotBuilt) {
 		t.Fatalf("execute: %v, want errNotBuilt", err)
 	}
@@ -274,12 +274,12 @@ func TestExecute(t *testing.T) {
 	}
 
 	b.ToDate = date(8) // a trading day with no candles
-	if err := h.execute(ctx, b); err == nil || errors.Is(err, errNotBuilt) {
-		t.Errorf("execute with a day missing: %v, want an error for that day", err)
+	if err := h.execute(ctx, b); !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), "2026-12-08") {
+		t.Errorf("execute with a day missing: %v, want errCannotRun for that day", err)
 	}
 
 	b.FromDate, b.ToDate = date(31).AddDate(-1, 0, 0), date(4) // 2025 has no holiday list
-	if err := h.execute(ctx, b); err == nil || !strings.Contains(err.Error(), "no holiday list for 2025") {
-		t.Errorf("execute in a year without holidays: %v, want an error for 2025", err)
+	if err := h.execute(ctx, b); !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), "no holiday list for 2025") {
+		t.Errorf("execute in a year without holidays: %v, want errCannotRun for 2025", err)
 	}
 }
