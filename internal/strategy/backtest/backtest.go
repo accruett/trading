@@ -35,6 +35,15 @@ type trade struct {
 	exitPricePaise  int64
 }
 
+// pnlPaise is the profit or loss per share of a closed trade, before costs: a
+// long gains when the price rises, a short when it falls.
+func pnlPaise(side strategy.Side, entryPaise, exitPaise int64) int64 {
+	if side == strategy.Short {
+		return entryPaise - exitPaise
+	}
+	return exitPaise - entryPaise
+}
+
 // execute runs the saved backtest b and returns when it has finished. ctx
 // ends when the browser closes the request.
 func (h *handler) execute(ctx context.Context, b db.Backtest) error {

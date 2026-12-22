@@ -20,15 +20,23 @@ export interface Backtest extends NewBacktest {
   created_at: string;
 }
 
-/** One entry of a backtest's last finished run. */
-export interface BacktestEntry {
+/**
+ * One trade of a backtest's last finished run. The exit and the P&L are null
+ * when it was still open at the end.
+ */
+export interface BacktestTrade {
   id: number;
   segment: string;
   tradingsymbol: string;
   side: 'long' | 'short';
   entered_at: string;
-  price_paise: number;
-  reason: string;
+  entry_price_paise: number;
+  entry_reason: string;
+  exited_at: string | null;
+  exit_price_paise: number | null;
+  exit_reason: string | null;
+  /** Per share, before costs. */
+  pnl_paise: number | null;
 }
 
 /** One param a strategy asks for; the form draws an input for it. */
@@ -80,11 +88,11 @@ export class BacktestsService {
     return this.http.post<void>(`${this.base}/${encodeURIComponent(id)}/run`, null);
   }
 
-  /** The entries of the last finished run, oldest first. */
-  entries(id: string): Observable<BacktestEntry[]> {
+  /** The trades of the last finished run, by entry time. */
+  trades(id: string): Observable<BacktestTrade[]> {
     return this.http
-      .get<{ entries: BacktestEntry[] }>(`${this.base}/${encodeURIComponent(id)}/entries`)
-      .pipe(map((r) => r.entries));
+      .get<{ trades: BacktestTrade[] }>(`${this.base}/${encodeURIComponent(id)}/trades`)
+      .pipe(map((r) => r.trades));
   }
 
   remove(id: number): Observable<void> {

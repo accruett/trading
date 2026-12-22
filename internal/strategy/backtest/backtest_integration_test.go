@@ -262,7 +262,7 @@ func TestExecute(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.POST("/:id/run", h.run)
-	r.GET("/:id/entries", h.listEntries)
+	r.GET("/:id/trades", h.listTrades)
 	do := func(method, action string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequestWithContext(ctx, method, fmt.Sprintf("/%d/%s", b.ID, action), nil))
@@ -302,15 +302,17 @@ func TestExecute(t *testing.T) {
 	checkTrades("second run")
 
 	var body struct {
-		Entries []entryResponse `json:"entries"`
+		Trades []tradeResponse `json:"trades"`
 	}
-	w := do(http.MethodGet, "entries")
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || len(body.Entries) != 3 {
-		t.Fatalf("list entries: %d %s, want 200 and 3 entries", w.Code, w.Body)
+	w := do(http.MethodGet, "trades")
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || len(body.Trades) != 3 {
+		t.Fatalf("list trades: %d %s, want 200 and 3 trades", w.Code, w.Body)
 	}
-	if e := body.Entries[0]; !e.EnteredAt.Equal(at(4, 9, 17)) || e.Segment != "NSE_EQ" || e.Tradingsymbol != "ZZEXECUTE0" ||
-		e.Side != "short" || e.PricePaise != 1 || e.Reason != "in" {
-		t.Errorf("first entry = %+v, want the first trade's entry", e)
+	if got := body.Trades[0]; got.Segment != "NSE_EQ" || got.PnLPaise == nil || *got.PnLPaise != 1 { // short, 1 to 0
+		t.Errorf("first trade = %+v, want NSE_EQ and a P&L of 1", got)
+	}
+	if got := body.Trades[2]; got.ExitedAt != nil || got.PnLPaise != nil {
+		t.Errorf("last trade = %+v, want no exit and no P&L", got)
 	}
 
 	for now, want := range map[time.Time][]int64{

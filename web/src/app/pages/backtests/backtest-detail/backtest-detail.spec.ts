@@ -20,21 +20,34 @@ const SAVED = {
   created_at: '2026-12-15T04:30:00Z',
 };
 
-const ENTRY = {
+const TRADE = {
   id: 1,
   segment: 'NSE_EQ',
   tradingsymbol: 'RELIANCE',
   side: 'long',
   entered_at: '2026-12-01T04:35:00Z',
-  price_paise: 245050,
-  reason: 'SMA cross',
+  entry_price_paise: 245000,
+  entry_reason: 'SMA cross',
+  exited_at: '2026-12-01T07:50:00Z',
+  exit_price_paise: 247450,
+  exit_reason: 'opposite SMA cross',
+  pnl_paise: 2450,
+};
+const LOSS = { ...TRADE, id: 2, exit_price_paise: 242550, pnl_paise: -2450 };
+const OPEN = {
+  ...TRADE,
+  id: 3,
+  exited_at: null,
+  exit_price_paise: null,
+  exit_reason: null,
+  pnl_paise: null,
 };
 
 describe('BacktestDetail', () => {
   let http: HttpTestingController;
   let harness: RouterTestingHarness;
-  /** The entries request made on opening the page, not answered yet. */
-  let firstEntries: TestRequest;
+  /** The trades request made on opening the page, not answered yet. */
+  let firstTrades: TestRequest;
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
@@ -66,7 +79,7 @@ describe('BacktestDetail', () => {
     http
       .expectOne('/api/v1/market/universe')
       .flush({ instruments: [{ instrument_id: 7, tradingsymbol: 'RELIANCE' }] });
-    firstEntries = http.expectOne('/api/v1/backtests/3/entries');
+    firstTrades = http.expectOne('/api/v1/backtests/3/trades');
   });
 
   afterEach(() => http.verify());
@@ -85,7 +98,7 @@ describe('BacktestDetail', () => {
   });
 
   it('runs the backtest once and says when it has finished', () => {
-    firstEntries.flush({ entries: [] });
+    firstTrades.flush({ trades: [] });
     http.expectOne('/api/v1/backtests/3').flush(SAVED);
     harness.detectChanges();
     const el = harness.routeNativeElement as HTMLElement;
@@ -102,21 +115,32 @@ describe('BacktestDetail', () => {
     expect(button.disabled).toBe(false);
     expect(el.querySelector('p.notice')?.textContent).toContain('finished');
 
-    // The old entries are gone while the new ones load.
+    // The old trades are gone while the new ones load.
     expect(el.querySelector('tr.no-data app-loading')).not.toBeNull();
-    http.expectOne('/api/v1/backtests/3/entries').flush({ entries: [ENTRY] });
+    http.expectOne('/api/v1/backtests/3/trades').flush({ trades: [TRADE, LOSS, OPEN] });
     harness.detectChanges();
-    const cells = [...el.querySelectorAll('tr.mat-mdc-row td')].map((d) => d.textContent?.trim());
-    expect(cells).toEqual([
-      '01 Dec 2026, 10:05',
+    const rows = [...el.querySelectorAll('tr.mat-mdc-row')].map((tr) =>
+      [...tr.querySelectorAll('td')].map((d) => d.textContent?.trim()),
+    );
+    expect(rows[0]).toEqual([
       'RELIANCE NSE_EQ',
       'long',
-      '2,450.50',
-      'SMA cross',
+      '01 Dec 2026, 10:05',
+      '2,450.00',
+      '01 Dec 2026, 13:20',
+      '2,474.50',
+      '+24.50 (+1.00%)',
+      'SMA cross → opposite SMA cross',
     ]);
+    expect(rows[1][6]).toBe('-24.50 (-1.00%)');
+    expect(rows[2].slice(4)).toEqual(['open', '', '', 'SMA cross']);
+    const tones = [...el.querySelectorAll('td.mat-column-pnl')].map((d) =>
+      ['up', 'down'].filter((c) => d.classList.contains(c)).join(),
+    );
+    expect(tones).toEqual(['up', 'down', '']);
   });
 
-  it('drops a slow first load of the entries once a run has finished', () => {
+  it('drops a slow first load of the trades once a run has finished', () => {
     http.expectOne('/api/v1/backtests/3').flush(SAVED);
     harness.detectChanges();
     const el = harness.routeNativeElement as HTMLElement;
@@ -124,11 +148,11 @@ describe('BacktestDetail', () => {
     http
       .expectOne('/api/v1/backtests/3/run')
       .flush(null, { status: 204, statusText: 'No Content' });
-    expect(firstEntries.cancelled).toBe(true);
-    http.expectOne('/api/v1/backtests/3/entries').flush({ entries: [] });
+    expect(firstTrades.cancelled).toBe(true);
+    http.expectOne('/api/v1/backtests/3/trades').flush({ trades: [] });
   });
 
-  it('shows why the entries did not load, next to the settings', () => {
+  it('shows why the trades did not load, next to the settings', () => {
     http.expectOne('/api/v1/backtests/3').flush(SAVED);
     harness.detectChanges();
     const el = harness.routeNativeElement as HTMLElement;
@@ -137,10 +161,10 @@ describe('BacktestDetail', () => {
       .expectOne('/api/v1/backtests/3/run')
       .flush(null, { status: 204, statusText: 'No Content' });
     http
-      .expectOne('/api/v1/backtests/3/entries')
-      .flush({ error: 'failed to list the entries' }, { status: 500, statusText: 'Server Error' });
+      .expectOne('/api/v1/backtests/3/trades')
+      .flush({ error: 'failed to list the trades' }, { status: 500, statusText: 'Server Error' });
     harness.detectChanges();
-    expect(el.querySelector('p.error')?.textContent).toBe('failed to list the entries');
+    expect(el.querySelector('p.error')?.textContent).toBe('failed to list the trades');
     expect(el.querySelector('dl')).not.toBeNull();
   });
 

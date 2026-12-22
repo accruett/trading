@@ -9,10 +9,10 @@ import { formatCandleTimeIST, formatDateTimeIST, formatPaise } from '../../../ui
 import { Loading } from '../../../ui/loading';
 import { PageHeader } from '../../../ui/page-header';
 import { InstrumentsService } from '../../instruments/instruments.service';
-import { Backtest, BacktestEntry, BacktestsService, Strategy } from '../backtests.service';
+import { Backtest, BacktestTrade, BacktestsService, Strategy } from '../backtests.service';
 import { describeParams } from '../params';
 
-/** /research/backtests/:id: one backtest's settings and entries, with Run and Duplicate buttons. */
+/** /research/backtests/:id: one backtest's settings and trades, with Run and Duplicate buttons. */
 @Component({
   selector: 'app-backtest-detail',
   imports: [Loading, MatTableModule, PageHeader, RouterLink],
@@ -28,11 +28,11 @@ export class BacktestDetail {
   private readonly strategies = signal<Strategy[]>([]);
   /** Trading symbols of the universe, by instrument id. */
   private readonly symbols = signal(new Map<number, string>());
-  /** Entries of the last finished run; undefined until loaded. */
-  private readonly entries = signal<BacktestEntry[] | undefined>(undefined);
-  private entriesRequest?: Subscription;
+  /** Trades of the last finished run; undefined until loaded. */
+  private readonly trades = signal<BacktestTrade[] | undefined>(undefined);
+  private tradesRequest?: Subscription;
   protected readonly error = signal('');
-  protected readonly entriesError = signal('');
+  protected readonly tradesError = signal('');
   protected readonly running = signal(false);
   /** The run started from this page has finished. */
   protected readonly finished = signal(false);
@@ -55,21 +55,21 @@ export class BacktestDetail {
     };
   });
 
-  protected readonly columns = ['time', 'instrument', 'side', 'price', 'reason'];
-  /** The entries ready to show; undefined until loaded. */
-  protected readonly entryRows = computed(() =>
-    this.entries()?.map((e) => ({
-      time: formatCandleTimeIST(e.entered_at, false),
-      instrument: e.tradingsymbol,
-      segment: e.segment,
-      side: e.side,
-      price: formatPaise(e.price_paise),
-      reason: e.reason,
-    })),
-  );
+  protected readonly columns = [
+    'instrument',
+    'side',
+    'entered',
+    'entryPrice',
+    'exited',
+    'exitPrice',
+    'pnl',
+    'reasons',
+  ];
+  /** The trades ready to show; undefined until loaded. */
+  protected readonly tradeRows = computed(() => this.trades()?.map(toRow));
 
   constructor() {
-    this.loadEntries();
+    this.loadTrades();
     this.svc.get(this.id).subscribe({
       next: (b) => this.backtest.set(b),
       error: (err: unknown) => this.error.set(apiError(err, 'Failed to load the backtest')),
@@ -99,7 +99,7 @@ export class BacktestDetail {
         next: () => {
           this.running.set(false);
           this.finished.set(true);
-          this.loadEntries();
+          this.loadTrades();
         },
         error: (err: unknown) => {
           this.running.set(false);
@@ -108,17 +108,38 @@ export class BacktestDetail {
       });
   }
 
-  /** Loads the entries afresh, dropping the ones shown and any older request. */
-  private loadEntries(): void {
-    this.entriesRequest?.unsubscribe();
-    this.entries.set(undefined);
-    this.entriesError.set('');
-    this.entriesRequest = this.svc
-      .entries(this.id)
+  /** Loads the trades afresh, dropping the ones shown and any older request. */
+  private loadTrades(): void {
+    this.tradesRequest?.unsubscribe();
+    this.trades.set(undefined);
+    this.tradesError.set('');
+    this.tradesRequest = this.svc
+      .trades(this.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (list) => this.entries.set(list),
-        error: (err: unknown) => this.entriesError.set(apiError(err, 'Failed to load the entries')),
+        next: (list) => this.trades.set(list),
+        error: (err: unknown) => this.tradesError.set(apiError(err, 'Failed to load the trades')),
       });
   }
+}
+
+/** A trade as its table row; one still open has no exit price or P&L. */
+function toRow(t: BacktestTrade) {
+  const pnl = t.pnl_paise;
+  const sign = pnl !== null && pnl > 0 ? '+' : '';
+  return {
+    instrument: t.tradingsymbol,
+    segment: t.segment,
+    side: t.side,
+    entered: formatCandleTimeIST(t.entered_at, false),
+    entryPrice: formatPaise(t.entry_price_paise),
+    exited: t.exited_at === null ? '' : formatCandleTimeIST(t.exited_at, false),
+    exitPrice: t.exit_price_paise === null ? '' : formatPaise(t.exit_price_paise),
+    pnl:
+      pnl === null
+        ? ''
+        : `${sign}${formatPaise(pnl)} (${sign}${((pnl / t.entry_price_paise) * 100).toFixed(2)}%)`,
+    tone: pnl === null || pnl === 0 ? '' : pnl > 0 ? 'up' : 'down',
+    reasons: t.exit_reason === null ? t.entry_reason : `${t.entry_reason} → ${t.exit_reason}`,
+  };
 }

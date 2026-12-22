@@ -38,7 +38,7 @@ func RegisterRoutes(authed *gin.RouterGroup, pool *pgxpool.Pool, strategyRegistr
 	authed.GET("/backtests/:id", h.get)
 	authed.DELETE("/backtests/:id", h.remove)
 	authed.POST("/backtests/:id/run", h.run)
-	authed.GET("/backtests/:id/entries", h.listEntries)
+	authed.GET("/backtests/:id/trades", h.listTrades)
 }
 
 // backtestResponse is the API shape of a saved backtest.
@@ -253,7 +253,7 @@ func (h *handler) remove(c *gin.Context) {
 }
 
 // run runs one saved backtest and answers when it has finished. A backtest
-// already running is refused, so two runs never save entries for it at once.
+// already running is refused, so two runs never save trades for it at once.
 // POST /api/v1/backtests/:id/run
 func (h *handler) run(c *gin.Context) {
 	id, ok := idParam(c)
@@ -290,21 +290,47 @@ func (h *handler) run(c *gin.Context) {
 	}
 }
 
-// entryResponse is the API shape of one saved entry.
-type entryResponse struct {
-	ID            int64     `json:"id"`
-	Segment       string    `json:"segment"` // the same symbol can be in two, e.g. NSE_EQ and BSE_EQ
-	Tradingsymbol string    `json:"tradingsymbol"`
-	Side          string    `json:"side"` // long or short
-	EnteredAt     time.Time `json:"entered_at"`
-	PricePaise    int64     `json:"price_paise"`
-	Reason        string    `json:"reason"`
+// tradeResponse is the API shape of one saved trade. The exit fields and
+// pnl_paise are null when it was still open at the end of the run.
+type tradeResponse struct {
+	ID              int64      `json:"id"`
+	Segment         string     `json:"segment"` // the same symbol can be in two, e.g. NSE_EQ and BSE_EQ
+	Tradingsymbol   string     `json:"tradingsymbol"`
+	Side            string     `json:"side"` // long or short
+	EnteredAt       time.Time  `json:"entered_at"`
+	EntryPricePaise int64      `json:"entry_price_paise"`
+	EntryReason     string     `json:"entry_reason"`
+	ExitedAt        *time.Time `json:"exited_at"`
+	ExitPricePaise  *int64     `json:"exit_price_paise"`
+	ExitReason      *string    `json:"exit_reason"`
+	PnLPaise        *int64     `json:"pnl_paise"` // per share, before costs
 }
 
-// listEntries returns the entries of a backtest's last finished run, oldest
-// first; none if it has not run or does not exist.
-// GET /api/v1/backtests/:id/entries
-func (h *handler) listEntries(c *gin.Context) {
+// newTradeResponse maps a trade's row to its API shape.
+func newTradeResponse(r db.ListBacktestTradesRow) tradeResponse {
+	out := tradeResponse{
+		ID:              r.ID,
+		Segment:         r.Segment,
+		Tradingsymbol:   r.Tradingsymbol,
+		Side:            r.Side,
+		EnteredAt:       r.EnteredAt,
+		EntryPricePaise: r.EntryPricePaise,
+		EntryReason:     r.EntryReason,
+		ExitedAt:        r.ExitedAt,
+		ExitPricePaise:  r.ExitPricePaise,
+		ExitReason:      r.ExitReason,
+	}
+	if r.ExitPricePaise != nil {
+		pnl := pnlPaise(strategy.Side(r.Side), r.EntryPricePaise, *r.ExitPricePaise)
+		out.PnLPaise = &pnl
+	}
+	return out
+}
+
+// listTrades returns the trades of a backtest's last finished run, by entry
+// time; none if it has not run or does not exist.
+// GET /api/v1/backtests/:id/trades
+func (h *handler) listTrades(c *gin.Context) {
 	id, ok := idParam(c)
 	if !ok {
 		return
@@ -312,22 +338,14 @@ func (h *handler) listEntries(c *gin.Context) {
 	rows, err := h.queries.ListBacktestTrades(c.Request.Context(), id)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list the entries"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list the trades"})
 		return
 	}
-	out := make([]entryResponse, 0, len(rows))
+	out := make([]tradeResponse, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, entryResponse{
-			ID:            r.ID,
-			Segment:       r.Segment,
-			Tradingsymbol: r.Tradingsymbol,
-			Side:          r.Side,
-			EnteredAt:     r.EnteredAt,
-			PricePaise:    r.EntryPricePaise,
-			Reason:        r.EntryReason,
-		})
+		out = append(out, newTradeResponse(r))
 	}
-	c.JSON(http.StatusOK, gin.H{"entries": out})
+	c.JSON(http.StatusOK, gin.H{"trades": out})
 }
 
 // idParam parses the :id path parameter, answering 400 when it is not a

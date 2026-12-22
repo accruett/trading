@@ -1,7 +1,7 @@
 # Backtests
 
 **Trigger:** the Backtests pages: `GET`, `POST /api/v1/backtests`, `GET`,
-`DELETE /api/v1/backtests/:id`, `POST /api/v1/backtests/:id/run`, `GET /api/v1/backtests/:id/entries`,
+`DELETE /api/v1/backtests/:id`, `POST /api/v1/backtests/:id/run`, `GET /api/v1/backtests/:id/trades`,
 `GET /api/v1/strategies`. **Runs in:** trader.
 
 A backtest is a strategy name, its params, instruments from the
@@ -31,7 +31,7 @@ sequenceDiagram
 
 1. `cmd/trader`: `registerRoutes()` → `newStrategyRegistry()`, `backtest.RegisterRoutes`.
 2. `backtest` handler `listStrategies`, `list`, `create`, `get`, `remove`, `run`,
-   `listEntries`;
+   `listTrades`, which adds each closed trade's P&L per share;
    `parseCreate` holds the checks that need no database. `run` loads the row,
    calls `execute` and answers when it has finished; a second run of the same
    backtest meanwhile gets 409. Leaving the page cancels the run.
@@ -60,7 +60,7 @@ sequenceDiagram
    with the stored one: later days see the official close, that day saw the
    last trade.
 7. UI `pages/backtests`: the list; `backtest-form` creates and duplicates,
-   `backtest-detail` shows one with its entries, loaded again after a run;
+   `backtest-detail` shows one with its trades, loaded again after a run;
    `params.ts` turns saved params into labels.
 
 ## Data
@@ -70,11 +70,11 @@ deletes its trades. Reads `instruments`, `universe_instruments` and `candles`.
 
 ## Gaps
 
-- The route and the page show only the entry of each trade, and no profit or loss.
-- Trades have no quantity, and brokerage, taxes and slippage are not counted.
+- Trades have no quantity, so there is only a P&L per share and no total.
+  Brokerage, taxes and slippage are not counted.
 - A short stays open overnight like a long, though NSE and BSE allow a cash short
   only within the day.
-- The page loads every entry at once, without paging.
+- The page loads every trade at once, without paging.
 - Stored candles from before a stock split or bonus issue may keep their old
   prices, so a trade held across one shows a false profit or loss.
 - An entry or exit at the session's last minute is saved at that price, though it could
