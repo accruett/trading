@@ -44,6 +44,28 @@ func pnlPaise(side strategy.Side, entryPaise, exitPaise int64) int64 {
 	return exitPaise - entryPaise
 }
 
+// stopHit reports whether the 1m candle row reached t's stop: a long's when
+// the price fell to it, a short's when it rose to it. A stop of 0 means none.
+func stopHit(t *trade, row db.Candle) bool {
+	stop := t.entry.StopPaise
+	if stop == 0 {
+		return false
+	}
+	if t.entry.Side == strategy.Short {
+		return row.HighPaise >= stop
+	}
+	return row.LowPaise <= stop
+}
+
+// stopFillPaise is the price t closes at when the 1m candle row hits its stop:
+// the stop itself, or the candle's open when the price had already jumped past it.
+func stopFillPaise(t *trade, row db.Candle) int64 {
+	if t.entry.Side == strategy.Short {
+		return max(t.entry.StopPaise, row.OpenPaise)
+	}
+	return min(t.entry.StopPaise, row.OpenPaise)
+}
+
 // execute runs the saved backtest b and returns when it has finished. ctx
 // ends when the browser closes the request.
 //
@@ -130,6 +152,19 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 					trades = append(trades, t)
 					open[row.InstrumentID] = t
 					delete(entering, row.InstrumentID)
+				}
+
+				// The price reached an open trade's stop in this candle: close the
+				// trade at the stop, or at the open if the price jumped past it.
+				if t, ok := open[row.InstrumentID]; ok && stopHit(t, row) {
+					t.exit = strategy.Signal{
+						InstrumentID: row.InstrumentID,
+						Action:       strategy.Exit,
+						Side:         t.entry.Side,
+						Reason:       "stop loss",
+					}
+					t.exitAt, t.exitPricePaise = row.StartAt, stopFillPaise(t, row)
+					delete(open, row.InstrumentID)
 				}
 
 				// Add the minute to the candle of each timeframe the strategy uses.

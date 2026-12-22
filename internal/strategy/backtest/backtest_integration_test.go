@@ -121,6 +121,7 @@ type spyStrategy struct {
 	seen  map[time.Time]map[int64][]candle.Candle // 15m, by now in UTC, then instrument
 	days  map[time.Time]map[int64][]candle.Candle // 1d, the same way
 	enter map[time.Time][]int64                   // instruments to enter, by now in UTC
+	stop  map[time.Time]int64                     // stop of the entries at now in UTC; none if missing
 	exit  map[time.Time][]int64                   // instruments to exit, the same way
 	asked map[time.Time][]int64                   // instruments Out was asked about, by now in UTC, sorted
 }
@@ -139,7 +140,7 @@ func (s *spyStrategy) In(now time.Time) []strategy.Signal {
 
 	var signals []strategy.Signal
 	for _, id := range s.enter[now.UTC()] {
-		signals = append(signals, strategy.Signal{InstrumentID: id, Action: strategy.Enter, Side: strategy.Short, Reason: "in"})
+		signals = append(signals, strategy.Signal{InstrumentID: id, Action: strategy.Enter, Side: strategy.Short, StopPaise: s.stop[now.UTC()], Reason: "in"})
 	}
 	return signals
 }
@@ -162,7 +163,8 @@ func (s *spyStrategy) Out(now time.Time, instrumentIDs []int64) []strategy.Signa
 // that minute, never later ones. The official 1d candle replaces the built one
 // only once its day is over. An entry opens a trade and an exit closes it,
 // each at the open of the instrument's next 1m candle, the next session's if
-// need be; without one it is dropped. Running again replaces the trades. Out is
+// need be; without one it is dropped. A trade also closes when a candle hits its
+// stop, the one it entered on included. Running again replaces the trades. Out is
 // asked only about instruments with an open trade. A day without 1m
 // candles or in a year without a holiday list is an error and keeps them.
 func TestExecute(t *testing.T) {
@@ -230,7 +232,13 @@ func TestExecute(t *testing.T) {
 			at(4, 9, 17).UTC():  {ids[0], ids[1]},
 			at(4, 9, 20).UTC():  {ids[0]},         // already open: ignored
 			at(7, 9, 16).UTC():  {ids[0], ids[1]}, // both are exiting; the second next trades at 09:17
-			at(7, 15, 30).UTC(): {ids[1]},         // no candle left: dropped
+			at(7, 11, 0).UTC():  {ids[1]},
+			at(7, 13, 0).UTC():  {ids[1]},
+			at(7, 15, 30).UTC(): {ids[1]}, // no candle left: dropped
+		},
+		stop: map[time.Time]int64{
+			at(7, 11, 0).UTC(): 1200, // the 12:35 candle reaches it
+			at(7, 13, 0).UTC(): 1000, // the entry fills past it, at 1225
 		},
 		asked: make(map[time.Time][]int64),
 		exit: map[time.Time][]int64{
@@ -294,6 +302,8 @@ func TestExecute(t *testing.T) {
 			"ZZEXECUTE1 short 04 09:17 1002 in -> 07 09:17 1002 out",
 			"ZZEXECUTE0 short 07 09:16 1001 in", // still open at the end
 			"ZZEXECUTE1 short 07 09:17 1002 in -> 07 10:00 1045 out",
+			"ZZEXECUTE1 short 07 11:00 1105 in -> 07 12:35 1200 stop loss",
+			"ZZEXECUTE1 short 07 13:00 1225 in -> 07 13:00 1225 stop loss",
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: trades = %q, want %q", when, got, want)
@@ -310,8 +320,8 @@ func TestExecute(t *testing.T) {
 		Trades []tradeResponse `json:"trades"`
 	}
 	w := do(http.MethodGet, "trades")
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || len(body.Trades) != 4 {
-		t.Fatalf("list trades: %d %s, want 200 and 4 trades", w.Code, w.Body)
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || len(body.Trades) != 6 {
+		t.Fatalf("list trades: %d %s, want 200 and 6 trades", w.Code, w.Body)
 	}
 	if got := body.Trades[0]; got.Segment != "NSE_EQ" || got.PnLPaise == nil || *got.PnLPaise != 1 { // short, 1002 to 1001
 		t.Errorf("first trade = %+v, want NSE_EQ and a P&L of 1", got)
@@ -321,11 +331,14 @@ func TestExecute(t *testing.T) {
 	}
 
 	for now, want := range map[time.Time][]int64{
-		at(4, 9, 17): nil, // both signals come after Out and fill in the next minute
-		at(4, 9, 18): ids,
-		at(7, 9, 16): ids, // the second's exit from Friday still waits
-		at(7, 10, 0): ids,
-		at(7, 10, 1): {ids[0]},
+		at(4, 9, 17):  nil, // both signals come after Out and fill in the next minute
+		at(4, 9, 18):  ids,
+		at(7, 9, 16):  ids, // the second's exit from Friday still waits
+		at(7, 10, 0):  ids,
+		at(7, 10, 1):  {ids[0]},
+		at(7, 12, 35): ids,
+		at(7, 12, 36): {ids[0]}, // the second was stopped out
+		at(7, 13, 1):  {ids[0]}, // and again, in the candle it entered on
 	} {
 		if got := spy.asked[now.UTC()]; !slices.Equal(got, want) {
 			t.Errorf("Out at %s asked about %v, want %v", now, got, want)

@@ -54,7 +54,11 @@ sequenceDiagram
    at the session's end, or for an instrument that is not trading, waits for that
    candle, over days if need be; one still waiting at the end of the run is dropped.
    An instrument has at most one open trade, which stays open overnight: an entry
-   while one is open and not exiting, and an exit for the other side, are ignored. After the last day, `saveTrades` replaces
+   while one is open and not exiting, and an exit for the other side, are ignored.
+   A trade also closes in the first 1m candle whose low (long) or high (short)
+   reaches the stop its entry carried, the candle it entered on included: at the stop,
+   or at the candle's open if the price had already jumped past it. The strategy is
+   not told, only no longer asked about that trade. After the last day, `saveTrades` replaces
    the backtest's saved trades in one transaction, those still open without an exit, so a run that fails or is
    cancelled leaves the previous ones.
 6. After the day's last minute, `setOfficialDay` replaces the built 1d candle
@@ -78,7 +82,9 @@ deletes its trades. Reads `instruments`, `universe_instruments` and `candles`.
 - The page loads every trade at once, without paging.
 - Stored candles from before a stock split or bonus issue may keep their old
   prices, so a trade held across one shows a false profit or loss.
-- The stop an entry carries is ignored: a trade closes only on an exit signal.
+- An entry that fills past its own stop, after an overnight gap for example, closes
+  at once at the same price and shows a P&L of 0.
+- An entry without a stop runs unprotected, without a warning.
 - A waiting entry is not cancelled when the strategy's reason for it is gone, as
   `Out` is asked only about open trades. It matters for instruments that trade rarely.
 - An exit signal at the end of the last day has no candle to fill at, so its trade

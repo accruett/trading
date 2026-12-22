@@ -31,6 +31,45 @@ func TestExecuteBadRow(t *testing.T) {
 	}
 }
 
+// TestStop: when a 1m candle hits a trade's stop, and at which price the trade
+// then closes.
+func TestStop(t *testing.T) {
+	tests := []struct {
+		name            string
+		side            strategy.Side
+		stop            int64
+		open, high, low int64
+		wantHit         bool
+		wantFill        int64 // only when hit
+	}{
+		{"long above the stop", strategy.Long, 980, 990, 1000, 981, false, 0},
+		{"long touches it", strategy.Long, 980, 990, 1000, 980, true, 980},
+		{"long falls through it", strategy.Long, 980, 990, 1000, 975, true, 980},
+		{"long opens below it", strategy.Long, 980, 950, 990, 940, true, 950},
+		{"long without a stop", strategy.Long, 0, 990, 1000, 975, false, 0},
+		{"short below the stop", strategy.Short, 1020, 1010, 1019, 1000, false, 0},
+		{"short touches it", strategy.Short, 1020, 1010, 1020, 1000, true, 1020},
+		{"short rises through it", strategy.Short, 1020, 1010, 1025, 1000, true, 1020},
+		{"short opens above it", strategy.Short, 1020, 1050, 1060, 1010, true, 1050},
+		{"short without a stop", strategy.Short, 0, 1010, 1025, 1000, false, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tr := &trade{entry: strategy.Signal{Side: tt.side, StopPaise: tt.stop}}
+			row := db.Candle{OpenPaise: tt.open, HighPaise: tt.high, LowPaise: tt.low}
+			if got := stopHit(tr, row); got != tt.wantHit {
+				t.Fatalf("stopHit() = %v, want %v", got, tt.wantHit)
+			}
+			if !tt.wantHit {
+				return
+			}
+			if got := stopFillPaise(tr, row); got != tt.wantFill {
+				t.Errorf("stopFillPaise() = %d, want %d", got, tt.wantFill)
+			}
+		})
+	}
+}
+
 func TestPnLPaise(t *testing.T) {
 	tests := []struct {
 		name        string
