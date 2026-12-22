@@ -87,7 +87,7 @@ erDiagram
 | `candle_syncs` | up to when each instrument and timeframe was synced from the broker | `00014` |
 | `ai_conversations`, `ai_messages` | every Assistant conversation, one row per API message | `00015` |
 | `backtests` | backtests set up by the user: strategy name, params, instruments and dates; rows are never updated | `00016` |
-| `backtest_trades` | the trades of each backtest's last finished run, one row from entry to exit; still open at the end: no exit | `00018` |
+| `backtest_trades` | the trades of each backtest's last finished run, one row from entry to exit; still open at the end: no exit | `00017` |
 
 ## NATS subjects and streams
 
