@@ -92,6 +92,47 @@ func TestInOut(t *testing.T) {
 	}
 }
 
+// TestOncePerCandle: called every minute, a 5m run gives a cross only when its
+// candle closes: not again until the next close, nor the next morning.
+func TestOncePerCandle(t *testing.T) {
+	cache := candle.NewCache()
+	first := time.Date(2026, 11, 25, 15, 5, 0, 0, config.IST)
+	for i, p := range []int64{100, 100, 90, 90, 130} { // crosses above on the 15:25 candle
+		cache.Set(candle.Message{TimeFrame: candle.TF5m, Candle: candle.Candle{
+			InstrumentID: id,
+			StartAt:      first.Add(time.Duration(i) * 5 * time.Minute),
+			ClosePaise:   p,
+		}})
+	}
+	params := macross.Params{Timeframe: candle.TF5m, Fast: 2, Slow: 3, Source: indicator.Close, Direction: strategy.Long}
+	long, err := macross.NewStrategy(params, []int64{id}, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	params.Direction = strategy.Short // exits on the same cross
+	short, err := macross.NewStrategy(params, []int64{id}, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(now time.Time, want int) {
+		t.Helper()
+		if got := len(long.In(now)); got != want {
+			t.Errorf("In(%s) gave %d signals, want %d", now.Format(time.DateTime), got, want)
+		}
+		if got := len(short.Out(now, []int64{id})); got != want {
+			t.Errorf("Out(%s) gave %d signals, want %d", now.Format(time.DateTime), got, want)
+		}
+	}
+
+	check(time.Date(2026, 11, 25, 15, 30, 0, 0, config.IST), 1)
+
+	open := time.Date(2026, 11, 26, 9, 15, 0, 0, config.IST)
+	cache.Set(candle.Message{TimeFrame: candle.TF5m, Candle: candle.Candle{InstrumentID: id, StartAt: open, ClosePaise: 130}})
+	for m := 1; m <= 5; m++ {
+		check(open.Add(time.Duration(m)*time.Minute), 0)
+	}
+}
+
 func TestValidate(t *testing.T) {
 	valid := macross.Params{Fast: 2, Slow: 3, Direction: strategy.Long}
 

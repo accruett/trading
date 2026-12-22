@@ -9,9 +9,13 @@ import (
 )
 
 // crossed reports whether the instrument's fast SMA crossed the slow SMA on
-// the newest closed candle at now: above it for Long, below it for Short. A
-// candle still forming at now is ignored.
+// the newest closed candle at now: above it for Long, below it for Short. It
+// is false unless a candle closes at now's minute, so a cross is not repeated
+// until the next close. A candle still forming at now is ignored.
 func (s *Strategy) crossed(id int64, side strategy.Side, now time.Time) bool {
+	if !candle.ClosesAt(s.params.Timeframe, now) {
+		return false
+	}
 	// One read, so both SMAs end on the same candle; one extra candle in
 	// case the newest is forming and gets dropped.
 	candles := s.cache.Last(s.params.Timeframe, id, max(s.params.Fast, s.params.Slow)+smaCountNeeded)

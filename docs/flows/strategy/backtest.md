@@ -81,7 +81,8 @@ deletes its trades. Reads `instruments`, `universe_instruments` and `candles`.
   not be traded any more. On 1d candles every cross is first seen then.
 - On 1d candles a signal at the last minute uses the last trade as the close. If the
   official close then undoes the cross, the trade stays as it was, and a long can
-  stay open until the next opposite cross.
+  stay open until the next opposite cross. A cross that only the official close
+  makes is missed.
 - A day on which only some instruments have 1m candles runs without a warning.
   The first history sync goes back 60 days for 1m, so older days have none.
 - Deleting a backtest while it runs is allowed; the run then usually fails when it

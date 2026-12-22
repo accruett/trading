@@ -15,7 +15,9 @@ A strategy may be called at any time and is given the current time, so the
 newest candle of a series may still be forming; `candle.Forming` tells. A
 strategy that acts on closed candles only skips a forming one rather than
 always dropping the newest: a closed candle stays the newest until the next
-tick, which for the session's last candle is the next day.
+tick, which for the session's last candle is the next day. Such a strategy also
+decides itself when to act: `candle.ClosesAt` tells whether a candle of its
+timeframe ends at the current minute.
 
 A strategy is registered by name with a `Definition`: a `Factory` that builds
 it from params (JSON), instrument ids and a candle cache, and the `Field`s
@@ -42,15 +44,18 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
    `In` returns an `Enter` signal for each instrument whose fast SMA crossed the
    slow one in `Params.Direction` on the newest closed candle, `Out` an `Exit`
    signal for each of the instruments passed to it, those with an open position,
-   that crossed the other way. Both use `crossed`, which reads
+   that crossed the other way. Both use `crossed`, which finds a cross only in
+   the minute a candle of the run's timeframe closes (`candle.ClosesAt`). It reads
    `max(Fast, Slow)+2` candles from the cache in one call and skips a forming
    newest one.
 
 ## Gaps
 
 - The entry signals of `macross` carry no protective stop.
-- `In` and `Out` return the same cross on every call until the next candle
-  closes.
-- `Out` gives an exit only while the crossing candle is the newest closed one. A
-  caller that misses it gets no exit until the next opposite cross.
+- `In` and `Out` return the same cross on every call within the minute the
+  candle closes.
+- `In` and `Out` give a cross only in that minute. A caller that misses it gets
+  no signal until the next cross.
+- An instrument without a trade for a whole candle keeps its last closed candle as
+  the newest, so an old cross is given again at the next close.
 - Only a backtest runs a strategy: there is no runner or engine wiring yet.

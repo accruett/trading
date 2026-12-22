@@ -170,3 +170,36 @@ func TestBuildFromTickNextSession(t *testing.T) {
 		{InstrumentID: 1, StartAt: ist(0, 0, 0).AddDate(0, 0, 1), OpenPaise: 120, HighPaise: 130, LowPaise: 120, ClosePaise: 130, Volume: 30},
 	})
 }
+
+// 2026-11-25 is a Wednesday with a normal 09:15-15:30 session; 2026-11-28 a Saturday.
+func TestClosesAt(t *testing.T) {
+	at := func(day, h, m, s int) time.Time { return time.Date(2026, 11, day, h, m, s, 0, config.IST) }
+	for name, tc := range map[string]struct {
+		tf   candle.TimeFrame
+		now  time.Time
+		want bool
+	}{
+		"1m at its end":                  {candle.TF1m, at(25, 9, 16, 0), true},
+		"1m at the open":                 {candle.TF1m, at(25, 9, 15, 0), false},
+		"5m at the open":                 {candle.TF5m, at(25, 9, 15, 0), false},
+		"5m inside the first candle":     {candle.TF5m, at(25, 9, 16, 0), false},
+		"5m at the first candle's end":   {candle.TF5m, at(25, 9, 20, 0), true},
+		"5m later in the closing minute": {candle.TF5m, at(25, 9, 20, 59), true},
+		"5m a minute after the end":      {candle.TF5m, at(25, 9, 21, 0), false},
+		"5m at the close":                {candle.TF5m, at(25, 15, 30, 0), true},
+		"5m after the close":             {candle.TF5m, at(25, 15, 35, 0), false},
+		"15m at its end":                 {candle.TF15m, at(25, 9, 30, 0), true},
+		"15m inside":                     {candle.TF15m, at(25, 9, 35, 0), false},
+		"1h counts from the open":        {candle.TF1h, at(25, 10, 15, 0), true},
+		"1h on the clock hour":           {candle.TF1h, at(25, 10, 0, 0), false},
+		"last 1h, cut by the close":      {candle.TF1h, at(25, 15, 30, 0), true},
+		"1d during the session":          {candle.TF1d, at(25, 15, 29, 0), false},
+		"1d at the close":                {candle.TF1d, at(25, 15, 30, 0), true},
+		"no session":                     {candle.TF5m, at(28, 9, 20, 0), false},
+		"now in UTC":                     {candle.TF1h, at(25, 10, 15, 0).UTC(), true},
+	} {
+		if got := candle.ClosesAt(tc.tf, tc.now); got != tc.want {
+			t.Errorf("%s: ClosesAt = %v, want %v", name, got, tc.want)
+		}
+	}
+}

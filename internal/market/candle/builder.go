@@ -175,6 +175,22 @@ func bucketEnd(s calendar.Session, start time.Time, tf TimeFrame) time.Time {
 	return end
 }
 
+// ClosesAt reports whether a candle of timeframe tf ends at now's minute, in
+// the session of now's date.
+func ClosesAt(tf TimeFrame, now time.Time) bool {
+	s, ok := calendar.SessionOn(now)
+	if !ok {
+		return false
+	}
+
+	end := now.Truncate(time.Minute)
+	lastMinute := end.Add(-time.Minute) // the last minute inside a candle ending now
+	if lastMinute.Before(s.OpenAt) || end.After(s.CloseAt) {
+		return false
+	}
+	return bucketEnd(s, bucketStart(s, lastMinute, tf), tf).Equal(end)
+}
+
 func buildNewCandle(t ticker.Tick, m time.Time) Candle {
 	p := t.LTPPaise
 	return Candle{
