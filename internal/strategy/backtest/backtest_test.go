@@ -19,7 +19,7 @@ func TestExecuteBadRow(t *testing.T) {
 	}{
 		{"strategy gone", "gone", `{}`, `unknown strategy "gone"`},
 		{"params the strategy rejects", "macross", `{"Fast": 9, "Slow": 21}`, "direction must be long or short"},
-		{"missing param", "macross", `{"Fast": 9, "Slow": 21, "Direction": "long"}`, "Timeframe is missing"},
+		{"missing param", "macross", `{"Fast": 9, "Slow": 21, "Direction": "long", "StopPercent": 2}`, "Timeframe is missing"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -35,7 +35,7 @@ func cacheWith(closes ...int64) *candle.Cache {
 }
 
 // TestInOut: a cross in the run's direction enters, the opposite one exits
-// that same side.
+// that same side. An entry carries its stop, 10% from the newest close.
 func TestInOut(t *testing.T) {
 	// With fast 2 and slow 3, on the 10:04 candle:
 	// up:   fast 90 < slow 93.3 on 10:03, then fast 110 > slow 103.3.
@@ -43,8 +43,8 @@ func TestInOut(t *testing.T) {
 	up := []int64{100, 100, 90, 90, 130}
 	down := []int64{100, 100, 110, 110, 70}
 	closed := at(5, 0) // the 10:04 candle has ended
-	enter := func(side strategy.Side) []strategy.Signal {
-		return []strategy.Signal{{InstrumentID: id, Action: strategy.Enter, Side: side, Reason: "SMA cross"}}
+	enter := func(side strategy.Side, stop int64) []strategy.Signal {
+		return []strategy.Signal{{InstrumentID: id, Action: strategy.Enter, Side: side, StopPaise: stop, Reason: "SMA cross"}}
 	}
 	exit := func(side strategy.Side) []strategy.Signal {
 		return []strategy.Signal{{InstrumentID: id, Action: strategy.Exit, Side: side, Reason: "opposite SMA cross"}}
@@ -58,25 +58,26 @@ func TestInOut(t *testing.T) {
 		wantIn    []strategy.Signal
 		wantOut   []strategy.Signal
 	}{
-		{"long enters on cross above", up, strategy.Long, closed, enter(strategy.Long), nil},
-		{"short enters on cross below", down, strategy.Short, closed, enter(strategy.Short), nil},
+		{"long enters on cross above", up, strategy.Long, closed, enter(strategy.Long, 117), nil},
+		{"short enters on cross below", down, strategy.Short, closed, enter(strategy.Short, 77), nil},
 		{"long exits on cross below", down, strategy.Long, closed, nil, exit(strategy.Long)},
 		{"short exits on cross above", up, strategy.Short, closed, nil, exit(strategy.Short)},
 		{"no cross", []int64{100, 100, 100, 100, 100}, strategy.Long, closed, nil, nil},
 		{"entry cross on forming candle ignored", up, strategy.Long, at(4, 30), nil, nil},
 		{"exit cross on forming candle ignored", down, strategy.Long, at(4, 30), nil, nil},
-		{"closed newest candle with no newer tick", up, strategy.Long, at(30, 0), enter(strategy.Long), nil},
+		{"closed newest candle with no newer tick", up, strategy.Long, at(30, 0), enter(strategy.Long, 117), nil},
 		{"too few candles", up[2:], strategy.Long, closed, nil, nil},
 		{"no candles", nil, strategy.Long, closed, nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, err := macross.NewStrategy(macross.Params{
-				Timeframe: candle.TF1m,
-				Fast:      2,
-				Slow:      3,
-				Source:    indicator.Close,
-				Direction: tt.direction,
+				Timeframe:   candle.TF1m,
+				Fast:        2,
+				Slow:        3,
+				Source:      indicator.Close,
+				Direction:   tt.direction,
+				StopPercent: 10,
 			}, []int64{id}, cacheWith(tt.closes...))
 			if err != nil {
 				t.Fatalf("NewStrategy() error = %v", err)
@@ -92,6 +93,26 @@ func TestInOut(t *testing.T) {
 	}
 }
 
+// TestStopFromClose: the stop is measured from the close, also when the SMAs
+// read another price.
+func TestStopFromClose(t *testing.T) {
+	cache := candle.NewCache()
+	for i, open := range []int64{100, 100, 90, 90, 130} { // the opens cross above on the last one
+		cache.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{
+			InstrumentID: id, StartAt: at(i, 0), OpenPaise: open, ClosePaise: 1000,
+		}})
+	}
+	s, err := macross.NewStrategy(macross.Params{
+		Timeframe: candle.TF1m, Fast: 2, Slow: 3, Source: indicator.Open, Direction: strategy.Long, StopPercent: 2,
+	}, []int64{id}, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.In(at(5, 0)); len(got) != 1 || got[0].StopPaise != 980 {
+		t.Errorf("In() = %v; want one signal with a stop of 980", got)
+	}
+}
+
 // TestOncePerCandle: called every minute, a 5m run gives a cross only when its
 // candle closes: not again until the next close, nor the next morning.
 func TestOncePerCandle(t *testing.T) {
@@ -104,7 +125,7 @@ func TestOncePerCandle(t *testing.T) {
 			ClosePaise:   p,
 		}})
 	}
-	params := macross.Params{Timeframe: candle.TF5m, Fast: 2, Slow: 3, Source: indicator.Close, Direction: strategy.Long}
+	params := macross.Params{Timeframe: candle.TF5m, Fast: 2, Slow: 3, Source: indicator.Close, Direction: strategy.Long, StopPercent: 2}
 	long, err := macross.NewStrategy(params, []int64{id}, cache)
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +155,7 @@ func TestOncePerCandle(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
-	valid := macross.Params{Fast: 2, Slow: 3, Direction: strategy.Long}
+	valid := macross.Params{Fast: 2, Slow: 3, Direction: strategy.Long, StopPercent: 2}
 
 	tests := []struct {
 		name    string
@@ -150,6 +171,10 @@ func TestValidate(t *testing.T) {
 		{"unknown source", func(p *macross.Params) { p.Source = 99 }, true},
 		{"negative source", func(p *macross.Params) { p.Source = -1 }, true},
 		{"unknown direction", func(p *macross.Params) { p.Direction = "sideways" }, true},
+		{"no stop", func(p *macross.Params) { p.StopPercent = 0 }, true},
+		{"smallest stop", func(p *macross.Params) { p.StopPercent = 1 }, false},
+		{"largest stop", func(p *macross.Params) { p.StopPercent = 50 }, false},
+		{"stop too large", func(p *macross.Params) { p.StopPercent = 51 }, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -163,7 +188,7 @@ func TestValidate(t *testing.T) {
 }
 
 func TestNewStrategyRejectsInvalidParams(t *testing.T) {
-	s, err := macross.NewStrategy(macross.Params{Fast: 3, Slow: 2, Direction: strategy.Long}, []int64{id}, candle.NewCache())
+	s, err := macross.NewStrategy(macross.Params{Fast: 3, Slow: 2, Direction: strategy.Long, StopPercent: 2}, []int64{id}, candle.NewCache())
 	if err == nil || s != nil {
 		t.Errorf("NewStrategy() = %v, %v; want nil and an error", s, err)
 	}
@@ -171,11 +196,12 @@ func TestNewStrategyRejectsInvalidParams(t *testing.T) {
 
 func TestFactory(t *testing.T) {
 	valid := macross.Params{
-		Timeframe: candle.TF1m,
-		Fast:      2,
-		Slow:      3,
-		Source:    indicator.Close,
-		Direction: strategy.Long,
+		Timeframe:   candle.TF1m,
+		Fast:        2,
+		Slow:        3,
+		Source:      indicator.Close,
+		Direction:   strategy.Long,
+		StopPercent: 2,
 	}
 	invalid := valid
 	invalid.Slow = valid.Fast
@@ -205,7 +231,7 @@ func TestFactory(t *testing.T) {
 // TestOutInstruments: Out checks the instruments it is asked about, not all of
 // the strategy's.
 func TestOutInstruments(t *testing.T) {
-	params := macross.Params{Timeframe: candle.TF1m, Fast: 2, Slow: 3, Source: indicator.Close, Direction: strategy.Long}
+	params := macross.Params{Timeframe: candle.TF1m, Fast: 2, Slow: 3, Source: indicator.Close, Direction: strategy.Long, StopPercent: 2}
 	crossBelow := cacheWith(100, 100, 110, 110, 70)
 	s, err := macross.NewStrategy(params, []int64{id}, crossBelow)
 	if err != nil {
@@ -229,6 +255,7 @@ func TestFactoryInstruments(t *testing.T) {
 		"Slow":          3,
 		"Source":        indicator.Close,
 		"Direction":     strategy.Long,
+		"StopPercent":   2,
 	})
 	crossAbove := cacheWith(100, 100, 90, 90, 130)
 
@@ -283,7 +310,7 @@ func mustJSON(t *testing.T, v any) json.RawMessage {
 // TestGetBackdatedCandleCount: the longer SMA plus two, in the run's own
 // timeframe only.
 func TestGetBackdatedCandleCount(t *testing.T) {
-	params := macross.Params{Timeframe: candle.TF1m, Fast: 2, Slow: 3, Source: indicator.Close, Direction: strategy.Long}
+	params := macross.Params{Timeframe: candle.TF1m, Fast: 2, Slow: 3, Source: indicator.Close, Direction: strategy.Long, StopPercent: 2}
 	s, err := macross.NewStrategy(params, []int64{id}, candle.NewCache())
 	if err != nil {
 		t.Fatal(err)

@@ -17,11 +17,12 @@ const smaCountNeeded int = 2
 
 // Params configure one macross run.
 type Params struct {
-	Timeframe candle.TimeFrame
-	Fast      int // fast SMA length, in candles
-	Slow      int // slow SMA length, in candles
-	Source    indicator.Source
-	Direction strategy.Side
+	Timeframe   candle.TimeFrame
+	Fast        int // fast SMA length, in candles
+	Slow        int // slow SMA length, in candles
+	Source      indicator.Source
+	Direction   strategy.Side
+	StopPercent int // protective stop, in percent away from the price at the signal
 }
 
 // Strategy is a moving average crossover over the cached candles of its
@@ -33,7 +34,8 @@ type Strategy struct {
 }
 
 // Validate reports whether p describes a runnable macross: Fast at least 1,
-// Slow longer than Fast, Direction Long or Short, and a known Source.
+// Slow longer than Fast, Direction Long or Short, a known Source, and
+// StopPercent from 1 to 50.
 func (p Params) Validate() error {
 	switch {
 	case p.Fast < 1:
@@ -44,6 +46,8 @@ func (p Params) Validate() error {
 		return errors.New("direction must be long or short")
 	case p.Source < indicator.Open || p.Source > indicator.OHLC4:
 		return errors.New("source is not a known price")
+	case p.StopPercent < 1 || p.StopPercent > 50:
+		return errors.New("stop must be between 1 and 50 percent")
 	}
 	return nil
 }
@@ -92,6 +96,7 @@ var Definition = strategy.Definition{
 			{Value: strategy.Long, Label: "Long"},
 			{Value: strategy.Short, Label: "Short"},
 		}},
+		{Name: "StopPercent", Label: "Stop loss %", Type: strategy.Number, Default: 2},
 	},
 }
 

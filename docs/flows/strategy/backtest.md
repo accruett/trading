@@ -78,6 +78,7 @@ deletes its trades. Reads `instruments`, `universe_instruments` and `candles`.
 - The page loads every trade at once, without paging.
 - Stored candles from before a stock split or bonus issue may keep their old
   prices, so a trade held across one shows a false profit or loss.
+- The stop an entry carries is ignored: a trade closes only on an exit signal.
 - A waiting entry is not cancelled when the strategy's reason for it is gone, as
   `Out` is asked only about open trades. It matters for instruments that trade rarely.
 - An exit signal at the end of the last day has no candle to fill at, so its trade

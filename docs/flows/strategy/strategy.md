@@ -39,10 +39,12 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
 4. `macross.Definition`: the sample strategy's factory and form fields.
    `macross.NewStrategy` builds it; `Params.Validate`
    rejects a fast length below 1, a slow length not longer than fast, a
-   direction other than Long or Short, and an unknown source.
+   direction other than Long or Short, an unknown source, and a stop outside
+   1 to 50 percent.
 5. `macross.Strategy.In` and `Out`: the sample strategy's entries and exits.
    `In` returns an `Enter` signal for each instrument whose fast SMA crossed the
-   slow one in `Params.Direction` on the newest closed candle, `Out` an `Exit`
+   slow one in `Params.Direction` on the newest closed candle, with a stop
+   `Params.StopPercent` away from the newest close; `Out` returns an `Exit`
    signal for each of the instruments passed to it, those with an open position,
    that crossed the other way. Both use `crossed`, which finds a cross only in
    the minute a candle of the run's timeframe closes (`candle.ClosesAt`). It reads
@@ -51,7 +53,8 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
 
 ## Gaps
 
-- The entry signals of `macross` carry no protective stop.
+- The stop of `macross` is measured from the close at the signal, not from the price
+  the entry fills at, and is not rounded to the tick size. It takes whole percents only.
 - `In` and `Out` return the same cross on every call within the minute the
   candle closes.
 - `In` and `Out` give a cross only in that minute. A caller that misses it gets

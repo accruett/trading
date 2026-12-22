@@ -114,7 +114,7 @@ func TestBacktests(t *testing.T) {
 	// A row saved before the strategy gained a param: the page is told why.
 	var oldID int64
 	if err := pool.QueryRow(ctx, `INSERT INTO backtests (strategy, params, instrument_ids, from_date, to_date)
-		VALUES ('macross', '{"Timeframe": "5m", "Fast": 9, "Slow": 21, "Direction": "long"}', $1, '2026-12-01', '2026-12-01')
+		VALUES ('macross', '{"Timeframe": "5m", "Fast": 9, "Slow": 21, "Direction": "long", "StopPercent": 2}', $1, '2026-12-01', '2026-12-01')
 		RETURNING id`, []int64{instrumentID}).Scan(&oldID); err != nil {
 		t.Fatalf("insert old backtest: %v", err)
 	}

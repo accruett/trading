@@ -17,7 +17,7 @@ import (
 
 const validBody = `{
 	"strategy": "macross",
-	"params": {"Timeframe": "5m", "Fast": 9, "Slow": 21, "Source": 3, "Direction": "long"},
+	"params": {"Timeframe": "5m", "Fast": 9, "Slow": 21, "Source": 3, "Direction": "long", "StopPercent": 2},
 	"instrument_ids": [1],
 	"from_date": "2026-12-01",
 	"to_date": "2026-12-12"
