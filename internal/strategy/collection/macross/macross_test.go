@@ -41,21 +41,24 @@ func TestIn(t *testing.T) {
 	up := []int64{100, 100, 90, 90, 130}
 	down := []int64{100, 100, 110, 110, 70}
 	closed := at(5, 0) // the 10:04 candle has ended
+	enter := func(side strategy.Side) []strategy.Signal {
+		return []strategy.Signal{{InstrumentID: id, Action: strategy.Enter, Side: side, Reason: "SMA cross"}}
+	}
 
 	tests := []struct {
 		name      string
 		closes    []int64
 		direction strategy.Side
 		now       time.Time
-		want      []int64
+		want      []strategy.Signal
 	}{
-		{"long on cross above", up, strategy.Long, closed, []int64{id}},
-		{"short on cross below", down, strategy.Short, closed, []int64{id}},
+		{"long on cross above", up, strategy.Long, closed, enter(strategy.Long)},
+		{"short on cross below", down, strategy.Short, closed, enter(strategy.Short)},
 		{"long ignores cross below", down, strategy.Long, closed, nil},
 		{"short ignores cross above", up, strategy.Short, closed, nil},
 		{"no cross", []int64{100, 100, 100, 100, 100}, strategy.Long, closed, nil},
 		{"cross on forming candle ignored", up, strategy.Long, at(4, 30), nil},
-		{"closed newest candle with no newer tick", up, strategy.Long, at(30, 0), []int64{id}},
+		{"closed newest candle with no newer tick", up, strategy.Long, at(30, 0), enter(strategy.Long)},
 		{"too few candles", up[2:], strategy.Long, closed, nil},
 		{"no candles", nil, strategy.Long, closed, nil},
 	}
@@ -165,8 +168,8 @@ func TestFactoryInstruments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Factory() error = %v", err)
 	}
-	if got, want := s.In(at(5, 0)), []int64{id}; !slices.Equal(got, want) {
-		t.Errorf("In() = %v; want %v", got, want)
+	if got := s.In(at(5, 0)); len(got) != 1 || got[0].InstrumentID != id {
+		t.Errorf("In() = %v; want one signal, for instrument %d", got, id)
 	}
 }
 

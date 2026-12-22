@@ -50,7 +50,7 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 	if err != nil {
 		return err
 	}
-	backtest.RegisterRoutes(authed, queries, strategyRegistry)
+	backtest.RegisterRoutes(authed, pool, strategyRegistry)
 	logins := brokerLogins()
 	accounts := account.NewStore(pool, cfg.SecretsKey.Key())
 	account.RegisterRoutes(authed, accounts, slices.Sorted(maps.Keys(logins)))

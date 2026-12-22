@@ -9,6 +9,43 @@ import (
 	"context"
 )
 
+// iteratorForInsertBacktestEntries implements pgx.CopyFromSource.
+type iteratorForInsertBacktestEntries struct {
+	rows                 []InsertBacktestEntriesParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForInsertBacktestEntries) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForInsertBacktestEntries) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].BacktestID,
+		r.rows[0].InstrumentID,
+		r.rows[0].Side,
+		r.rows[0].EnteredAt,
+		r.rows[0].PricePaise,
+		r.rows[0].Reason,
+	}, nil
+}
+
+func (r iteratorForInsertBacktestEntries) Err() error {
+	return nil
+}
+
+func (q *Queries) InsertBacktestEntries(ctx context.Context, arg []InsertBacktestEntriesParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"backtest_entries"}, []string{"backtest_id", "instrument_id", "side", "entered_at", "price_paise", "reason"}, &iteratorForInsertBacktestEntries{rows: arg})
+}
+
 // iteratorForInsertBrokerInstruments implements pgx.CopyFromSource.
 type iteratorForInsertBrokerInstruments struct {
 	rows                 []InsertBrokerInstrumentsParams

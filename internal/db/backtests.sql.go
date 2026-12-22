@@ -58,6 +58,15 @@ func (q *Queries) DeleteBacktest(ctx context.Context, id int64) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const deleteBacktestEntries = `-- name: DeleteBacktestEntries :exec
+DELETE FROM backtest_entries WHERE backtest_id = $1
+`
+
+func (q *Queries) DeleteBacktestEntries(ctx context.Context, backtestID int64) error {
+	_, err := q.db.Exec(ctx, deleteBacktestEntries, backtestID)
+	return err
+}
+
 const getBacktest = `-- name: GetBacktest :one
 SELECT id, strategy, params, instrument_ids, from_date, to_date, created_at FROM backtests WHERE id = $1
 `
@@ -75,6 +84,15 @@ func (q *Queries) GetBacktest(ctx context.Context, id int64) (Backtest, error) {
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+type InsertBacktestEntriesParams struct {
+	BacktestID   int64
+	InstrumentID int64
+	Side         string
+	EnteredAt    time.Time
+	PricePaise   int64
+	Reason       string
 }
 
 const listBacktests = `-- name: ListBacktests :many

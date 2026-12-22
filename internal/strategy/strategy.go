@@ -1,5 +1,5 @@
 // Package strategy defines what a trading strategy is: it reads candles and
-// says which instruments to enter; exits and positions are not part of it yet.
+// gives entry signals; exits and positions are not part of it yet.
 // The runner may call a strategy at any time and passes the current time, so
 // the newest candle of a series may still be forming; candle.Forming tells. A
 // strategy never places orders, reads the clock itself or touches the
@@ -14,8 +14,8 @@ import (
 
 // Strategy is one trading strategy.
 type Strategy interface {
-	// In returns the instruments to enter at now.
-	In(now time.Time) []int64
+	// In returns the entry signals at now.
+	In(now time.Time) []Signal
 	// GetBackdatedCandleCount returns how many closed candles the strategy
 	// needs, per timeframe, before it can give its first signal.
 	GetBackdatedCandleCount() map[candle.TimeFrame]int

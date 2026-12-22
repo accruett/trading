@@ -47,22 +47,34 @@ sequenceDiagram
    as the time, so a bigger candle forms as it does live and nothing later is
    visible. A trading day without any 1m candle, or a year without a
    holiday list, stops the run with an error.
-5. After the day's last minute, `setOfficialDay` replaces the built 1d candle
+5. Each entry signal is kept with the time of that call and the instrument's
+   newest 1m close of the day as its price; one for an instrument that has not
+   traded yet that day is dropped. After the last day, `saveEntries` replaces
+   the backtest's saved entries in one transaction, so a run that fails or is
+   cancelled leaves the previous ones.
+6. After the day's last minute, `setOfficialDay` replaces the built 1d candle
    with the stored one: later days see the official close, that day saw the
    last trade.
-6. UI `pages/backtests`: the list; `backtest-form` creates and duplicates,
+7. UI `pages/backtests`: the list; `backtest-form` creates and duplicates,
    `backtest-detail` shows one; `params.ts` turns saved params into labels.
 
 ## Data
 
-Reads and writes `backtests`; reads `universe_instruments` and `candles`.
+Reads and writes `backtests`; writes `backtest_entries`, which deleting a
+backtest also deletes; reads `universe_instruments` and `candles`.
 
 ## Gaps
 
-- A run calls the strategy but drops its entries: the Run button answers "not
-  built yet" and there are no results.
+- Entries are saved but no route or page shows them. There are no exits, so no
+  profit or loss.
+- The sample strategy repeats a signal every minute until its next candle
+  closes, and each repeat is saved as an entry.
+- An entry at the session's last minute is saved at that price, though it could
+  not be traded any more. On 1d candles every cross is first seen then.
 - A day on which only some instruments have 1m candles runs without a warning.
   The first history sync goes back 60 days for 1m, so older days have none.
+- Deleting a backtest while it runs is allowed; the run then usually fails when it
+  saves its entries.
 - Jumping through browser history from one backtest straight to another keeps
   showing the first; the page reads its id once.
 - Stopping trader does not cancel a running backtest: shutdown waits for it up

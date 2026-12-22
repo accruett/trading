@@ -13,3 +13,10 @@ SELECT * FROM backtests WHERE id = $1;
 -- name: DeleteBacktest :execrows
 -- 0 rows means there is no such backtest.
 DELETE FROM backtests WHERE id = $1;
+
+-- name: InsertBacktestEntries :copyfrom
+INSERT INTO backtest_entries (backtest_id, instrument_id, side, entered_at, price_paise, reason)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: DeleteBacktestEntries :exec
+DELETE FROM backtest_entries WHERE backtest_id = $1;

@@ -55,7 +55,7 @@ func TestBacktests(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	RegisterRoutes(r.Group("/api/v1"), db.New(pool), newRegistry(t))
+	RegisterRoutes(r.Group("/api/v1"), pool, newRegistry(t))
 	do := func(method, path, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequestWithContext(ctx, method, path, strings.NewReader(body)))

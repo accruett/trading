@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/market/calendar"
@@ -21,6 +22,7 @@ import (
 
 // handler serves the saved backtests and the strategies they can use.
 type handler struct {
+	pool             *pgxpool.Pool
 	queries          *db.Queries
 	strategyRegistry *strategy.Registry
 	running          sync.Map // ids of the backtests running now
@@ -28,8 +30,8 @@ type handler struct {
 
 // RegisterRoutes adds the backtest endpoints to a group that is behind
 // auth.RequireUser.
-func RegisterRoutes(authed *gin.RouterGroup, queries *db.Queries, strategyRegistry *strategy.Registry) {
-	h := &handler{queries: queries, strategyRegistry: strategyRegistry}
+func RegisterRoutes(authed *gin.RouterGroup, pool *pgxpool.Pool, strategyRegistry *strategy.Registry) {
+	h := &handler{pool: pool, queries: db.New(pool), strategyRegistry: strategyRegistry}
 	authed.GET("/strategies", h.listStrategies)
 	authed.GET("/backtests", h.list)
 	authed.POST("/backtests", h.create)
@@ -277,8 +279,6 @@ func (h *handler) run(c *gin.Context) {
 
 	err = h.execute(ctx, row)
 	switch {
-	case errors.Is(err, errNotBuilt):
-		c.JSON(http.StatusNotImplemented, gin.H{"error": errNotBuilt.Error()})
 	case errors.Is(err, errCannotRun):
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
 	case err != nil:

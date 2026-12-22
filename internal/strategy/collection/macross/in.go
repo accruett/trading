@@ -8,10 +8,10 @@ import (
 	"github.com/accruett/trading/internal/strategy/indicator"
 )
 
-// In returns the instruments whose fast SMA crossed the slow SMA on the
-// newest closed candle at now, in Params.Direction: above it for Long, below
-// it for Short. A candle still forming at now is ignored.
-func (s *Strategy) In(now time.Time) (result []int64) {
+// In returns an entry signal for each instrument whose fast SMA crossed the
+// slow SMA on the newest closed candle at now, in Params.Direction: above it
+// for Long, below it for Short. A candle still forming at now is ignored.
+func (s *Strategy) In(now time.Time) (result []strategy.Signal) {
 	for _, id := range s.instrumentIDs {
 		// One read, so both SMAs end on the same candle; one extra candle in
 		// case the newest is forming and gets dropped.
@@ -29,16 +29,23 @@ func (s *Strategy) In(now time.Time) (result []int64) {
 		fastPrev, fastNow := fastSMA[len(fastSMA)-2], fastSMA[len(fastSMA)-1]
 		slowPrev, slowNow := slowSMA[len(slowSMA)-2], slowSMA[len(slowSMA)-1]
 
+		var crossed bool
 		switch s.params.Direction {
 		case strategy.Long:
-			if fastPrev <= slowPrev && fastNow > slowNow {
-				result = append(result, id)
-			}
+			crossed = fastPrev <= slowPrev && fastNow > slowNow
 		case strategy.Short:
-			if fastPrev >= slowPrev && fastNow < slowNow {
-				result = append(result, id)
-			}
+			crossed = fastPrev >= slowPrev && fastNow < slowNow
 		}
+		if !crossed {
+			continue
+		}
+
+		result = append(result, strategy.Signal{
+			InstrumentID: id,
+			Action:       strategy.Enter,
+			Side:         s.params.Direction,
+			Reason:       "SMA cross",
+		})
 	}
 
 	return result

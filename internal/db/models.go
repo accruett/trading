@@ -39,6 +39,16 @@ type Backtest struct {
 	CreatedAt     time.Time
 }
 
+type BacktestEntry struct {
+	ID           int64
+	BacktestID   int64
+	InstrumentID int64
+	Side         string
+	EnteredAt    time.Time
+	PricePaise   int64
+	Reason       string
+}
+
 type BrokerAccount struct {
 	ID           int64
 	UserID       int64

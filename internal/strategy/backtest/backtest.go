@@ -1,7 +1,7 @@
 // Package backtest serves the API for backtests: it lists the strategies one
 // can use, saves a backtest's settings (strategy, params, instruments and
-// days) and starts a run, which replays the stored 1m candles to the strategy
-// minute by minute. Its entries are not saved yet.
+// days) and runs it, which replays the stored 1m candles to the strategy
+// minute by minute and saves its entries.
 package backtest
 
 import (
@@ -10,17 +10,24 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/market/calendar"
 	"github.com/accruett/trading/internal/market/candle"
+	"github.com/accruett/trading/internal/strategy"
 )
-
-// errNotBuilt is what execute returns until it saves the strategy's entries.
-var errNotBuilt = errors.New("running a backtest is not built yet")
 
 // errCannotRun marks an execute error whose reason the user can act on, so run
 // sends its text to the page.
 var errCannotRun = errors.New("this backtest cannot run")
+
+// entry is one entry signal of a run, with when it came and the price then.
+type entry struct {
+	signal     strategy.Signal
+	at         time.Time
+	pricePaise int64
+}
 
 // execute runs the saved backtest b and returns when it has finished. ctx
 // ends when the browser closes the request.
@@ -37,6 +44,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 		return err
 	}
 
+	var entries []entry
 	lastDay := calendar.DayStart(b.ToDate)
 	for day := calendar.DayStart(b.FromDate); !day.After(lastDay); day = day.AddDate(0, 0, 1) {
 		if err := ctx.Err(); err != nil {
@@ -65,14 +73,25 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 			return fmt.Errorf("%w: no 1m candles on %s", errCannotRun, day.Format(time.DateOnly))
 		}
 
-		next := 0 // first row not replayed yet
+		lastPrice := make(map[int64]int64) // newest 1m close of the day, by instrument
+		next := 0                          // first row not replayed yet
 		for minute := session.OpenAt; minute.Before(session.CloseAt); minute = minute.Add(time.Minute) {
+			// loop on rows for each each instrument upto `minute`
 			for ; next < len(rows) && !rows[next].StartAt.After(minute); next++ {
+				lastPrice[rows[next].InstrumentID] = rows[next].ClosePaise
 				for tf := range tfs {
 					cache.AddMinute(session, tf, toCandle(rows[next]))
 				}
 			}
-			s.In(minute.Add(time.Minute)) // the minute's candles are complete only at its end
+
+			now := minute.Add(time.Minute) // the minute's candles are complete only at its end
+			for _, signal := range s.In(now) {
+				price, ok := lastPrice[signal.InstrumentID]
+				if !ok { // not traded yet today
+					continue
+				}
+				entries = append(entries, entry{signal: signal, at: now, pricePaise: price})
+			}
 		}
 
 		if _, ok := tfs[candle.TF1d]; ok {
@@ -82,7 +101,31 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 		}
 	}
 
-	return errNotBuilt
+	return h.saveEntries(ctx, b.ID, entries)
+}
+
+// saveEntries replaces the saved entries of a backtest with entries.
+func (h *handler) saveEntries(ctx context.Context, backtestID int64, entries []entry) error {
+	rows := make([]db.InsertBacktestEntriesParams, 0, len(entries))
+	for _, e := range entries {
+		rows = append(rows, db.InsertBacktestEntriesParams{
+			BacktestID:   backtestID,
+			InstrumentID: e.signal.InstrumentID,
+			Side:         string(e.signal.Side),
+			EnteredAt:    e.at,
+			PricePaise:   e.pricePaise,
+			Reason:       e.signal.Reason,
+		})
+	}
+
+	return pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if err := q.DeleteBacktestEntries(ctx, backtestID); err != nil {
+			return err
+		}
+		_, err := q.InsertBacktestEntries(ctx, rows)
+		return err
+	})
 }
 
 func warmUpCache(ctx context.Context, queries *db.Queries, cache *candle.Cache, tfs map[candle.TimeFrame]int, b db.Backtest) error {

@@ -40,14 +40,13 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
    direction other than Long or Short, and an unknown source.
 5. `macross.Strategy.In`: the sample strategy's entries. It reads
    `max(Fast, Slow)+2` candles per instrument from the candle cache it was
-   built with in one call, skips a forming newest candle, and returns the instruments
-   whose fast SMA crossed the slow one on the newest closed candle in
+   built with in one call, skips a forming newest candle, and returns an `Enter`
+   signal for each instrument whose fast SMA crossed the slow one on the newest closed candle in
    `Params.Direction`.
 
 ## Gaps
 
-- `macross.Strategy.Out` (exits) is empty, and `In` returns instrument ids, not
-  `Signal`s.
+- `macross.Strategy.Out` (exits) is empty, and the signals of `In` carry no
+  protective stop.
 - `In` returns the same cross on every call until the next candle closes.
-- Only a backtest runs a strategy, and it drops the entries: there is no runner
-  or engine wiring yet.
+- Only a backtest runs a strategy: there is no runner or engine wiring yet.

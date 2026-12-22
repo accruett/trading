@@ -22,7 +22,7 @@ How each feature works: [flows/](flows/README.md).
                  ┌──────────────────────────────┐   │   ┌──────────────────────────────┐    │
                  │ Postgres 17 + TimescaleDB    │◀──┴───┤ trader                       ├────┘
                  │ (docker container)           │       │  Gin API /api/v1 + Angular UI│
-                 └──────────────────────────────┘       │  backtests (planned)         │
+                 └──────────────────────────────┘       │  backtests                   │
                                                         │  owns migrations             │
                                                         │  /healthz /readyz  :8080     │
                                                         └──────────────────────────────┘
@@ -33,7 +33,7 @@ How each feature works: [flows/](flows/README.md).
 | `natsd` | NATS server with JetStream (`:4222`, health `:8222`). No app logic. | Rarely, outside market hours: a restart drops every client for a moment (they reconnect). |
 | `marketd` | All market data: broker ticker, instruments, candles. The only binary that creates JetStream streams, so it needs natsd up to boot. | Outside market hours, so a trader deploy never interrupts the feed. |
 | `engine` | Will run strategies, orders, risk and reconciliation. So far only its live candle cache. Needs natsd and the `SNAPSHOT` stream. | Outside market hours. |
-| `trader` | Everything users touch: `/api/v1`, the embedded UI, the AI layer, migrations, later backtests. Starts without natsd and reconnects (`/readyz` is 503 meanwhile). | Any time, if the release has no migration. |
+| `trader` | Everything users touch: `/api/v1`, the embedded UI, the AI layer, migrations, backtests. Starts without natsd and reconnects (`/readyz` is 503 meanwhile). | Any time, if the release has no migration. |
 | `guardian` | Planned: kill switch and emergency exits. | |
 
 ## Rules that always hold
