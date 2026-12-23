@@ -25,6 +25,12 @@ func TestSessionOn(t *testing.T) {
 		{"saturday", ist(2026, 11, 7, 10, 0), time.Time{}},
 		{"muhurat sunday", ist(2026, 11, 8, 10, 0), ist(2026, 11, 8, 14, 20)},
 		{"budget sunday", ist(2026, 2, 1, 11, 0), ist(2026, 2, 1, 9, 15)},
+		{"holiday in the first year", ist(2021, 1, 26, 10, 0), time.Time{}},
+		{"holiday moved by a day", ist(2023, 6, 29, 10, 0), time.Time{}},
+		{"the day it moved from", ist(2023, 6, 28, 10, 0), ist(2023, 6, 28, 9, 15)},
+		{"saturday session", ist(2024, 1, 20, 10, 0), ist(2024, 1, 20, 9, 15)},
+		{"normal day in the last year", ist(2027, 1, 4, 10, 0), ist(2027, 1, 4, 9, 15)},
+		{"holiday in the last year", ist(2027, 4, 15, 10, 0), time.Time{}},
 		{"year without data", ist(2030, 1, 7, 10, 0), time.Time{}}, // a Monday
 	}
 	for _, tt := range tests {
@@ -109,8 +115,8 @@ func TestHasData(t *testing.T) {
 	if HasData(ist(2030, 6, 1, 10, 0)) {
 		t.Error("HasData(2030) = true, want false")
 	}
-	// 2025-12-31 20:00 UTC is already 2026-01-01 in IST.
-	if !HasData(time.Date(2025, 12, 31, 20, 0, 0, 0, time.UTC)) {
+	// 2020-12-31 20:00 UTC is already 2021-01-01 in IST, and 2020 has no list.
+	if !HasData(time.Date(2020, 12, 31, 20, 0, 0, 0, time.UTC)) {
 		t.Error("HasData uses the UTC year, want the IST year")
 	}
 }

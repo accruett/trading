@@ -517,8 +517,8 @@ func TestExecute(t *testing.T) {
 	}
 	checkTrades("run with an open of 0", longs)
 
-	b.FromDate, b.ToDate = date(31).AddDate(-1, 0, 0), date(4) // 2025 has no holiday list
-	if err := h.execute(ctx, b); !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), "no holiday list for 2025") {
-		t.Errorf("execute in a year without holidays: %v, want errCannotRun for 2025", err)
+	b.FromDate, b.ToDate = date(31).AddDate(-6, 0, 0), date(4) // 2020 has no holiday list
+	if err := h.execute(ctx, b); !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), "no holiday list for 2020") {
+		t.Errorf("execute in a year without holidays: %v, want errCannotRun for 2020", err)
 	}
 }

@@ -248,7 +248,7 @@ func TestWindow(t *testing.T) {
 	}
 
 	t.Run("no holiday data", func(t *testing.T) {
-		if _, _, ok := window(ist("2026-12-31", 18, 0)); ok {
+		if _, _, ok := window(ist("2030-06-03", 10, 0)); ok {
 			t.Error("window: got a session in a year without holiday data")
 		}
 	})
