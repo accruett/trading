@@ -1,4 +1,13 @@
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -35,6 +44,8 @@ import { Backtest, BacktestsService, Strategy } from '../backtests.service';
 export class BacktestForm {
   private readonly svc = inject(BacktestsService);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** Id of the backtest to duplicate; null for an empty form. */
   private readonly from = inject(ActivatedRoute).snapshot.queryParamMap.get('from');
@@ -97,17 +108,37 @@ export class BacktestForm {
   /** Slippage in percent; NaN while the input is empty. */
   protected readonly slippage = linkedSignal(() => this.startSlippage());
 
-  /** Everything is filled in; the API checks whether the values make sense. */
-  protected readonly complete = computed(
-    () =>
-      this.strategy() !== '' &&
-      this.fields().every((f) => f.type !== 'number' || Number.isInteger(this.params()[f.name])) &&
-      this.instrumentIds().length > 0 &&
-      this.amount() > 0 &&
-      this.slippage() >= 0 &&
-      this.fromDate() !== null &&
-      this.toDate() !== null,
-  );
+  /** What to fix before saving, by field; the API checks whether the values make sense. */
+  private readonly problems = computed(() => {
+    const p: Record<string, string> = {};
+    if (this.strategy() === '') {
+      p['strategy'] = 'Pick a strategy';
+    }
+    for (const f of this.fields()) {
+      if (f.type === 'number' && !Number.isInteger(this.params()[f.name])) {
+        p[`param ${f.name}`] = 'Enter a whole number';
+      }
+    }
+    if (this.instrumentIds().length === 0) {
+      p['instruments'] = 'Pick at least one instrument';
+    }
+    if (!(this.amount() > 0)) {
+      p['amount'] = 'Enter an amount above 0';
+    }
+    if (!(this.slippage() >= 0)) {
+      p['slippage'] = 'Enter 0 or more';
+    }
+    if (!this.fromDate()) {
+      p['from'] = 'Pick a day';
+    }
+    if (!this.toDate()) {
+      p['to'] = 'Pick a day';
+    }
+    return p;
+  });
+  /** Save was pressed with something missing: from then on the fields say what. */
+  private readonly tried = signal(false);
+  protected readonly shown = computed(() => (this.tried() ? this.problems() : {}));
 
   constructor() {
     if (this.from !== null) {
@@ -142,7 +173,12 @@ export class BacktestForm {
     e.preventDefault(); // no page reload
     const from = this.fromDate();
     const to = this.toDate();
-    if (!this.complete() || !from || !to || this.busy()) {
+    if (this.busy()) {
+      return;
+    }
+    if (Object.keys(this.problems()).length > 0 || !from || !to) {
+      this.tried.set(true);
+      afterNextRender(() => this.focusFirstProblem(), { injector: this.injector });
       return;
     }
     this.busy.set(true);
@@ -164,6 +200,12 @@ export class BacktestForm {
           this.error.set(apiError(err, 'Failed to save the backtest'));
         },
       });
+  }
+
+  private focusFirstProblem(): void {
+    this.host.nativeElement
+      .querySelector<HTMLElement>('.invalid input, .invalid mat-select')
+      ?.focus();
   }
 }
 

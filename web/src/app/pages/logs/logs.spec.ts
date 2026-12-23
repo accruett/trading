@@ -68,7 +68,7 @@ describe('Logs', () => {
     expect(el.querySelector('tbody .pill')?.classList).toContain('warn');
   });
 
-  it('searches when the search box changes', async () => {
+  it('searches after a pause in typing', async () => {
     const harness = await open();
     answer([]);
     harness.detectChanges();
@@ -76,10 +76,13 @@ describe('Logs', () => {
     const input = (harness.routeNativeElement as HTMLElement).querySelector(
       'input[name=q]',
     ) as HTMLInputElement;
+    input.value = 'ki';
+    input.dispatchEvent(new Event('input'));
     input.value = '  kite ';
-    input.dispatchEvent(new Event('change'));
-    harness.detectChanges();
+    input.dispatchEvent(new Event('input'));
     await tick();
+    http.expectNone((r) => r.url === '/api/v1/system/logs');
+    await new Promise((r) => setTimeout(r, 450));
     expect(answer([])).toEqual({ level: 'info', limit: '500', q: 'kite' });
   });
 
@@ -104,6 +107,25 @@ describe('Logs', () => {
     expect((harness.routeNativeElement as HTMLElement).textContent).toContain(
       'failed to load logs',
     );
+  });
+
+  it('shows all attributes of a clicked row, and hides them again', async () => {
+    const harness = await open();
+    answer([record]);
+    harness.detectChanges();
+    const el = harness.routeNativeElement as HTMLElement;
+    const click = (selector: string) => {
+      el.querySelector<HTMLElement>(selector)?.click();
+      harness.detectChanges();
+    };
+    click('td.mat-column-msg');
+    expect([...el.querySelectorAll('dd')].map((d) => d.textContent)).toEqual([
+      'v1.2.3',
+      'nats-client',
+      'EOF',
+    ]);
+    click('button.toggle');
+    expect(el.querySelector('dl')).toBeNull();
   });
 
   it('says when nothing matches', async () => {

@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { answerConfirm, toast } from '../../testing/feedback';
 import { Backtests } from './backtests';
@@ -72,6 +72,26 @@ describe('Backtests', () => {
     expect(cells[4]).toMatch(/^01 Dec 2026 – 12 Dec 2026$/);
     expect(cells[5]).toContain('10:00');
     expect(el.querySelector('tbody a')?.textContent).toBe('3');
+  });
+
+  it('opens a backtest on a click on its row, but not on its Delete button', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    open([MACROSS]);
+    await clickDelete('Cancel');
+    expect(navigate).not.toHaveBeenCalled();
+    el.querySelector<HTMLElement>('td.mat-column-params')?.click();
+    expect(navigate.mock.calls[0][0]).toEqual([3]);
+    navigate.mockRestore();
+  });
+
+  it('sorts by the created time', () => {
+    open([MACROSS, { ...MACROSS, id: 2, created_at: '2026-11-30T04:30:00Z' }]);
+    const ids = () =>
+      [...el.querySelectorAll('td.mat-column-id')].map((c) => c.textContent?.trim());
+    expect(ids()).toEqual(['3', '2']);
+    el.querySelector<HTMLElement>('th.mat-column-created')?.click();
+    fixture.detectChanges();
+    expect(ids()).toEqual(['2', '3']);
   });
 
   it('says when there are none', () => {

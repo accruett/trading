@@ -1,12 +1,15 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { apiError } from '../../ui/api-error';
 import { Feedback } from '../../ui/feedback';
 import { formatCandleTimeIST, formatDateTimeIST } from '../../ui/format';
 import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
+import { isRowClick } from '../../ui/row-click';
+import { sortRows } from '../../ui/sort';
 import { InstrumentsService } from '../instruments/instruments.service';
 import { Backtest, BacktestsService, Strategy } from './backtests.service';
 import { describeParams } from './params';
@@ -14,7 +17,7 @@ import { describeParams } from './params';
 /** /research/backtests: the saved backtests, each opening its page, with a Delete button. */
 @Component({
   selector: 'app-backtests',
-  imports: [Loading, MatTableModule, PageHeader, RouterLink],
+  imports: [Loading, MatSortModule, MatTableModule, PageHeader, RouterLink],
   templateUrl: './backtests.html',
   styleUrl: './backtests.scss',
 })
@@ -22,6 +25,8 @@ export class Backtests {
   private readonly svc = inject(BacktestsService);
   private readonly instruments = inject(InstrumentsService);
   private readonly feedback = inject(Feedback);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   /** undefined until loaded */
   private readonly backtests = signal<Backtest[] | undefined>(undefined);
@@ -41,8 +46,10 @@ export class Backtests {
     'actions',
   ];
   protected readonly loaded = computed(() => this.backtests() !== undefined);
-  protected readonly rows = computed(() =>
-    (this.backtests() ?? []).map((b) => ({
+  /** Newest first until a header is clicked. */
+  protected readonly sort = signal<Sort>({ active: '', direction: '' });
+  protected readonly rows = computed(() => {
+    const rows = (this.backtests() ?? []).map((b) => ({
       id: b.id,
       strategy: b.strategy,
       params: describeParams(
@@ -55,8 +62,20 @@ export class Backtests {
       instruments: b.instrument_ids.map((id) => this.symbols().get(id) ?? `#${id}`).join(', '),
       days: `${formatCandleTimeIST(b.from_date, true)} – ${formatCandleTimeIST(b.to_date, true)}`,
       created: formatDateTimeIST(b.created_at),
-    })),
-  );
+      fromDate: b.from_date,
+      createdAt: Date.parse(b.created_at),
+    }));
+    return sortRows(rows, this.sort(), (r, col) => {
+      switch (col) {
+        case 'days':
+          return r.fromDate;
+        case 'created':
+          return r.createdAt;
+        default:
+          return r[col as 'id' | 'strategy' | 'instruments'];
+      }
+    });
+  });
 
   constructor() {
     this.load();
@@ -69,6 +88,13 @@ export class Backtests {
         this.symbols.set(new Map(list.map((i) => [i.instrument_id, i.tradingsymbol]))),
       error: (err: unknown) => this.error.set(apiError(err, 'Failed to load instrument names')),
     });
+  }
+
+  /** A click anywhere on a row opens its backtest, like the link in it. */
+  protected open(e: Event, id: number): void {
+    if (isRowClick(e)) {
+      void this.router.navigate([id], { relativeTo: this.route });
+    }
   }
 
   protected remove(id: number): void {

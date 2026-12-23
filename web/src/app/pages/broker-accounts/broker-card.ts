@@ -66,6 +66,9 @@ export class BrokerCard {
   }
 
   save(): void {
+    if (this.form.invalid) {
+      return; // the fields say what is missing
+    }
     const { apiKey, apiSecret } = this.form.getRawValue();
     this.run(
       this.svc.save(this.broker(), apiKey.trim(), apiSecret.trim()),

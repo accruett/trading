@@ -404,6 +404,11 @@ h3 {
     }
   }
 
+  // A row that opens something: <tr mat-row class="clickable" (click)="...">
+  .mat-mdc-row.clickable {
+    cursor: pointer;
+  }
+
   // Row actions stay quiet until pointed at, so they don't outshout the data.
   td button:not(.mat-mdc-button-base) {
     min-height: 34px;

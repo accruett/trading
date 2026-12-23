@@ -3,19 +3,30 @@
 </app-page-header>
 <div class="page">
   @if (ready()) {
-    <form class="card" (submit)="save($event)">
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <form class="card" novalidate (submit)="save($event)">
+      <mat-form-field
+        [class.invalid]="shown()['strategy']"
+        appearance="outline"
+        subscriptSizing="dynamic"
+      >
         <mat-label>Strategy</mat-label>
         <mat-select [value]="strategy()" (valueChange)="strategy.set($event)">
           @for (s of strategies(); track s.name) {
             <mat-option [value]="s.name">{{ s.name }}</mat-option>
           }
         </mat-select>
+        @if (shown()['strategy']; as p) {
+          <mat-hint>{{ p }}</mat-hint>
+        }
       </mat-form-field>
 
       <div class="fields">
         @for (f of fields(); track f) {
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-form-field
+            [class.invalid]="shown()['param ' + f.name]"
+            appearance="outline"
+            subscriptSizing="dynamic"
+          >
             <mat-label>{{ f.label }}</mat-label>
             @if (f.type === 'select') {
               <mat-select [value]="params()[f.name]" (valueChange)="setParam(f.name, $event)">
@@ -34,11 +45,18 @@
                 (input)="setParam(f.name, number($event))"
               />
             }
+            @if (shown()['param ' + f.name]; as p) {
+              <mat-hint>{{ p }}</mat-hint>
+            }
           </mat-form-field>
         }
       </div>
 
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-form-field
+        [class.invalid]="shown()['instruments']"
+        appearance="outline"
+        subscriptSizing="dynamic"
+      >
         <mat-label>Instruments</mat-label>
         <mat-select multiple [value]="instrumentIds()" (valueChange)="instrumentIds.set($event)">
           @for (i of tradable(); track i.instrument_id) {
@@ -52,6 +70,9 @@
             <mat-option disabled>No stocks in the universe: add some first</mat-option>
           }
         </mat-select>
+        @if (shown()['instruments']; as p) {
+          <mat-hint>{{ p }}</mat-hint>
+        }
       </mat-form-field>
 
       @if (leftOut(); as n) {
@@ -59,7 +80,11 @@
       }
 
       <div class="fields">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-form-field
+          [class.invalid]="shown()['amount']"
+          appearance="outline"
+          subscriptSizing="dynamic"
+        >
           <mat-label>Amount per trade (₹)</mat-label>
           <input
             matInput
@@ -70,8 +95,15 @@
             [value]="startAmount()"
             (input)="amount.set(number($event))"
           />
+          @if (shown()['amount']; as p) {
+            <mat-hint>{{ p }}</mat-hint>
+          }
         </mat-form-field>
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-form-field
+          [class.invalid]="shown()['slippage']"
+          appearance="outline"
+          subscriptSizing="dynamic"
+        >
           <mat-label>Slippage per fill (%)</mat-label>
           <input
             matInput
@@ -82,11 +114,18 @@
             [value]="startSlippage()"
             (input)="slippage.set(number($event))"
           />
+          @if (shown()['slippage']; as p) {
+            <mat-hint>{{ p }}</mat-hint>
+          }
         </mat-form-field>
       </div>
 
       <div class="fields">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-form-field
+          [class.invalid]="shown()['from']"
+          appearance="outline"
+          subscriptSizing="dynamic"
+        >
           <mat-label>First day</mat-label>
           <!-- Bound to the start value, like the numbers: writing back would reformat half-typed text. -->
           <input
@@ -100,8 +139,15 @@
           />
           <mat-datepicker-toggle matIconSuffix [for]="fromPicker" />
           <mat-datepicker #fromPicker />
+          @if (shown()['from']; as p) {
+            <mat-hint>{{ p }}</mat-hint>
+          }
         </mat-form-field>
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-form-field
+          [class.invalid]="shown()['to']"
+          appearance="outline"
+          subscriptSizing="dynamic"
+        >
           <mat-label>Last day (included)</mat-label>
           <input
             matInput
@@ -114,6 +160,9 @@
           />
           <mat-datepicker-toggle matIconSuffix [for]="toPicker" />
           <mat-datepicker #toPicker />
+          @if (shown()['to']; as p) {
+            <mat-hint>{{ p }}</mat-hint>
+          }
         </mat-form-field>
       </div>
 
@@ -121,7 +170,7 @@
         <p class="error">{{ error() }}</p>
       }
       <div class="actions">
-        <button type="submit" [disabled]="!complete() || busy()">Save</button>
+        <button type="submit" [disabled]="busy()">Save</button>
         <a routerLink="/research/backtests">Cancel</a>
       </div>
     </form>

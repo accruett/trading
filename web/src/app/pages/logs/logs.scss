@@ -31,4 +31,56 @@
 .attrs {
   font-size: 12px;
   overflow-wrap: anywhere;
+  min-width: 260px;
+
+  .short {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 14px;
+    margin: 10px 0;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--text);
+    white-space: pre-wrap;
+  }
+}
+
+// Scrolls inside the card, so the header row stays in view.
+.tall {
+  max-height: max(320px, calc(100dvh - 260px));
+  overflow-y: auto;
+  isolation: isolate; // the sticky header's z-index stays below the menu and the Assistant
+}
+
+td button.toggle {
+  min-height: 24px;
+  width: 24px;
+  padding: 0;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+
+  svg {
+    transition: transform 0.12s;
+  }
+
+  &[aria-expanded='true'] svg {
+    transform: rotate(90deg);
+  }
+}
+
+.mat-column-msg {
+  min-width: 240px;
 }

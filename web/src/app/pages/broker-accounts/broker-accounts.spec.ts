@@ -91,6 +91,13 @@ describe('BrokerAccounts', () => {
     expect(text()).not.toContain('evil.example');
   });
 
+  it('says the secret is missing when Save is pressed without one', async () => {
+    const { el } = await open('/settings/brokers', []);
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await new Promise((r) => setTimeout(r));
+    expect(el.querySelector('mat-error')?.textContent).toBe('Enter the API secret');
+  });
+
   it('saves new credentials without then marking the emptied secret as missing', async () => {
     const { el } = await open('/settings/brokers', []);
     const secret = el.querySelector<HTMLInputElement>('input[type=password]')!;

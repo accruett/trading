@@ -91,6 +91,18 @@ describe('BacktestForm', () => {
 
   const submit = () => el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 
+  /** Presses Save and returns what the fields complain about; [] when it was sent. */
+  function refused(): string[] {
+    submit().click();
+    fixture.detectChanges();
+    const problems = [...el.querySelectorAll('.invalid mat-hint')].map((h) => h.textContent ?? '');
+    const sent = http.match('/api/v1/backtests');
+    expect(sent.length).toBe(problems.length === 0 ? 1 : 0);
+    sent.forEach((r) => r.flush({ error: 'x' }, { status: 400, statusText: 'Bad Request' }));
+    fixture.detectChanges();
+    return problems;
+  }
+
   function fill(): void {
     pick(-1, [7]);
     type('from', '1 Dec 2026');
@@ -114,7 +126,6 @@ describe('BacktestForm', () => {
 
   it('saves with typed params and goes to the list', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    expect(submit().disabled).toBe(true);
     fill();
     type('Fast', '12');
     type('amount', '1.15');
@@ -150,23 +161,33 @@ describe('BacktestForm', () => {
   it('takes a day while it is typed, without rewriting the text', () => {
     fill();
     type('to', '12/12/2026');
-    expect(submit().disabled).toBe(false);
+    expect(refused()).toEqual([]);
     expect(el.querySelector<HTMLInputElement>('input[name="to"]')?.value).toBe('12/12/2026');
+  });
+
+  it('says what is missing only once Save is pressed, and goes to the first', async () => {
+    document.body.append(fixture.nativeElement as HTMLElement); // focus needs it attached
+    expect(el.querySelector('.invalid')).toBeNull();
+    expect(refused()).toEqual(['Pick at least one instrument', 'Pick a day', 'Pick a day']);
+    await fixture.whenStable();
+    expect(document.activeElement?.tagName).toBe('MAT-SELECT');
+    fill();
+    expect(el.querySelector('.invalid')).toBeNull();
   });
 
   it('cannot save without a valid day', () => {
     fill();
     type('to', 'soon');
-    expect(submit().disabled).toBe(true);
+    expect(refused()).not.toEqual([]);
   });
 
   it('cannot save with an empty or fractional number', () => {
     fill();
-    expect(submit().disabled).toBe(false);
+    expect(refused()).toEqual([]);
     type('Fast', '');
-    expect(submit().disabled).toBe(true);
+    expect(refused()).not.toEqual([]);
     type('Fast', '9.5');
-    expect(submit().disabled).toBe(true);
+    expect(refused()).not.toEqual([]);
   });
 
   it('starts with an amount and cannot save without one', () => {
@@ -174,10 +195,10 @@ describe('BacktestForm', () => {
     expect(el.querySelector<HTMLInputElement>('input[name="amount"]')?.value).toBe('100000');
     for (const bad of ['', '0', '-5']) {
       type('amount', bad);
-      expect(submit().disabled).toBe(true);
+      expect(refused()).not.toEqual([]);
     }
     type('amount', '5000');
-    expect(submit().disabled).toBe(false);
+    expect(refused()).toEqual([]);
   });
 
   it('starts with some slippage and takes 0 but not an empty one', () => {
@@ -185,10 +206,10 @@ describe('BacktestForm', () => {
     expect(el.querySelector<HTMLInputElement>('input[name="slippage"]')?.value).toBe('0.05');
     for (const bad of ['', '-1']) {
       type('slippage', bad);
-      expect(submit().disabled).toBe(true);
+      expect(refused()).not.toEqual([]);
     }
     type('slippage', '0');
-    expect(submit().disabled).toBe(false);
+    expect(refused()).toEqual([]);
   });
 
   it('offers no index and marks an instrument the broker no longer lists', () => {
@@ -209,14 +230,14 @@ describe('BacktestForm', () => {
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(write).not.toHaveBeenCalled();
-    expect(submit().disabled).toBe(true);
+    expect(refused()).not.toEqual([]);
   });
 
   it('shows no params for a strategy without fields', () => {
     pick(0, 'plain');
     expect(el.querySelector('input[name="Fast"]')).toBeNull();
     fill();
-    expect(submit().disabled).toBe(false);
+    expect(refused()).toEqual([]);
   });
 
   it('shows the API error and keeps the form', () => {

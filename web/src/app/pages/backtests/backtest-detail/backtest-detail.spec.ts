@@ -127,6 +127,22 @@ describe('BacktestDetail', () => {
     );
   });
 
+  it('sorts the trades by P&L, an open one lowest', () => {
+    http.expectOne('/api/v1/backtests/3').flush(SAVED);
+    firstTrades.flush({ trades: [TRADE, OPEN, LOSS], stats: STATS });
+    harness.detectChanges();
+    const el = harness.routeNativeElement as HTMLElement;
+    const header = el.querySelector<HTMLElement>('th.mat-column-pnl')!;
+    const pnl = () =>
+      [...el.querySelectorAll('td.mat-column-pnl')].map((c) => c.textContent?.trim().split(' ')[0]);
+    header.click();
+    harness.detectChanges();
+    expect(pnl()).toEqual(['', '-1,060.00', '+900.00']);
+    header.click();
+    harness.detectChanges();
+    expect(pnl()).toEqual(['+900.00', '-1,060.00', '']);
+  });
+
   it('runs the backtest once and says when it has finished', () => {
     firstTrades.flush({ trades: [], stats: null });
     http.expectOne('/api/v1/backtests/3').flush(SAVED);

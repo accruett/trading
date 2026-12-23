@@ -1,5 +1,6 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -14,6 +15,7 @@ import {
 } from '../../../ui/format';
 import { Loading } from '../../../ui/loading';
 import { PageHeader } from '../../../ui/page-header';
+import { sortRows } from '../../../ui/sort';
 import { InstrumentsService } from '../../instruments/instruments.service';
 import {
   Backtest,
@@ -27,7 +29,7 @@ import { describeParams } from '../params';
 /** /research/backtests/:id: one backtest's settings and trades, with Run and Duplicate buttons. */
 @Component({
   selector: 'app-backtest-detail',
-  imports: [Loading, MatTableModule, PageHeader, RouterLink],
+  imports: [Loading, MatSortModule, MatTableModule, PageHeader, RouterLink],
   templateUrl: './backtest-detail.html',
   styleUrl: './backtest-detail.scss',
 })
@@ -80,8 +82,13 @@ export class BacktestDetail {
     'pnl',
     'reasons',
   ];
+  /** By entry time until a header is clicked. */
+  protected readonly sort = signal<Sort>({ active: '', direction: '' });
   /** The trades ready to show; undefined until loaded. */
-  protected readonly tradeRows = computed(() => this.result()?.trades.map(toRow));
+  protected readonly tradeRows = computed(() => {
+    const trades = this.result()?.trades;
+    return trades && sortRows(trades, this.sort(), tradeSortKey).map(toRow);
+  });
   /** The run's stats ready to show; undefined until loaded or without a closed trade. */
   protected readonly stats = computed(() => {
     const s = this.result()?.stats;
@@ -162,6 +169,30 @@ function signedPaise(paise: number): string {
 /** The colour class of a profit or loss; none for zero. */
 function toneOf(paise: number): string {
   return paise === 0 ? '' : paise > 0 ? 'up' : 'down';
+}
+
+/** What a trade sorts by. One still open counts as the last to exit, and the lowest elsewhere. */
+function tradeSortKey(t: BacktestTrade, column: string): string | number {
+  switch (column) {
+    case 'side':
+      return t.side;
+    case 'quantity':
+      return t.quantity;
+    case 'entered':
+      return Date.parse(t.entered_at);
+    case 'entryPrice':
+      return t.entry_price_paise;
+    case 'exited':
+      return t.exited_at === null ? Number.MAX_VALUE : Date.parse(t.exited_at);
+    case 'exitPrice':
+      return t.exit_price_paise ?? -Number.MAX_VALUE;
+    case 'charges':
+      return t.charges_paise ?? -Number.MAX_VALUE;
+    case 'pnl':
+      return t.pnl_paise ?? -Number.MAX_VALUE;
+    default:
+      return t.tradingsymbol;
+  }
 }
 
 /** A trade as its table row; one still open has no exit price, charges or P&L. */

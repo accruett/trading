@@ -68,7 +68,7 @@
     <p class="error">{{ error() }}</p>
   }
   <div class="actions">
-    <button type="submit" [disabled]="form.invalid || busy()">Save</button>
+    <button type="submit" [disabled]="busy()">Save</button>
     @if (account()) {
       <button type="button" class="danger" [disabled]="busy()" (click)="remove()">Delete</button>
     }

@@ -27,8 +27,8 @@
           matInput
           name="q"
           [value]="search()"
-          (change)="search.set(value($event))"
-          placeholder="Enter to apply"
+          autocomplete="off"
+          (input)="search.set(value($event))"
         />
       </mat-form-field>
       <app-up-to-picker [(day)]="day" [(time)]="time" />
@@ -40,11 +40,31 @@
     @if (result()?.error; as e) {
       <p class="error pad">{{ e }}</p>
     }
-    <div class="table-scroll">
-      <table mat-table [dataSource]="rows()">
+    <div class="table-scroll tall">
+      <table mat-table [dataSource]="rows()" [trackBy]="trackByKey">
         <ng-container matColumnDef="time">
           <th mat-header-cell *matHeaderCellDef>Time (IST)</th>
-          <td mat-cell *matCellDef="let r" class="mono nowrap">{{ r.time }}</td>
+          <td mat-cell *matCellDef="let r" class="mono nowrap">
+            <button
+              type="button"
+              class="toggle"
+              [attr.aria-expanded]="opened().has(r.key)"
+              aria-label="All attributes"
+              (click)="toggle(r.key)"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M9 6l6 6-6 6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            {{ r.time }}
+          </td>
         </ng-container>
         <ng-container matColumnDef="service">
           <th mat-header-cell *matHeaderCellDef>Service</th>
@@ -62,11 +82,29 @@
         </ng-container>
         <ng-container matColumnDef="attrs">
           <th mat-header-cell *matHeaderCellDef>Attributes</th>
-          <td mat-cell *matCellDef="let r" class="mono muted attrs">{{ r.attrs }}</td>
+          <td mat-cell *matCellDef="let r" class="mono muted attrs">
+            @if (opened().has(r.key)) {
+              <dl>
+                @for (a of r.all; track a.key) {
+                  <dt>{{ a.key }}</dt>
+                  <dd>{{ a.value }}</dd>
+                } @empty {
+                  <dt>No attributes</dt>
+                }
+              </dl>
+            } @else {
+              <div class="short">{{ r.attrs }}</div>
+            }
+          </td>
         </ng-container>
 
-        <tr mat-header-row *matHeaderRowDef="columns"></tr>
-        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+        <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
+        <tr
+          mat-row
+          *matRowDef="let row; columns: columns"
+          class="clickable"
+          (click)="rowClick($event, row.key)"
+        ></tr>
         <tr class="no-data" *matNoDataRow>
           <td [attr.colspan]="columns.length">
             @if (result()?.data) {
