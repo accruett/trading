@@ -25,6 +25,16 @@ WHERE start_at >= @open_at AND start_at < @close_at;
 SELECT synced_to FROM candle_syncs
 WHERE instrument_id = @instrument_id AND timeframe = @timeframe;
 
+-- name: ListCandleSyncs :many
+-- Each instrument's symbol and the start of the newest candle the history sync
+-- stored for it in one timeframe, NULL when never synced: a backtest checks
+-- its data with it.
+SELECT i.id, i.tradingsymbol, s.synced_to
+FROM instruments i
+LEFT JOIN candle_syncs s ON s.instrument_id = i.id AND s.timeframe = @timeframe
+WHERE i.id = ANY(@instrument_ids::bigint[])
+ORDER BY i.tradingsymbol, i.id;
+
 -- name: SaveCandleSync :exec
 INSERT INTO candle_syncs (instrument_id, timeframe, synced_to)
 VALUES (@instrument_id, @timeframe, @synced_to)

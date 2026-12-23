@@ -21,7 +21,7 @@ import (
 )
 
 // TestBacktests runs the endpoints against Postgres: only universe
-// instruments can be used, a saved backtest comes back as it was sent from
+// instruments that are not an index can be used, a saved backtest comes back as it was sent from
 // create, get and list, and a deleted one is gone.
 func TestBacktests(t *testing.T) {
 	dbURL := os.Getenv("DB_URL")
@@ -70,6 +70,19 @@ func TestBacktests(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO universe_instruments (instrument_id) VALUES ($1)`, instrumentID); err != nil {
 		t.Fatalf("add to universe: %v", err)
 	}
+
+	// The same instrument as an index: in the universe, but nothing to buy.
+	setType := func(typ string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE instruments SET instrument_type = $2 WHERE id = $1`, instrumentID, typ); err != nil {
+			t.Fatalf("set the instrument type: %v", err)
+		}
+	}
+	setType("INDEX")
+	if w := do(http.MethodPost, "/api/v1/backtests", body); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "not an index") {
+		t.Fatalf("create with an index: %d %s, want 400", w.Code, w.Body)
+	}
+	setType("EQ")
 
 	check := func(name string, got backtestResponse) {
 		t.Helper()

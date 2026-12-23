@@ -28,10 +28,29 @@ const STRATEGIES = [
   { name: 'plain', fields: null },
 ];
 
-/** The same symbol twice: the broker gave it a new row and no longer lists 6. */
+/** The same symbol twice: the broker gave it a new row and no longer lists 6. 9 is an index. */
 const UNIVERSE = [
-  { instrument_id: 6, tradingsymbol: 'RELIANCE', segment: 'NSE_EQ', listed: false },
-  { instrument_id: 7, tradingsymbol: 'RELIANCE', segment: 'NSE_EQ', listed: true },
+  {
+    instrument_id: 6,
+    tradingsymbol: 'RELIANCE',
+    segment: 'NSE_EQ',
+    instrument_type: 'EQ',
+    listed: false,
+  },
+  {
+    instrument_id: 7,
+    tradingsymbol: 'RELIANCE',
+    segment: 'NSE_EQ',
+    instrument_type: 'EQ',
+    listed: true,
+  },
+  {
+    instrument_id: 9,
+    tradingsymbol: 'NIFTY 50',
+    segment: 'NSE_INDEX',
+    instrument_type: 'INDEX',
+    listed: true,
+  },
 ];
 
 describe('BacktestForm', () => {
@@ -172,12 +191,13 @@ describe('BacktestForm', () => {
     expect(submit().disabled).toBe(false);
   });
 
-  it('marks an instrument the broker no longer lists', () => {
+  it('offers no index and marks an instrument the broker no longer lists', () => {
     const selects = fixture.debugElement.queryAll(By.directive(MatSelect));
     const options = (selects.at(-1)!.componentInstance as MatSelect).options;
     (selects.at(-1)!.componentInstance as MatSelect).open();
     fixture.detectChanges();
     const texts = options.map((o) => o.viewValue.replace(/\s+/g, ' ').trim());
+    expect(texts.length).toBe(2);
     expect(texts[0]).toContain('not listed');
     expect(texts[1]).not.toContain('not listed');
   });
@@ -230,7 +250,7 @@ describe('BacktestForm duplicating', () => {
 
   afterEach(() => http.verify());
 
-  it('starts with the saved settings, without instruments that left the universe', async () => {
+  it('starts with the saved settings, without an index or instruments that left the universe', async () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/new?from=3', BacktestForm);
     const el = harness.routeNativeElement as HTMLElement;
@@ -243,7 +263,7 @@ describe('BacktestForm duplicating', () => {
       id: 3,
       strategy: 'macross',
       params: { Fast: 12, Source: 0 },
-      instrument_ids: [7, 8],
+      instrument_ids: [7, 8, 9],
       from_date: '2026-12-01',
       to_date: '2026-12-12',
       amount_per_trade_paise: 2_500_050,
@@ -251,7 +271,7 @@ describe('BacktestForm duplicating', () => {
       created_at: '2026-12-15T04:30:00Z',
     });
     harness.detectChanges();
-    expect(el.textContent).toContain('1 instrument(s) left out');
+    expect(el.textContent).toContain('2 instrument(s) left out');
 
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();

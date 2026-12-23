@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -110,6 +111,15 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 		return err
 	}
 
+	// How far the history sync got for each instrument, to refuse days with gaps.
+	syncs, err := h.queries.ListCandleSyncs(ctx, db.ListCandleSyncsParams{
+		InstrumentIds: b.InstrumentIds,
+		Timeframe:     candle.TF1m.String(),
+	})
+	if err != nil {
+		return err
+	}
+
 	var trades []*trade
 	// All three are by instrument. Open trades and exits carry over to the next
 	// day, entries do not.
@@ -149,6 +159,9 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 		// The market was open, so no candles means our data is missing.
 		if len(rows) == 0 {
 			return fmt.Errorf("%w: no 1m candles on %s", errCannotRun, day.Format(time.DateOnly))
+		}
+		if err := checkDay(day, syncs, rows); err != nil {
+			return fmt.Errorf("%w: %w", errCannotRun, err)
 		}
 
 		squareOffAt := session.CloseAt.Add(-squareOffBefore)
@@ -265,6 +278,36 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 
 	// Exits still waiting have no candle left to fill at, so they are dropped.
 	return h.saveTrades(ctx, b.ID, trades)
+}
+
+// checkDay returns an error naming the instruments whose 1m candles of day
+// cannot be trusted: the history sync has not reached the day, so minutes
+// marketd missed live are still missing, or rows, the day's candles, has none.
+// A synced day may lack single minutes: nobody traded in them.
+func checkDay(day time.Time, syncs []db.ListCandleSyncsRow, rows []db.Candle) error {
+	traded := make(map[int64]bool)
+	for _, row := range rows {
+		traded[row.InstrumentID] = true
+	}
+
+	var unsynced, empty []string
+	for _, s := range syncs {
+		switch {
+		case s.SyncedTo == nil || s.SyncedTo.Before(day):
+			unsynced = append(unsynced, s.Tradingsymbol)
+		case !traded[s.ID]:
+			empty = append(empty, s.Tradingsymbol)
+		}
+	}
+
+	date := day.Format(time.DateOnly)
+	if len(unsynced) > 0 {
+		return fmt.Errorf("the 1m candles of %s are not synced up to %s: run the candle-history job", strings.Join(unsynced, ", "), date)
+	}
+	if len(empty) > 0 {
+		return fmt.Errorf("no 1m candles of %s on %s", strings.Join(empty, ", "), date)
+	}
+	return nil
 }
 
 // saveTrades replaces the saved trades of a backtest with trades.

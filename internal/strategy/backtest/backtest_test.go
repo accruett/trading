@@ -4,7 +4,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/strategy"
 )
@@ -26,6 +28,31 @@ func TestExecuteBadRow(t *testing.T) {
 			err := h.execute(t.Context(), db.Backtest{Strategy: tt.strategy, Params: []byte(tt.params)})
 			if !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("execute() = %v, want errCannotRun with %q", err, tt.want)
+			}
+		})
+	}
+}
+
+// TestCheckDay: a day runs only when every instrument is synced up to it and
+// has a candle on it.
+func TestCheckDay(t *testing.T) {
+	day := time.Date(2026, 12, 4, 0, 0, 0, 0, config.IST)
+	during, before := day.Add(15*time.Hour), day.Add(-9*time.Hour)
+	rows := []db.Candle{{InstrumentID: 1}, {InstrumentID: 2}}
+	tests := []struct {
+		name  string
+		syncs []db.ListCandleSyncsRow
+		want  string // part of the error; "" for none
+	}{
+		{"all there", []db.ListCandleSyncsRow{{ID: 1, Tradingsymbol: "AAA", SyncedTo: &during}, {ID: 2, Tradingsymbol: "BBB", SyncedTo: &during}}, ""},
+		{"never synced, and only up to the day before", []db.ListCandleSyncsRow{{ID: 1, Tradingsymbol: "AAA"}, {ID: 2, Tradingsymbol: "BBB", SyncedTo: &before}}, "AAA, BBB are not synced up to 2026-12-04"},
+		{"synced without a candle", []db.ListCandleSyncsRow{{ID: 1, Tradingsymbol: "AAA", SyncedTo: &during}, {ID: 3, Tradingsymbol: "CCC", SyncedTo: &during}}, "no 1m candles of CCC on 2026-12-04"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := checkDay(day, tt.syncs, rows)
+			if tt.want == "" && err != nil || tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
+				t.Errorf("checkDay() = %v, want %q", err, tt.want)
 			}
 		})
 	}

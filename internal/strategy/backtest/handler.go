@@ -131,15 +131,15 @@ func (h *handler) create(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	universe, err := h.queries.UniverseIDs(ctx)
+	tradable, err := h.queries.TradableUniverseIDs(ctx)
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load the universe"})
 		return
 	}
 	for _, id := range row.InstrumentIds {
-		if !slices.Contains(universe, id) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "every instrument must be in the universe"})
+		if !slices.Contains(tradable, id) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "every instrument must be in the universe and not an index"})
 			return
 		}
 	}

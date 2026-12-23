@@ -29,6 +29,48 @@ func (q *Queries) GetCandleSync(ctx context.Context, arg GetCandleSyncParams) (t
 	return synced_to, err
 }
 
+const listCandleSyncs = `-- name: ListCandleSyncs :many
+SELECT i.id, i.tradingsymbol, s.synced_to
+FROM instruments i
+LEFT JOIN candle_syncs s ON s.instrument_id = i.id AND s.timeframe = $1
+WHERE i.id = ANY($2::bigint[])
+ORDER BY i.tradingsymbol, i.id
+`
+
+type ListCandleSyncsParams struct {
+	Timeframe     string
+	InstrumentIds []int64
+}
+
+type ListCandleSyncsRow struct {
+	ID            int64
+	Tradingsymbol string
+	SyncedTo      *time.Time
+}
+
+// Each instrument's symbol and the start of the newest candle the history sync
+// stored for it in one timeframe, NULL when never synced: a backtest checks
+// its data with it.
+func (q *Queries) ListCandleSyncs(ctx context.Context, arg ListCandleSyncsParams) ([]ListCandleSyncsRow, error) {
+	rows, err := q.db.Query(ctx, listCandleSyncs, arg.Timeframe, arg.InstrumentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCandleSyncsRow{}
+	for rows.Next() {
+		var i ListCandleSyncsRow
+		if err := rows.Scan(&i.ID, &i.Tradingsymbol, &i.SyncedTo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCandles = `-- name: ListCandles :many
 SELECT start_at, open_paise, high_paise, low_paise, close_paise, volume
 FROM candles

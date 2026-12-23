@@ -155,6 +155,36 @@ func (q *Queries) SearchInstruments(ctx context.Context, arg SearchInstrumentsPa
 	return items, nil
 }
 
+const tradableUniverseIDs = `-- name: TradableUniverseIDs :many
+SELECT u.instrument_id
+FROM universe_instruments u
+JOIN instruments i ON i.id = u.instrument_id
+WHERE i.instrument_type <> 'INDEX'
+ORDER BY u.instrument_id
+`
+
+// The universe's instruments one can buy and sell, for backtests: an index has
+// a price but no shares.
+func (q *Queries) TradableUniverseIDs(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.Query(ctx, tradableUniverseIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var instrument_id int64
+		if err := rows.Scan(&instrument_id); err != nil {
+			return nil, err
+		}
+		items = append(items, instrument_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const universeIDs = `-- name: UniverseIDs :many
 SELECT instrument_id FROM universe_instruments ORDER BY instrument_id
 `

@@ -5,7 +5,7 @@
 `GET /api/v1/strategies`. **Runs in:** trader.
 
 A backtest is a strategy name, its params, instruments from the
-[universe](../market/universe.md), a range of days, an amount per trade and a slippage. A backtest never touches
+[universe](../market/universe.md) (stocks only: an index cannot be bought), a range of days, an amount per trade and a slippage. A backtest never touches
 live trading, so it runs in trader, not in engine. A saved backtest is never changed, so it always shows the settings it
 was created with; Duplicate opens the form with them and saves a new row.
 
@@ -24,7 +24,7 @@ sequenceDiagram
   U->>T: GET /strategies (names and fields), GET /market/universe
   U->>T: POST /backtests
   T->>T: Registry.BuildStrategy checks name and params
-  T->>D: UniverseIDs, then insert into backtests
+  T->>D: TradableUniverseIDs, then insert into backtests
 ```
 
 ## Code path
@@ -47,7 +47,8 @@ sequenceDiagram
    asked for (`candle.Cache.AddMinute`), then calls `Out`, for the instruments with an
    open trade, and `In` with the minute's end
    as the time, so a bigger candle forms as it does live and nothing later is
-   visible. A trading day without any 1m candle, a 1m candle without an open
+   visible. A trading day on which an instrument has no 1m candle or which the
+   [history sync](../market/candles.md) has not reached for it (`checkDay`), a 1m candle without an open
    price, or a year without a holiday list, stops the run with an error.
 5. A signal fills at the open of the instrument's next 1m candle, a price the
    strategy had not seen: an entry opens a `trade` there, for as many whole shares as the
@@ -77,7 +78,7 @@ sequenceDiagram
 ## Data
 
 Reads and writes `backtests` and `backtest_trades`; deleting a backtest also
-deletes its trades. Reads `instruments`, `universe_instruments` and `candles`.
+deletes its trades. Reads `instruments`, `universe_instruments`, `candles` and `candle_syncs`.
 
 ## Gaps
 
@@ -100,8 +101,10 @@ deletes its trades. Reads `instruments`, `universe_instruments` and `candles`.
 - `macross` never enters on 1d candles: it acts only when a candle closes, and a day
   closes after the last entry is allowed. On 1h it misses the crosses of the last two
   candles.
-- A day on which only some instruments have 1m candles runs without a warning.
-  The first history sync goes back 60 days for 1m, so older days have none.
+- The first history sync goes back 60 days for 1m, so a run cannot start earlier.
+- A day whose only sync ran before the close counts as synced, so minutes marketd
+  missed after it go unnoticed.
+- An instrument with no trades for a whole day, a suspended stock for example, stops the run.
 - Deleting a backtest while it runs is allowed; the run then usually fails when it
   saves its trades.
 - Jumping through browser history from one backtest straight to another keeps

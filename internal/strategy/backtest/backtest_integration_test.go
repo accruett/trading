@@ -192,6 +192,8 @@ func TestExecute(t *testing.T) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM backtests WHERE strategy = 'spy'`) // and its entries
 		_, _ = pool.Exec(context.Background(), `DELETE FROM candles WHERE instrument_id IN
 			(SELECT id FROM instruments WHERE exchange_token = ANY($1))`, tokens)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM candle_syncs WHERE instrument_id IN
+			(SELECT id FROM instruments WHERE exchange_token = ANY($1))`, tokens)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM instruments WHERE exchange_token = ANY($1)`, tokens)
 	}
 	cleanup()
@@ -228,6 +230,11 @@ func TestExecute(t *testing.T) {
 	// Friday's official day candle, for the first instrument only.
 	if _, err := pool.Exec(ctx, `INSERT INTO candles VALUES ($1, '1d', $2, 0, 374, 0, 999, 380)`, ids[0], at(4, 0, 0)); err != nil {
 		t.Fatalf("insert 1d candle: %v", err)
+	}
+
+	if _, err := pool.Exec(ctx, `INSERT INTO candle_syncs (instrument_id, timeframe, synced_to)
+		SELECT id, '1m', $2 FROM unnest($1::bigint[]) AS id`, ids, at(7, 15, 29)); err != nil {
+		t.Fatalf("insert syncs: %v", err)
 	}
 
 	spy := &spyStrategy{
@@ -483,6 +490,19 @@ func TestExecute(t *testing.T) {
 	checkTrades("failed run", longs)
 
 	b.ToDate = date(7)
+	setSync := func(to time.Time) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE candle_syncs SET synced_to = $2 WHERE instrument_id = $1`, ids[1], to); err != nil {
+			t.Fatalf("set the sync: %v", err)
+		}
+	}
+	setSync(at(4, 15, 29)) // Monday has only live candles
+	if err := h.execute(ctx, b); !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), "ZZEXECUTE1 are not synced up to 2026-12-07") {
+		t.Errorf("execute with a day not synced: %v, want errCannotRun for that day", err)
+	}
+	checkTrades("run with a day not synced", longs)
+	setSync(at(7, 15, 29))
+
 	if _, err := pool.Exec(ctx, `UPDATE candles SET open_paise = 0
 		WHERE instrument_id = $1 AND timeframe = '1m' AND start_at = $2`, ids[0], at(4, 10, 0)); err != nil {
 		t.Fatalf("clear an open: %v", err)

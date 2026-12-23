@@ -41,7 +41,7 @@
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Instruments</mat-label>
         <mat-select multiple [value]="instrumentIds()" (valueChange)="instrumentIds.set($event)">
-          @for (i of universe(); track i.instrument_id) {
+          @for (i of tradable(); track i.instrument_id) {
             <mat-option [value]="i.instrument_id">
               {{ i.tradingsymbol }} <span class="mono muted">{{ i.segment }}</span>
               @if (!i.listed) {
@@ -49,13 +49,13 @@
               }
             </mat-option>
           } @empty {
-            <mat-option disabled>The universe is empty: add instruments first</mat-option>
+            <mat-option disabled>No stocks in the universe: add some first</mat-option>
           }
         </mat-select>
       </mat-form-field>
 
       @if (leftOut(); as n) {
-        <p class="muted">{{ n }} instrument(s) left out: no longer in the universe.</p>
+        <p class="muted">{{ n }} instrument(s) left out: an index, or no longer in the universe.</p>
       }
 
       <div class="fields">

@@ -43,6 +43,10 @@ export class BacktestForm {
   /** undefined until loaded, like universe */
   protected readonly strategies = signal<Strategy[] | undefined>(undefined);
   protected readonly universe = signal<UniverseInstrument[] | undefined>(undefined);
+  /** What a backtest can buy and sell: the universe without its indices. */
+  protected readonly tradable = computed(() =>
+    this.universe()?.filter((i) => i.instrument_type !== 'INDEX'),
+  );
   /** The form waits for everything, so nothing typed is overwritten by a late answer. */
   protected readonly ready = computed(
     () => !!this.strategies() && !!this.universe() && (this.from === null || !!this.source()),
@@ -65,16 +69,16 @@ export class BacktestForm {
   });
   /** Value of each field by name; starts over when the strategy changes. */
   protected readonly params = linkedSignal(() => this.startParams());
-  /** The duplicated instruments, without those no longer in the universe: the API refuses them. */
+  /** The duplicated instruments, without those the API refuses: an index, or no longer in the universe. */
   protected readonly instrumentIds = linkedSignal<number[]>(() =>
     (this.source()?.instrument_ids ?? []).filter((id) =>
-      this.universe()?.some((i) => i.instrument_id === id),
+      this.tradable()?.some((i) => i.instrument_id === id),
     ),
   );
   /** How many duplicated instruments were left out. */
   protected readonly leftOut = computed(() => {
     const ids = this.source()?.instrument_ids ?? [];
-    return ids.filter((id) => !this.universe()?.some((i) => i.instrument_id === id)).length;
+    return ids.filter((id) => !this.tradable()?.some((i) => i.instrument_id === id)).length;
   });
   /** The days the form starts with: the duplicated ones or none. */
   protected readonly startFrom = computed(() => dayOrNull(this.source()?.from_date));

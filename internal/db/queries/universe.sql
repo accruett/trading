@@ -14,6 +14,15 @@ ORDER BY i.segment, i.tradingsymbol;
 -- The universe's instrument ids, for marketd's ticker and history sync.
 SELECT instrument_id FROM universe_instruments ORDER BY instrument_id;
 
+-- name: TradableUniverseIDs :many
+-- The universe's instruments one can buy and sell, for backtests: an index has
+-- a price but no shares.
+SELECT u.instrument_id
+FROM universe_instruments u
+JOIN instruments i ON i.id = u.instrument_id
+WHERE i.instrument_type <> 'INDEX'
+ORDER BY u.instrument_id;
+
 -- name: AddToUniverse :execrows
 -- Adds a cash or index instrument the broker lists today. Re-adding one is a
 -- no-op update that still counts a row, so 0 rows means the instrument does
