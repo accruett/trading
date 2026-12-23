@@ -36,9 +36,9 @@ type Backtest struct {
 	InstrumentIds       []int64
 	FromDate            time.Time
 	ToDate              time.Time
-	CreatedAt           time.Time
 	AmountPerTradePaise int64
 	SlippageBps         int64
+	CreatedAt           time.Time
 }
 
 type BacktestTrade struct {
@@ -46,13 +46,13 @@ type BacktestTrade struct {
 	BacktestID      int64
 	InstrumentID    int64
 	Side            string
+	Quantity        int64
 	EnteredAt       time.Time
 	EntryPricePaise int64
 	EntryReason     string
 	ExitedAt        *time.Time
 	ExitPricePaise  *int64
 	ExitReason      *string
-	Quantity        int64
 }
 
 type BrokerAccount struct {
@@ -61,9 +61,9 @@ type BrokerAccount struct {
 	Broker       string
 	ApiKey       string
 	ApiSecretEnc []byte
+	MarketData   bool
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
-	MarketData   bool
 }
 
 type BrokerInstrument struct {
@@ -96,8 +96,8 @@ type Candle struct {
 type CandleSync struct {
 	InstrumentID int64
 	Timeframe    string
-	SyncedTo     time.Time
 	SyncedFrom   time.Time
+	SyncedTo     time.Time
 }
 
 type Instrument struct {

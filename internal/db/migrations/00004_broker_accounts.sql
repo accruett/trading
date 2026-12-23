@@ -8,10 +8,14 @@ CREATE TABLE broker_accounts (
   broker         text        NOT NULL,
   api_key        text        NOT NULL,
   api_secret_enc bytea       NOT NULL,
+  -- The account marketd streams live ticks from. App-wide, not per user.
+  market_data    boolean     NOT NULL DEFAULT false,
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now(),
   UNIQUE (user_id, broker)
 );
+-- At most one market-data account in the whole app.
+CREATE UNIQUE INDEX broker_accounts_market_data_idx ON broker_accounts (market_data) WHERE market_data;
 
 -- +goose Down
 DROP TABLE broker_accounts;

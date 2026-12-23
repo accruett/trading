@@ -77,18 +77,18 @@ erDiagram
 |---|---|---|
 | `service_heartbeats` | last seen time and version of each binary | `00002` |
 | `users`, `user_sessions` | app logins and server-side sessions | `00003` |
-| `broker_accounts` | broker API credentials (secret encrypted), which one streams market data | `00004`, `00010` |
+| `broker_accounts` | broker API credentials (secret encrypted), which one streams market data | `00004` |
 | `broker_sessions` | broker access tokens (encrypted) | `00005` |
 | `instruments`, `broker_instruments` | our instrument ids (prices in paise) and each broker's token for them | `00006` |
 | `ticker_status` | marketd's ticker state, overwritten every 15 s | `00007` |
 | `candles` | OHLCV per instrument and timeframe (hypertable) | `00008` |
 | `logs` | every binary's log records, kept 7 days (hypertable) | `00009` |
-| `universe_instruments` | the instruments the app works with, and the day each one's candles should go back to | `00011`, `00020` |
-| `oauth_codes`, `oauth_tokens` | OAuth codes and tokens for MCP clients (hashes only) | `00012`, `00013` |
-| `candle_syncs` | from and up to when each instrument and timeframe was synced from the broker | `00014`, `00020` |
-| `ai_conversations`, `ai_messages` | every Assistant conversation, one row per API message | `00015` |
-| `backtests` | backtests set up by the user: strategy name, params, instruments, dates, amount per trade and slippage; changing one deletes its trades | `00016`, `00018`, `00019` |
-| `backtest_trades` | the trades of each backtest's last finished run, one row from entry to exit; still open at the end: no exit | `00017`, `00018` |
+| `universe_instruments` | the instruments the app works with, and the day each one's candles should go back to | `00010` |
+| `oauth_codes`, `oauth_tokens` | OAuth codes and tokens for MCP clients (hashes only) | `00011`, `00012` |
+| `candle_syncs` | from and up to when each instrument and timeframe was synced from the broker | `00013` |
+| `ai_conversations`, `ai_messages` | every Assistant conversation, one row per API message | `00014` |
+| `backtests` | backtests set up by the user: strategy name, params, instruments, dates, amount per trade and slippage; changing one deletes its trades | `00015` |
+| `backtest_trades` | the trades of each backtest's last finished run, one row from entry to exit; still open at the end: no exit | `00016` |
 
 ## NATS subjects and streams
 

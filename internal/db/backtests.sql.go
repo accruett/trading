@@ -13,7 +13,7 @@ import (
 const createBacktest = `-- name: CreateBacktest :one
 INSERT INTO backtests (strategy, params, instrument_ids, from_date, to_date, amount_per_trade_paise, slippage_bps)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, strategy, params, instrument_ids, from_date, to_date, created_at, amount_per_trade_paise, slippage_bps
+RETURNING id, strategy, params, instrument_ids, from_date, to_date, amount_per_trade_paise, slippage_bps, created_at
 `
 
 type CreateBacktestParams struct {
@@ -44,9 +44,9 @@ func (q *Queries) CreateBacktest(ctx context.Context, arg CreateBacktestParams) 
 		&i.InstrumentIds,
 		&i.FromDate,
 		&i.ToDate,
-		&i.CreatedAt,
 		&i.AmountPerTradePaise,
 		&i.SlippageBps,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -74,7 +74,7 @@ func (q *Queries) DeleteBacktestTrades(ctx context.Context, backtestID int64) er
 }
 
 const getBacktest = `-- name: GetBacktest :one
-SELECT id, strategy, params, instrument_ids, from_date, to_date, created_at, amount_per_trade_paise, slippage_bps FROM backtests WHERE id = $1
+SELECT id, strategy, params, instrument_ids, from_date, to_date, amount_per_trade_paise, slippage_bps, created_at FROM backtests WHERE id = $1
 `
 
 func (q *Queries) GetBacktest(ctx context.Context, id int64) (Backtest, error) {
@@ -87,9 +87,9 @@ func (q *Queries) GetBacktest(ctx context.Context, id int64) (Backtest, error) {
 		&i.InstrumentIds,
 		&i.FromDate,
 		&i.ToDate,
-		&i.CreatedAt,
 		&i.AmountPerTradePaise,
 		&i.SlippageBps,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -164,7 +164,7 @@ func (q *Queries) ListBacktestTrades(ctx context.Context, backtestID int64) ([]L
 }
 
 const listBacktests = `-- name: ListBacktests :many
-SELECT id, strategy, params, instrument_ids, from_date, to_date, created_at, amount_per_trade_paise, slippage_bps FROM backtests ORDER BY id DESC
+SELECT id, strategy, params, instrument_ids, from_date, to_date, amount_per_trade_paise, slippage_bps, created_at FROM backtests ORDER BY id DESC
 `
 
 // Newest first, for the UI.
@@ -184,9 +184,9 @@ func (q *Queries) ListBacktests(ctx context.Context) ([]Backtest, error) {
 			&i.InstrumentIds,
 			&i.FromDate,
 			&i.ToDate,
-			&i.CreatedAt,
 			&i.AmountPerTradePaise,
 			&i.SlippageBps,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -203,7 +203,7 @@ UPDATE backtests
 SET strategy = $2, params = $3, instrument_ids = $4, from_date = $5, to_date = $6,
   amount_per_trade_paise = $7, slippage_bps = $8
 WHERE id = $1
-RETURNING id, strategy, params, instrument_ids, from_date, to_date, created_at, amount_per_trade_paise, slippage_bps
+RETURNING id, strategy, params, instrument_ids, from_date, to_date, amount_per_trade_paise, slippage_bps, created_at
 `
 
 type UpdateBacktestParams struct {
@@ -237,9 +237,9 @@ func (q *Queries) UpdateBacktest(ctx context.Context, arg UpdateBacktestParams) 
 		&i.InstrumentIds,
 		&i.FromDate,
 		&i.ToDate,
-		&i.CreatedAt,
 		&i.AmountPerTradePaise,
 		&i.SlippageBps,
+		&i.CreatedAt,
 	)
 	return i, err
 }
