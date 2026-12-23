@@ -86,6 +86,7 @@ describe('BacktestForm', () => {
       'Source',
       'Instruments',
       'Amount per trade (₹)',
+      'Slippage per fill (%)',
       'First day',
       'Last day (included)',
     ]);
@@ -98,6 +99,7 @@ describe('BacktestForm', () => {
     fill();
     type('Fast', '12');
     type('amount', '1.15');
+    type('slippage', '0.07');
     submit().click();
     const req = http.expectOne('/api/v1/backtests');
     expect(req.request.method).toBe('POST');
@@ -108,6 +110,7 @@ describe('BacktestForm', () => {
       from_date: '2026-12-01',
       to_date: '2026-12-12',
       amount_per_trade_paise: 115,
+      slippage_bps: 7,
     });
     req.flush({ id: 1 }, { status: 201, statusText: 'Created' });
     expect(navigate).toHaveBeenCalledWith('/research/backtests');
@@ -155,6 +158,17 @@ describe('BacktestForm', () => {
       expect(submit().disabled).toBe(true);
     }
     type('amount', '5000');
+    expect(submit().disabled).toBe(false);
+  });
+
+  it('starts with some slippage and takes 0 but not an empty one', () => {
+    fill();
+    expect(el.querySelector<HTMLInputElement>('input[name="slippage"]')?.value).toBe('0.05');
+    for (const bad of ['', '-1']) {
+      type('slippage', bad);
+      expect(submit().disabled).toBe(true);
+    }
+    type('slippage', '0');
     expect(submit().disabled).toBe(false);
   });
 
@@ -233,6 +247,7 @@ describe('BacktestForm duplicating', () => {
       from_date: '2026-12-01',
       to_date: '2026-12-12',
       amount_per_trade_paise: 2_500_050,
+      slippage_bps: 0,
       created_at: '2026-12-15T04:30:00Z',
     });
     harness.detectChanges();
@@ -249,6 +264,7 @@ describe('BacktestForm duplicating', () => {
       from_date: '2026-12-01',
       to_date: '2026-12-12',
       amount_per_trade_paise: 2_500_050,
+      slippage_bps: 0,
     });
     req.flush({ id: 4 }, { status: 201, statusText: 'Created' });
     vi.restoreAllMocks();

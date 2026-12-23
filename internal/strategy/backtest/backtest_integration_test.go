@@ -407,6 +407,23 @@ func TestExecute(t *testing.T) {
 		}
 	}
 
+	// With 1% slippage every fill is worse: the short sells for less and buys
+	// back for more, on an exit and on a stop.
+	slipped := b
+	slipped.SlippageBps = 100
+	if err := h.execute(ctx, slipped); err != nil {
+		t.Fatalf("execute with slippage: %v", err)
+	}
+	rows, err := h.queries.ListBacktestTrades(ctx, b.ID)
+	if err != nil || len(rows) != 6 {
+		t.Fatalf("with slippage: %d trades, %v, want 6", len(rows), err)
+	}
+	for i, want := range map[int][2]int64{0: {991, 1012}, 4: {1093, 1212}} { // 1002 to 1001, 1105 to the stop at 1200
+		if got := rows[i]; got.ExitPricePaise == nil || got.EntryPricePaise != want[0] || *got.ExitPricePaise != want[1] {
+			t.Errorf("with slippage: trade %d = %+v, want prices %v", i, got, want)
+		}
+	}
+
 	small := b
 	small.AmountPerTradePaise = 1000 // less than one share at any entry
 	if err := h.execute(ctx, small); err != nil {

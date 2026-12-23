@@ -18,6 +18,7 @@ const SAVED = {
   from_date: '2026-12-01',
   to_date: '2026-12-12',
   amount_per_trade_paise: 10_000_000,
+  slippage_bps: 5,
   created_at: '2026-12-15T04:30:00Z',
 };
 
@@ -94,10 +95,11 @@ describe('BacktestDetail', () => {
     expect(el.querySelector('h1')?.textContent).toBe('Backtest 3');
     expect(el.querySelector('.stat')?.textContent).toContain('Close');
     const values = [...el.querySelectorAll('dd')].map((d) => d.textContent);
-    expect(values.slice(0, 3)).toEqual([
+    expect(values.slice(0, 4)).toEqual([
       'RELIANCE, #8',
       '01 Dec 2026 – 12 Dec 2026',
       '₹1,00,000.00',
+      '0.05%',
     ]);
     expect(el.querySelector('a.button')?.getAttribute('href')).toBe(
       '/research/backtests/new?from=3',

@@ -5,7 +5,7 @@
 `GET /api/v1/strategies`. **Runs in:** trader.
 
 A backtest is a strategy name, its params, instruments from the
-[universe](../market/universe.md), a range of days and an amount per trade. A backtest never touches
+[universe](../market/universe.md), a range of days, an amount per trade and a slippage. A backtest never touches
 live trading, so it runs in trader, not in engine. A saved backtest is never changed, so it always shows the settings it
 was created with; Duplicate opens the form with them and saves a new row.
 
@@ -52,7 +52,8 @@ sequenceDiagram
 5. A signal fills at the open of the instrument's next 1m candle, a price the
    strategy had not seen: an entry opens a `trade` there, for as many whole shares as the
    amount per trade buys, an exit closes it. An entry is skipped when the amount does
-   not buy one share. A signal
+   not buy one share. Every fill, a stop's too, is worse than that market price by the
+   slippage: a buy pays more, a sell gets less. A signal
    at the session's end, or for an instrument that is not trading, waits for that
    candle, over days if need be; one still waiting at the end of the run is dropped.
    An instrument has at most one open trade, which stays open overnight: an entry
@@ -77,7 +78,8 @@ deletes its trades. Reads `instruments`, `universe_instruments` and `candles`.
 
 ## Gaps
 
-- Brokerage, taxes and slippage are not counted.
+- Brokerage and taxes are not counted. Slippage is the same for every instrument and
+  trade size.
 - Every trade gets the full amount, however many are open: nothing limits the money
   a run uses at once.
 - An entry skipped because the amount does not buy one share leaves no trace.
@@ -88,7 +90,7 @@ deletes its trades. Reads `instruments`, `universe_instruments` and `candles`.
 - Stored candles from before a stock split or bonus issue may keep their old
   prices, so a trade held across one shows a false profit or loss.
 - An entry that fills past its own stop, after an overnight gap for example, closes
-  at once at the same price and shows a P&L of 0.
+  at once and loses only the slippage.
 - An entry without a stop runs unprotected, without a warning.
 - A waiting entry is not cancelled when the strategy's reason for it is gone, as
   `Out` is asked only about open trades. It matters for instruments that trade rarely.

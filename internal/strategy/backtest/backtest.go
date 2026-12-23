@@ -37,13 +37,27 @@ type trade struct {
 	exitPricePaise  int64
 }
 
-// pnlPaise is the profit or loss per share of a closed trade, before costs: a
+// pnlPaise is the profit or loss per share of a closed trade, before charges: a
 // long gains when the price rises, a short when it falls.
 func pnlPaise(side strategy.Side, entryPaise, exitPaise int64) int64 {
 	if side == strategy.Short {
 		return entryPaise - exitPaise
 	}
 	return exitPaise - entryPaise
+}
+
+// fillPaise is the price an order really gets when the market is at
+// pricePaise: worse by slippageBps, rounded up to a whole paisa. A buy pays
+// more, a sell gets less.
+func fillPaise(pricePaise, slippageBps int64, buy bool) int64 {
+	// 10000 basis points are 100%, so the slippage is price * bps / 10000. Go drops
+	// the fraction when it divides; adding 9999 first rounds up instead.
+	// Example: 100100 paise at 5 bps is 50.05, so (500500 + 9999) / 10000 = 51.
+	slippage := (pricePaise*slippageBps + 9999) / 10000
+	if buy {
+		return pricePaise + slippage
+	}
+	return max(1, pricePaise-slippage) // never free
 }
 
 // stopHit reports whether the 1m candle row reached t's stop: a long's when
@@ -59,7 +73,7 @@ func stopHit(t *trade, row db.Candle) bool {
 	return row.LowPaise <= stop
 }
 
-// stopFillPaise is the price t closes at when the 1m candle row hits its stop:
+// stopFillPaise is the market price when t closes because the 1m candle row hits its stop:
 // the stop itself, or the candle's open when the price had already jumped past it.
 func stopFillPaise(t *trade, row db.Candle) int64 {
 	if t.entry.Side == strategy.Short {
@@ -73,7 +87,8 @@ func stopFillPaise(t *trade, row db.Candle) int64 {
 //
 // It replays the days one minute at a time. A signal given at the end of a
 // minute fills at the open of the instrument's next 1m candle: a price the
-// strategy had not seen when it decided.
+// strategy had not seen when it decided. Every fill is worse than the market
+// price by the backtest's slippage.
 func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 	// The strategy reads its candles from this cache; the replay fills it.
 	cache := candle.NewCache()
@@ -146,10 +161,10 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 
 				// An exit was waiting for this candle: close the trade at its open.
 				// Exits go before entries, so one candle can close a trade and open
-				// the next.
+				// the next. Closing a short is a buy.
 				if signal, ok := exiting[row.InstrumentID]; ok {
 					t := open[row.InstrumentID]
-					t.exit, t.exitAt, t.exitPricePaise = signal, row.StartAt, row.OpenPaise
+					t.exit, t.exitAt, t.exitPricePaise = signal, row.StartAt, fillPaise(row.OpenPaise, b.SlippageBps, t.entry.Side == strategy.Short)
 					delete(open, row.InstrumentID)
 					delete(exiting, row.InstrumentID)
 				}
@@ -158,8 +173,9 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 				// many shares as the amount buys. Skip it if that is not even one.
 				if signal, ok := entering[row.InstrumentID]; ok {
 					delete(entering, row.InstrumentID)
-					if quantity := b.AmountPerTradePaise / row.OpenPaise; quantity > 0 {
-						t := &trade{entry: signal, entryAt: row.StartAt, entryPricePaise: row.OpenPaise, quantity: quantity}
+					price := fillPaise(row.OpenPaise, b.SlippageBps, signal.Side == strategy.Long)
+					if quantity := b.AmountPerTradePaise / price; quantity > 0 {
+						t := &trade{entry: signal, entryAt: row.StartAt, entryPricePaise: price, quantity: quantity}
 						trades = append(trades, t)
 						open[row.InstrumentID] = t
 					}
@@ -174,7 +190,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 						Side:         t.entry.Side,
 						Reason:       "stop loss",
 					}
-					t.exitAt, t.exitPricePaise = row.StartAt, stopFillPaise(t, row)
+					t.exitAt, t.exitPricePaise = row.StartAt, fillPaise(stopFillPaise(t, row), b.SlippageBps, t.entry.Side == strategy.Short)
 					delete(open, row.InstrumentID)
 				}
 

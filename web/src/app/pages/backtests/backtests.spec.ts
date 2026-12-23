@@ -15,6 +15,7 @@ const MACROSS: Backtest = {
   from_date: '2026-12-01',
   to_date: '2026-12-12',
   amount_per_trade_paise: 10_000_000,
+  slippage_bps: 5,
   created_at: '2026-12-15T04:30:00Z',
 };
 

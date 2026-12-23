@@ -57,6 +57,7 @@ export class BacktestDetail {
       from: formatCandleTimeIST(b.from_date, true),
       to: formatCandleTimeIST(b.to_date, true),
       amount: formatPaise(b.amount_per_trade_paise),
+      slippage: (b.slippage_bps / 100).toFixed(2),
       created: formatDateTimeIST(b.created_at),
     };
   });

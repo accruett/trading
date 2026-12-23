@@ -1,6 +1,6 @@
 -- name: CreateBacktest :one
-INSERT INTO backtests (strategy, params, instrument_ids, from_date, to_date, amount_per_trade_paise)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO backtests (strategy, params, instrument_ids, from_date, to_date, amount_per_trade_paise, slippage_bps)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
 -- name: ListBacktests :many

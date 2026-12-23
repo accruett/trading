@@ -14,6 +14,8 @@ export interface NewBacktest {
   to_date: string;
   /** Money put into each trade, in paise. */
   amount_per_trade_paise: number;
+  /** How much worse than the market price each fill is, in basis points: 5 is 0.05%. */
+  slippage_bps: number;
 }
 
 /** A saved backtest, from GET /api/v1/backtests. */
@@ -39,7 +41,7 @@ export interface BacktestTrade {
   exit_reason: string | null;
   /** Whole shares. */
   quantity: number;
-  /** Of all its shares, before costs. */
+  /** Of all its shares, before charges. */
   pnl_paise: number | null;
 }
 

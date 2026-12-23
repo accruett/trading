@@ -38,6 +38,7 @@ type Backtest struct {
 	ToDate              time.Time
 	CreatedAt           time.Time
 	AmountPerTradePaise int64
+	SlippageBps         int64
 }
 
 type BacktestTrade struct {

@@ -58,18 +58,32 @@
         <p class="muted">{{ n }} instrument(s) left out: no longer in the universe.</p>
       }
 
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Amount per trade (₹)</mat-label>
-        <input
-          matInput
-          type="number"
-          name="amount"
-          min="1"
-          step="any"
-          [value]="startAmount()"
-          (input)="amount.set(number($event))"
-        />
-      </mat-form-field>
+      <div class="fields">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Amount per trade (₹)</mat-label>
+          <input
+            matInput
+            type="number"
+            name="amount"
+            min="1"
+            step="any"
+            [value]="startAmount()"
+            (input)="amount.set(number($event))"
+          />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Slippage per fill (%)</mat-label>
+          <input
+            matInput
+            type="number"
+            name="slippage"
+            min="0"
+            step="any"
+            [value]="startSlippage()"
+            (input)="slippage.set(number($event))"
+          />
+        </mat-form-field>
+      </div>
 
       <div class="fields">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">

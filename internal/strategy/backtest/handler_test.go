@@ -21,7 +21,8 @@ const validBody = `{
 	"instrument_ids": [1],
 	"from_date": "2026-12-01",
 	"to_date": "2026-12-12",
-	"amount_per_trade_paise": 10000000
+	"amount_per_trade_paise": 10000000,
+	"slippage_bps": 5
 }`
 
 // newRegistry returns a registry holding only macross.
@@ -54,6 +55,8 @@ func TestCreateBadInput(t *testing.T) {
 		{"no instruments", `[1]`, `[]`, "at least one instrument"},
 		{"no amount", `"amount_per_trade_paise"`, `"other"`, "amount per trade"},
 		{"negative amount", `10000000`, `-1`, "amount per trade"},
+		{"negative slippage", `"slippage_bps": 5`, `"slippage_bps": -1`, "slippage"},
+		{"slippage too large", `"slippage_bps": 5`, `"slippage_bps": 501`, "slippage"},
 		{"unknown strategy", `"macross"`, `"missing"`, "unknown strategy"},
 		{"params the strategy rejects", `"Slow": 21`, `"Slow": 5`, "slow length"},
 		{"missing param", `"Source": 3,`, ``, "Source is missing"},

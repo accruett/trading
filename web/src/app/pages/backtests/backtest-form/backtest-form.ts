@@ -88,6 +88,10 @@ export class BacktestForm {
   );
   /** Rupees put into each trade; NaN while the input is empty. */
   protected readonly amount = linkedSignal(() => this.startAmount());
+  /** Slippage in percent the form starts with: the duplicated one or 0.05. */
+  protected readonly startSlippage = computed(() => (this.source()?.slippage_bps ?? 5) / 100);
+  /** Slippage in percent; NaN while the input is empty. */
+  protected readonly slippage = linkedSignal(() => this.startSlippage());
 
   /** Everything is filled in; the API checks whether the values make sense. */
   protected readonly complete = computed(
@@ -96,6 +100,7 @@ export class BacktestForm {
       this.fields().every((f) => f.type !== 'number' || Number.isInteger(this.params()[f.name])) &&
       this.instrumentIds().length > 0 &&
       this.amount() > 0 &&
+      this.slippage() >= 0 &&
       this.fromDate() !== null &&
       this.toDate() !== null,
   );
@@ -146,6 +151,7 @@ export class BacktestForm {
         from_date: toDay(from),
         to_date: toDay(to),
         amount_per_trade_paise: Math.round(this.amount() * 100),
+        slippage_bps: Math.round(this.slippage() * 100),
       })
       .subscribe({
         next: () => void this.router.navigateByUrl('/research/backtests'),

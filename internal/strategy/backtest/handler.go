@@ -50,6 +50,7 @@ type backtestResponse struct {
 	FromDate            string          `json:"from_date"` // YYYY-MM-DD
 	ToDate              string          `json:"to_date"`   // YYYY-MM-DD, included
 	AmountPerTradePaise int64           `json:"amount_per_trade_paise"`
+	SlippageBps         int64           `json:"slippage_bps"` // 5 is 0.05%
 	CreatedAt           time.Time       `json:"created_at"`
 }
 
@@ -63,6 +64,7 @@ func newResponse(b db.Backtest) backtestResponse {
 		FromDate:            b.FromDate.Format(time.DateOnly),
 		ToDate:              b.ToDate.Format(time.DateOnly),
 		AmountPerTradePaise: b.AmountPerTradePaise,
+		SlippageBps:         b.SlippageBps,
 		CreatedAt:           b.CreatedAt,
 	}
 }
@@ -100,6 +102,9 @@ func (h *handler) list(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"backtests": out})
 }
 
+// maxSlippageBps is 5%, far more than a real fill loses: above it is a typo.
+const maxSlippageBps = 500
+
 // createRequest is the body of POST /backtests.
 type createRequest struct {
 	Strategy            string          `json:"strategy"`
@@ -108,6 +113,7 @@ type createRequest struct {
 	FromDate            string          `json:"from_date"`              // YYYY-MM-DD
 	ToDate              string          `json:"to_date"`                // YYYY-MM-DD, included
 	AmountPerTradePaise int64           `json:"amount_per_trade_paise"` // buys as many whole shares as it pays for
+	SlippageBps         int64           `json:"slippage_bps"`           // how much worse each fill is; 5 is 0.05%
 }
 
 // create saves a backtest and returns it.
@@ -170,6 +176,9 @@ func (h *handler) parseCreate(req createRequest) (row db.CreateBacktestParams, m
 	if req.AmountPerTradePaise <= 0 {
 		return row, "amount per trade must be more than 0"
 	}
+	if req.SlippageBps < 0 || req.SlippageBps > maxSlippageBps {
+		return row, "slippage must be between 0 and 5 percent"
+	}
 	slices.Sort(req.InstrumentIDs)
 	ids := slices.Compact(req.InstrumentIDs) // the same instrument twice would give every entry twice
 
@@ -184,6 +193,7 @@ func (h *handler) parseCreate(req createRequest) (row db.CreateBacktestParams, m
 		FromDate:            from,
 		ToDate:              to,
 		AmountPerTradePaise: req.AmountPerTradePaise,
+		SlippageBps:         req.SlippageBps,
 	}, ""
 }
 
@@ -311,7 +321,7 @@ type tradeResponse struct {
 	ExitPricePaise  *int64     `json:"exit_price_paise"`
 	ExitReason      *string    `json:"exit_reason"`
 	Quantity        int64      `json:"quantity"`  // whole shares
-	PnLPaise        *int64     `json:"pnl_paise"` // of all its shares, before costs
+	PnLPaise        *int64     `json:"pnl_paise"` // of all its shares, before charges
 }
 
 // newTradeResponse maps a trade's row to its API shape.

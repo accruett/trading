@@ -39,6 +39,8 @@
         <dd>{{ v.from }} – {{ v.to }}</dd>
         <dt class="lbl">Amount per trade</dt>
         <dd>₹{{ v.amount }}</dd>
+        <dt class="lbl">Slippage per fill</dt>
+        <dd>{{ v.slippage }}%</dd>
         <dt class="lbl">Created</dt>
         <dd>{{ v.created }}</dd>
       </dl>
@@ -51,7 +53,7 @@
         }
         @if (total(); as t) {
           <span class="total">
-            <span class="lbl">Closed trades, before costs</span>
+            <span class="lbl">Closed trades, before charges</span>
             <span class="mono" [class]="t.tone">{{ t.text }}</span>
           </span>
         }
