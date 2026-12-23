@@ -25,7 +25,7 @@ type handler struct {
 	pool             *pgxpool.Pool
 	queries          *db.Queries
 	strategyRegistry *strategy.Registry
-	running          sync.Map // ids of the backtests running now
+	running          sync.Map // ids of the backtests running or being changed now
 }
 
 // RegisterRoutes adds the backtest endpoints to a group that is behind
@@ -36,6 +36,7 @@ func RegisterRoutes(authed *gin.RouterGroup, pool *pgxpool.Pool, strategyRegistr
 	authed.GET("/backtests", h.list)
 	authed.POST("/backtests", h.create)
 	authed.GET("/backtests/:id", h.get)
+	authed.PUT("/backtests/:id", h.update)
 	authed.DELETE("/backtests/:id", h.remove)
 	authed.POST("/backtests/:id/run", h.run)
 	authed.GET("/backtests/:id/trades", h.listTrades)
@@ -105,8 +106,8 @@ func (h *handler) list(c *gin.Context) {
 // maxSlippageBps is 5%, far more than a real fill loses: above it is a typo.
 const maxSlippageBps = 500
 
-// createRequest is the body of POST /backtests.
-type createRequest struct {
+// settingsRequest is the body of POST /backtests and PUT /backtests/:id.
+type settingsRequest struct {
 	Strategy            string          `json:"strategy"`
 	Params              json.RawMessage `json:"params"`
 	InstrumentIDs       []int64         `json:"instrument_ids"`
@@ -119,32 +120,11 @@ type createRequest struct {
 // create saves a backtest and returns it.
 // POST /api/v1/backtests
 func (h *handler) create(c *gin.Context) {
-	var req createRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+	row, ok := h.readSettings(c)
+	if !ok {
 		return
 	}
-	row, msg := h.parseCreate(req)
-	if msg != "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
-		return
-	}
-
-	ctx := c.Request.Context()
-	tradable, err := h.queries.TradableUniverseIDs(ctx)
-	if err != nil {
-		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load the universe"})
-		return
-	}
-	for _, id := range row.InstrumentIds {
-		if !slices.Contains(tradable, id) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "every instrument must be in the universe and not an index"})
-			return
-		}
-	}
-
-	saved, err := h.queries.CreateBacktest(ctx, row)
+	saved, err := h.queries.CreateBacktest(c.Request.Context(), row)
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save the backtest"})
@@ -153,9 +133,88 @@ func (h *handler) create(c *gin.Context) {
 	c.JSON(http.StatusCreated, newResponse(saved))
 }
 
-// parseCreate checks everything in req that needs no database and returns the
+// update replaces the settings of a backtest, deletes the trades of its last
+// run, which belong to the old ones, and returns it. A running backtest is
+// refused: its run would save trades of the old settings.
+// PUT /api/v1/backtests/:id
+func (h *handler) update(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	if _, busy := h.running.LoadOrStore(id, true); busy {
+		c.JSON(http.StatusConflict, gin.H{"error": "this backtest is running: change it when it has finished"})
+		return
+	}
+	defer h.running.Delete(id)
+
+	row, ok := h.readSettings(c)
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
+	var saved db.Backtest
+	err := pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		var err error
+		saved, err = q.UpdateBacktest(ctx, db.UpdateBacktestParams{
+			ID:                  id,
+			Strategy:            row.Strategy,
+			Params:              row.Params,
+			InstrumentIds:       row.InstrumentIds,
+			FromDate:            row.FromDate,
+			ToDate:              row.ToDate,
+			AmountPerTradePaise: row.AmountPerTradePaise,
+			SlippageBps:         row.SlippageBps,
+		})
+		if err != nil {
+			return err
+		}
+		return q.DeleteBacktestTrades(ctx, id)
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		c.JSON(http.StatusNotFound, gin.H{"error": "backtest not found"})
+	case err != nil:
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save the backtest"})
+	default:
+		c.JSON(http.StatusOK, newResponse(saved))
+	}
+}
+
+// readSettings reads and checks the request body and returns the row to save.
+// When something is wrong it answers the request itself and ok is false.
+func (h *handler) readSettings(c *gin.Context) (row db.CreateBacktestParams, ok bool) {
+	var req settingsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return row, false
+	}
+	row, msg := h.parseSettings(req)
+	if msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return row, false
+	}
+
+	tradable, err := h.queries.TradableUniverseIDs(c.Request.Context())
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load the universe"})
+		return row, false
+	}
+	for _, id := range row.InstrumentIds {
+		if !slices.Contains(tradable, id) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "every instrument must be in the universe and not an index"})
+			return row, false
+		}
+	}
+	return row, true
+}
+
+// parseSettings checks everything in req that needs no database and returns the
 // row to save; msg says what is wrong with req.
-func (h *handler) parseCreate(req createRequest) (row db.CreateBacktestParams, msg string) {
+func (h *handler) parseSettings(req settingsRequest) (row db.CreateBacktestParams, msg string) {
 	from, err := time.Parse(time.DateOnly, req.FromDate)
 	if err != nil {
 		return row, "from_date must be a date like 2026-12-01"
@@ -278,7 +337,7 @@ func (h *handler) run(c *gin.Context) {
 		return
 	}
 	if _, busy := h.running.LoadOrStore(id, true); busy {
-		c.JSON(http.StatusConflict, gin.H{"error": "this backtest is already running"})
+		c.JSON(http.StatusConflict, gin.H{"error": "this backtest is already running or being changed"})
 		return
 	}
 	defer h.running.Delete(id)

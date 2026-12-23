@@ -6,6 +6,7 @@ import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
+import { RUN_ON_OPEN } from '../backtests.service';
 import { BacktestForm } from './backtest-form';
 
 const STRATEGIES = [
@@ -124,7 +125,7 @@ describe('BacktestForm', () => {
     expect(el.querySelector<HTMLInputElement>('input[name="Fast"]')?.value).toBe('9');
   });
 
-  it('saves with typed params and goes to the list', () => {
+  it('saves with typed params and opens the backtest to run it', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     fill();
     type('Fast', '12');
@@ -143,7 +144,24 @@ describe('BacktestForm', () => {
       slippage_bps: 7,
     });
     req.flush({ id: 1 }, { status: 201, statusText: 'Created' });
-    expect(navigate).toHaveBeenCalledWith('/research/backtests');
+    expect(navigate).toHaveBeenCalledWith('/research/backtests/1', { info: RUN_ON_OPEN });
+  });
+
+  it('opens the backtest without running it after a plain Save', () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    fill();
+    el.querySelector<HTMLButtonElement>('.actions button.secondary')!.click();
+    http.expectOne('/api/v1/backtests').flush({ id: 1 }, { status: 201, statusText: 'Created' });
+    expect(navigate).toHaveBeenCalledWith('/research/backtests/1', {});
+  });
+
+  it('stays away once the user has left while it was saving', () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    fill();
+    submit().click();
+    fixture.destroy();
+    http.expectOne('/api/v1/backtests').flush({ id: 1 }, { status: 201, statusText: 'Created' });
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('opens a calendar for each day and takes the picked one', () => {
@@ -255,13 +273,16 @@ describe('BacktestForm', () => {
   });
 });
 
-describe('BacktestForm duplicating', () => {
+describe('BacktestForm starting from a saved backtest', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([{ path: 'new', component: BacktestForm }]),
+        provideRouter([
+          { path: 'new', component: BacktestForm },
+          { path: ':id/edit', component: BacktestForm },
+        ]),
         provideHttpClient(),
         provideHttpClientTesting(),
       ],
@@ -308,6 +329,37 @@ describe('BacktestForm duplicating', () => {
       slippage_bps: 0,
     });
     req.flush({ id: 4 }, { status: 201, statusText: 'Created' });
+    vi.restoreAllMocks();
+  });
+
+  it('saves over the backtest it edits', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/3/edit', BacktestForm);
+    const el = harness.routeNativeElement as HTMLElement;
+    http.expectOne('/api/v1/strategies').flush({ strategies: STRATEGIES });
+    http.expectOne('/api/v1/market/universe').flush({ instruments: UNIVERSE });
+    const settings = {
+      strategy: 'macross',
+      params: { Fast: 12, Source: 0 },
+      instrument_ids: [7],
+      from_date: '2026-12-01',
+      to_date: '2026-12-12',
+      amount_per_trade_paise: 2_500_050,
+      slippage_bps: 0,
+    };
+    http
+      .expectOne('/api/v1/backtests/3')
+      .flush({ ...settings, id: 3, created_at: '2026-12-15T04:30:00Z' });
+    harness.detectChanges();
+    expect(el.querySelector('h1')?.textContent).toBe('Edit backtest 3');
+    expect(el.querySelector('.actions a')?.getAttribute('href')).toBe('/research/backtests/3');
+
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    const req = http.expectOne({ method: 'PUT', url: '/api/v1/backtests/3' });
+    expect(req.request.body).toEqual(settings);
+    req.flush({ ...settings, id: 3 });
+    expect(navigate).toHaveBeenCalledWith('/research/backtests/3', { info: RUN_ON_OPEN });
     vi.restoreAllMocks();
   });
 });

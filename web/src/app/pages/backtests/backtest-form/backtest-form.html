@@ -1,9 +1,16 @@
-<app-page-header group="Research" title="New backtest">
-  <span class="muted">Saved settings cannot be changed later.</span>
+<app-page-header
+  group="Research"
+  [title]="editId === null ? 'New backtest' : 'Edit backtest ' + editId"
+>
+  @if (editId !== null) {
+    <span class="muted"
+      >Saving deletes the results of the last run. Duplicate it to keep them.</span
+    >
+  }
 </app-page-header>
 <div class="page">
   @if (ready()) {
-    <form class="card" novalidate (submit)="save($event)">
+    <form class="card" novalidate (submit)="$event.preventDefault(); save(true)">
       <mat-form-field
         [class.invalid]="shown()['strategy']"
         appearance="outline"
@@ -170,8 +177,11 @@
         <p class="error">{{ error() }}</p>
       }
       <div class="actions">
-        <button type="submit" [disabled]="busy()">Save</button>
-        <a routerLink="/research/backtests">Cancel</a>
+        <button type="submit" [disabled]="busy()">Save &amp; run</button>
+        <button type="button" class="secondary" [disabled]="busy()" (click)="save(false)">
+          Save
+        </button>
+        <a [routerLink]="back">Cancel</a>
       </div>
     </form>
   } @else if (error()) {

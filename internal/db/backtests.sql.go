@@ -197,3 +197,49 @@ func (q *Queries) ListBacktests(ctx context.Context) ([]Backtest, error) {
 	}
 	return items, nil
 }
+
+const updateBacktest = `-- name: UpdateBacktest :one
+UPDATE backtests
+SET strategy = $2, params = $3, instrument_ids = $4, from_date = $5, to_date = $6,
+  amount_per_trade_paise = $7, slippage_bps = $8
+WHERE id = $1
+RETURNING id, strategy, params, instrument_ids, from_date, to_date, created_at, amount_per_trade_paise, slippage_bps
+`
+
+type UpdateBacktestParams struct {
+	ID                  int64
+	Strategy            string
+	Params              []byte
+	InstrumentIds       []int64
+	FromDate            time.Time
+	ToDate              time.Time
+	AmountPerTradePaise int64
+	SlippageBps         int64
+}
+
+// Replaces every setting. The caller deletes the trades of the old ones.
+func (q *Queries) UpdateBacktest(ctx context.Context, arg UpdateBacktestParams) (Backtest, error) {
+	row := q.db.QueryRow(ctx, updateBacktest,
+		arg.ID,
+		arg.Strategy,
+		arg.Params,
+		arg.InstrumentIds,
+		arg.FromDate,
+		arg.ToDate,
+		arg.AmountPerTradePaise,
+		arg.SlippageBps,
+	)
+	var i Backtest
+	err := row.Scan(
+		&i.ID,
+		&i.Strategy,
+		&i.Params,
+		&i.InstrumentIds,
+		&i.FromDate,
+		&i.ToDate,
+		&i.CreatedAt,
+		&i.AmountPerTradePaise,
+		&i.SlippageBps,
+	)
+	return i, err
+}

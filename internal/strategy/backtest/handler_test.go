@@ -100,22 +100,28 @@ func TestBadID(t *testing.T) {
 	}
 }
 
-// TestRunAlreadyRunning: a second run of the same backtest is refused before
-// any query.
-func TestRunAlreadyRunning(t *testing.T) {
+// TestAlreadyRunning: a running backtest is neither run again nor changed; both
+// are refused before any query.
+func TestAlreadyRunning(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := &handler{}
 	h.running.Store(int64(3), true)
 	r := gin.New()
 	r.POST("/backtests/:id/run", h.run)
+	r.PUT("/backtests/:id", h.update)
 
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/backtests/3/run", nil))
-	if w.Code != http.StatusConflict {
-		t.Errorf("status = %d, want 409 (body %s)", w.Code, w.Body)
-	}
-	if _, ok := h.running.Load(int64(3)); !ok {
-		t.Error("the refused run cleared the mark of the one still running")
+	for method, path := range map[string]string{
+		http.MethodPost: "/backtests/3/run",
+		http.MethodPut:  "/backtests/3",
+	} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), method, path, nil))
+		if w.Code != http.StatusConflict {
+			t.Errorf("%s: status = %d, want 409 (body %s)", method, w.Code, w.Body)
+		}
+		if _, ok := h.running.Load(int64(3)); !ok {
+			t.Errorf("%s: the refused request cleared the mark of the run still going", method)
+		}
 	}
 }
 

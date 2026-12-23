@@ -1,13 +1,14 @@
 # Backtests
 
-**Trigger:** the Backtests pages: `GET`, `POST /api/v1/backtests`, `GET`,
+**Trigger:** the Backtests pages: `GET`, `POST /api/v1/backtests`, `GET`, `PUT`,
 `DELETE /api/v1/backtests/:id`, `POST /api/v1/backtests/:id/run`, `GET /api/v1/backtests/:id/trades`,
 `GET /api/v1/strategies`. **Runs in:** trader.
 
 A backtest is a strategy name, its params, instruments from the
 [universe](../market/universe.md) (stocks only: an index cannot be bought), a range of days, an amount per trade and a slippage. A backtest never touches
-live trading, so it runs in trader, not in engine. A saved backtest is never changed, so it always shows the settings it
-was created with; Duplicate opens the form with them and saves a new row.
+live trading, so it runs in trader, not in engine. Edit saves new settings over the old ones and deletes
+the trades of the last run, so the trades shown always belong to the settings shown; Duplicate opens the form with them
+and saves a new row, which keeps the old results.
 
 There is no strategies table: the [strategy registry](strategy.md), built in
 trader, is the list. The form draws its inputs from the fields each strategy
@@ -30,14 +31,14 @@ sequenceDiagram
 ## Code path
 
 1. `cmd/trader`: `registerRoutes()` → `newStrategyRegistry()`, `backtest.RegisterRoutes`.
-2. `backtest` handler `listStrategies`, `list`, `create`, `get`, `remove`, `run`,
+2. `backtest` handler `listStrategies`, `list`, `create`, `update`, `get`, `remove`, `run`,
    `listTrades`, which adds each closed trade's charges (`chargesPaise`: brokerage,
    taxes and fees, as intraday when it closed the day it opened, else as delivery) and its P&L after them,
    and the run's stats (`newStats`): total P&L and charges, win rate, average win and loss, and maximum drawdown, the
    biggest fall of the running P&L from its highest point;
-   `parseCreate` holds the checks that need no database. `run` loads the row,
+   `readSettings` checks what `create` and `update` save; `parseSettings` holds the checks that need no database. `run` loads the row,
    calls `execute` and answers when it has finished; a second run of the same
-   backtest meanwhile gets 409. Leaving the page cancels the run.
+   backtest meanwhile gets 409, and so does an update. Leaving the page cancels the run.
    When the user can act on the reason a run stopped (`errCannotRun`), the
    answer is 422 with that reason; any other failure is only logged.
 3. `execute` builds the strategy with an empty candle cache, checking its params
@@ -74,8 +75,9 @@ sequenceDiagram
 6. After the day's last minute, `setOfficialDay` replaces the built 1d candle
    with the stored one: later days see the official close, that day saw the
    last trade.
-7. UI `pages/backtests`: the list; `backtest-form` creates and duplicates,
-   `backtest-detail` shows one with its trades, loaded again after a run;
+7. UI `pages/backtests`: the list; `backtest-form` creates, edits and duplicates,
+   then opens `backtest-detail`, which starts the run at once after Save & run (`RUN_ON_OPEN`);
+   `backtest-detail` shows one with its trades, both loaded again after a run;
    `params.ts` turns saved params into labels.
 
 ## Data
@@ -115,8 +117,6 @@ deletes its trades. Reads `instruments`, `universe_instruments`, `candles` and `
 - An instrument with no trades for a whole day, a suspended stock for example, stops the run.
 - Deleting a backtest while it runs is allowed; the run then usually fails when it
   saves its trades.
-- Jumping through browser history from one backtest straight to another keeps
-  showing the first; the page reads its id once.
 - Stopping trader does not cancel a running backtest: shutdown waits for it up
   to the HTTP server's limit.
 - An instrument removed from the universe later shows as its id.

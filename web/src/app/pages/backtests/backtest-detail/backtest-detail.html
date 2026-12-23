@@ -16,6 +16,7 @@
             [queryParams]="{ from: id }"
             >Duplicate</a
           >
+          <a class="button secondary" [routerLink]="['/research/backtests', id, 'edit']">Edit</a>
           <button type="button" [disabled]="running()" (click)="run()">
             {{ running() ? 'Running…' : 'Run' }}
           </button>
@@ -43,16 +44,14 @@
       </dl>
     </section>
     @if (stats(); as list) {
-      <section class="card">
+      <section class="results">
         <div class="card-head"><h2>Results</h2></div>
-        <div class="stats">
-          @for (s of list; track s.label) {
-            <div class="stat">
-              <span class="lbl">{{ s.label }}</span>
-              <span class="value" [class]="s.tone">{{ s.value }}</span>
-            </div>
-          }
-        </div>
+        @for (s of list; track s.label) {
+          <div class="card stat">
+            <span class="lbl">{{ s.label }}</span>
+            <span class="value" [class]="s.tone">{{ s.value }}</span>
+          </div>
+        }
       </section>
     }
     <section class="card flush">
@@ -126,7 +125,9 @@
           <tr mat-row *matRowDef="let row; columns: columns"></tr>
           <tr class="no-data" *matNoDataRow>
             <td [attr.colspan]="columns.length">
-              @if (tradeRows()) {
+              @if (running()) {
+                Running…
+              } @else if (tradeRows()) {
                 No trades: this backtest has not run yet, or its last run gave none.
               } @else if (!tradesError()) {
                 <app-loading />

@@ -124,6 +124,34 @@ func TestBacktests(t *testing.T) {
 	}
 	check("list", list.Backtests[i])
 
+	// Changing the settings deletes the trades of the old ones.
+	if _, err := pool.Exec(ctx, `INSERT INTO backtest_trades
+		(backtest_id, instrument_id, side, entered_at, entry_price_paise, entry_reason, quantity)
+		VALUES ($1, $2, 'long', now(), 10000, 'test', 1)`, created.ID, instrumentID); err != nil {
+		t.Fatalf("insert trade: %v", err)
+	}
+	trades := func() (n int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM backtest_trades WHERE backtest_id = $1`, created.ID).Scan(&n); err != nil {
+			t.Fatalf("count trades: %v", err)
+		}
+		return n
+	}
+	if w := do(http.MethodPut, path, strings.Replace(body, `"2026-12-12"`, `"2026-11-01"`, 1)); w.Code != http.StatusBadRequest || trades() != 1 {
+		t.Errorf("update with bad days: %d %s, want 400 and the trade kept", w.Code, w.Body)
+	}
+	var updated backtestResponse
+	w = do(http.MethodPut, path, strings.Replace(body, `"2026-12-12"`, `"2026-12-11"`, 1))
+	if err := json.Unmarshal(w.Body.Bytes(), &updated); err != nil || w.Code != http.StatusOK {
+		t.Fatalf("update: %d %s, want 200", w.Code, w.Body)
+	}
+	if updated.ID != created.ID || updated.ToDate != "2026-12-11" || !updated.CreatedAt.Equal(created.CreatedAt) {
+		t.Errorf("update = %+v, want the same backtest with the new last day", updated)
+	}
+	if n := trades(); n != 0 {
+		t.Errorf("%d trades after an update, want 0", n)
+	}
+
 	// A row saved before the strategy gained a param: the page is told why.
 	var oldID int64
 	if err := pool.QueryRow(ctx, `INSERT INTO backtests (strategy, params, instrument_ids, from_date, to_date, amount_per_trade_paise, slippage_bps)
@@ -143,6 +171,9 @@ func TestBacktests(t *testing.T) {
 		if w := do(method, path, ""); w.Code != http.StatusNotFound {
 			t.Errorf("%s after delete: status %d, want 404", method, w.Code)
 		}
+	}
+	if w := do(http.MethodPut, path, body); w.Code != http.StatusNotFound {
+		t.Errorf("update after delete: status %d, want 404", w.Code)
 	}
 	if w := do(http.MethodPost, path+"/run", ""); w.Code != http.StatusNotFound {
 		t.Errorf("run after delete: status %d, want 404", w.Code)

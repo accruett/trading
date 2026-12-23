@@ -5,10 +5,11 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { toast } from '../../../testing/feedback';
+import { RUN_ON_OPEN } from '../backtests.service';
 import { BacktestDetail } from './backtest-detail';
 
 const SAVED = {
@@ -109,7 +110,7 @@ describe('BacktestDetail', () => {
 
   afterEach(() => http.verify());
 
-  it('shows the settings and links Duplicate to the filled form', () => {
+  it('shows the settings and links Duplicate and Edit to the filled form', () => {
     http.expectOne('/api/v1/backtests/3').flush(SAVED);
     harness.detectChanges();
     const el = harness.routeNativeElement as HTMLElement;
@@ -122,9 +123,8 @@ describe('BacktestDetail', () => {
       '₹1,00,000.00',
       '0.05%',
     ]);
-    expect(el.querySelector('a.button')?.getAttribute('href')).toBe(
-      '/research/backtests/new?from=3',
-    );
+    const links = [...el.querySelectorAll('a.button')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/research/backtests/new?from=3', '/research/backtests/3/edit']);
   });
 
   it('sorts the trades by P&L, an open one lowest', () => {
@@ -157,10 +157,13 @@ describe('BacktestDetail', () => {
     http
       .expectOne({ method: 'POST', url: '/api/v1/backtests/3/run' })
       .flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne('/api/v1/backtests/3').flush({ ...SAVED, to_date: '2026-12-11' });
     harness.detectChanges();
     expect(button.disabled).toBe(false);
     expect(toast()).toContain('finished');
 
+    // Settings edited in another tab show up with their results.
+    expect(el.querySelector('dl')?.textContent).toContain('11 Dec 2026');
     // The old trades are gone while the new ones load.
     expect(el.querySelector('tr.no-data app-loading')).not.toBeNull();
     http
@@ -188,7 +191,8 @@ describe('BacktestDetail', () => {
       ['up', 'down'].filter((c) => d.classList.contains(c)).join(),
     );
     expect(tones).toEqual(['up', 'down', '', 'up']);
-    const results = el.querySelectorAll('section.card')[1];
+    const results = el.querySelector('.results')!;
+    expect(results.querySelectorAll('.card').length).toBe(8);
     expect(results.querySelector('h2')?.textContent).toBe('Results');
     expect([...results.querySelectorAll('.value')].map((v) => v.textContent)).toEqual([
       '₹-137.50',
@@ -211,6 +215,7 @@ describe('BacktestDetail', () => {
     http
       .expectOne('/api/v1/backtests/3/run')
       .flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne('/api/v1/backtests/3').flush({ ...SAVED, to_date: '2026-12-11' });
     expect(firstTrades.cancelled).toBe(true);
     http.expectOne('/api/v1/backtests/3/trades').flush({ trades: [], stats: null });
   });
@@ -223,6 +228,7 @@ describe('BacktestDetail', () => {
     http
       .expectOne('/api/v1/backtests/3/run')
       .flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne('/api/v1/backtests/3').flush({ ...SAVED, to_date: '2026-12-11' });
     http
       .expectOne('/api/v1/backtests/3/trades')
       .flush({ error: 'failed to list the trades' }, { status: 500, statusText: 'Server Error' });
@@ -264,5 +270,21 @@ describe('BacktestDetail', () => {
     const el = harness.routeNativeElement as HTMLElement;
     expect(el.querySelector('p.error')?.textContent).toBe('backtest not found');
     expect(el.querySelector('a.button')).toBeNull();
+  });
+});
+
+describe('BacktestDetail opened by Save & run', () => {
+  it('starts the run at once', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'research/backtests/:id', component: BacktestDetail }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    await RouterTestingHarness.create();
+    await TestBed.inject(Router).navigateByUrl('/research/backtests/3', { info: RUN_ON_OPEN });
+    http.expectOne({ method: 'POST', url: '/api/v1/backtests/3/run' });
   });
 });

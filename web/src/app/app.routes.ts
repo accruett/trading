@@ -26,6 +26,12 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./pages/backtests/backtest-detail/backtest-detail').then((m) => m.BacktestDetail),
       },
+      {
+        path: 'research/backtests/:id/edit',
+        title: 'Edit backtest · Accruett',
+        loadComponent: () =>
+          import('./pages/backtests/backtest-form/backtest-form').then((m) => m.BacktestForm),
+      },
     ],
   },
   {

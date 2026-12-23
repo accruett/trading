@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
-/** What a new backtest needs, for POST /api/v1/backtests. */
+/** What a new backtest needs, for POST /api/v1/backtests; PUT /:id replaces all of it. */
 export interface NewBacktest {
   strategy: string;
   /** The strategy's own settings; each strategy has different ones. */
@@ -88,6 +88,13 @@ export interface Strategy {
   fields: StrategyField[] | null;
 }
 
+/**
+ * Navigation info that makes the page of a backtest start a run as it opens (Save & run in
+ * the form). Unlike a query param or state it is gone on a reload or on Back,
+ * so those never run the backtest again.
+ */
+export const RUN_ON_OPEN = 'run-backtest';
+
 /** Talks to /api/v1/backtests and /api/v1/strategies. */
 @Injectable({ providedIn: 'root' })
 export class BacktestsService {
@@ -106,6 +113,11 @@ export class BacktestsService {
 
   create(b: NewBacktest): Observable<Backtest> {
     return this.http.post<Backtest>(this.base, b);
+  }
+
+  /** Replaces a backtest's settings, which deletes the trades of its last run. */
+  update(id: string, b: NewBacktest): Observable<Backtest> {
+    return this.http.put<Backtest>(`${this.base}/${encodeURIComponent(id)}`, b);
   }
 
   strategies(): Observable<Strategy[]> {

@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -19,12 +20,19 @@ import { DATE_PICKER_PROVIDERS, fromDay, toDay } from '../../../ui/date-picker';
 import { Loading } from '../../../ui/loading';
 import { PageHeader } from '../../../ui/page-header';
 import { InstrumentsService, UniverseInstrument } from '../../instruments/instruments.service';
-import { Backtest, BacktestsService, Strategy } from '../backtests.service';
+import {
+  Backtest,
+  BacktestsService,
+  NewBacktest,
+  RUN_ON_OPEN,
+  Strategy,
+} from '../backtests.service';
 
 /**
  * /research/backtests/new: saves a new backtest. The strategy itself says
  * which params it needs (its fields), so this form knows no strategy. With
- * ?from=<id> (Duplicate) it starts with that backtest's settings.
+ * ?from=<id> (Duplicate) it starts with that backtest's settings;
+ * /research/backtests/:id/edit does too, and saves over them.
  */
 @Component({
   selector: 'app-backtest-form',
@@ -45,11 +53,18 @@ export class BacktestForm {
   private readonly svc = inject(BacktestsService);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  /** Id of the backtest to duplicate; null for an empty form. */
-  private readonly from = inject(ActivatedRoute).snapshot.queryParamMap.get('from');
-  /** The backtest to duplicate, once loaded. */
+  private readonly route = inject(ActivatedRoute).snapshot;
+  /** Id of the backtest to change; null when saving a new one. */
+  protected readonly editId = this.route.paramMap.get('id');
+  /** Id of the backtest to start from, changed or duplicated; null for an empty form. */
+  private readonly from = this.editId ?? this.route.queryParamMap.get('from');
+  /** Where Cancel goes. */
+  protected readonly back =
+    this.from === null ? '/research/backtests' : `/research/backtests/${this.from}`;
+  /** The backtest to start from, once loaded. */
   private readonly source = signal<Backtest | undefined>(undefined);
   /** undefined until loaded, like universe */
   protected readonly strategies = signal<Strategy[] | undefined>(undefined);
@@ -65,14 +80,14 @@ export class BacktestForm {
   protected readonly error = signal('');
   protected readonly busy = signal(false);
 
-  /** Name of the chosen strategy; the duplicated or first one until the user picks. */
+  /** Name of the chosen strategy; the saved or first one until the user picks. */
   protected readonly strategy = linkedSignal(
     () => this.source()?.strategy ?? this.strategies()?.[0]?.name ?? '',
   );
   protected readonly fields = computed(
     () => this.strategies()?.find((s) => s.name === this.strategy())?.fields ?? [],
   );
-  /** What each field starts with, by name: the duplicated value or the default. */
+  /** What each field starts with, by name: the saved value or the default. */
   protected readonly startParams = computed<Record<string, unknown>>(() => {
     const source = this.source();
     const saved = source?.strategy === this.strategy() ? source.params : {};
@@ -80,30 +95,30 @@ export class BacktestForm {
   });
   /** Value of each field by name; starts over when the strategy changes. */
   protected readonly params = linkedSignal(() => this.startParams());
-  /** The duplicated instruments, without those the API refuses: an index, or no longer in the universe. */
+  /** The saved instruments, without those the API refuses: an index, or no longer in the universe. */
   protected readonly instrumentIds = linkedSignal<number[]>(() =>
     (this.source()?.instrument_ids ?? []).filter((id) =>
       this.tradable()?.some((i) => i.instrument_id === id),
     ),
   );
-  /** How many duplicated instruments were left out. */
+  /** How many saved instruments were left out. */
   protected readonly leftOut = computed(() => {
     const ids = this.source()?.instrument_ids ?? [];
     return ids.filter((id) => !this.tradable()?.some((i) => i.instrument_id === id)).length;
   });
-  /** The days the form starts with: the duplicated ones or none. */
+  /** The days the form starts with: the saved ones or none. */
   protected readonly startFrom = computed(() => dayOrNull(this.source()?.from_date));
   protected readonly startTo = computed(() => dayOrNull(this.source()?.to_date));
   /** The picked days; null while empty or not a date. */
   protected readonly fromDate = linkedSignal(() => this.startFrom());
   protected readonly toDate = linkedSignal(() => this.startTo());
-  /** Rupees the form starts with: the duplicated amount or 1,00,000. */
+  /** Rupees the form starts with: the saved amount or 1,00,000. */
   protected readonly startAmount = computed(
     () => (this.source()?.amount_per_trade_paise ?? 10_000_000) / 100,
   );
   /** Rupees put into each trade; NaN while the input is empty. */
   protected readonly amount = linkedSignal(() => this.startAmount());
-  /** Slippage in percent the form starts with: the duplicated one or 0.05. */
+  /** Slippage in percent the form starts with: the saved one or 0.05. */
   protected readonly startSlippage = computed(() => (this.source()?.slippage_bps ?? 5) / 100);
   /** Slippage in percent; NaN while the input is empty. */
   protected readonly slippage = linkedSignal(() => this.startSlippage());
@@ -144,8 +159,7 @@ export class BacktestForm {
     if (this.from !== null) {
       this.svc.get(this.from).subscribe({
         next: (b) => this.source.set(b),
-        error: (err: unknown) =>
-          this.error.set(apiError(err, 'Failed to load the backtest to duplicate')),
+        error: (err: unknown) => this.error.set(apiError(err, 'Failed to load the saved backtest')),
       });
     }
     this.svc.strategies().subscribe({
@@ -169,8 +183,8 @@ export class BacktestForm {
     return (e.target as HTMLInputElement).valueAsNumber;
   }
 
-  protected save(e: Event): void {
-    e.preventDefault(); // no page reload
+  /** Saves and opens the backtest's page, which starts the run when run is true. */
+  protected save(run: boolean): void {
     const from = this.fromDate();
     const to = this.toDate();
     if (this.busy()) {
@@ -183,23 +197,32 @@ export class BacktestForm {
     }
     this.busy.set(true);
     this.error.set('');
-    this.svc
-      .create({
-        strategy: this.strategy(),
-        params: this.params(),
-        instrument_ids: this.instrumentIds(),
-        from_date: toDay(from),
-        to_date: toDay(to),
-        amount_per_trade_paise: Math.round(this.amount() * 100),
-        slippage_bps: Math.round(this.slippage() * 100),
-      })
-      .subscribe({
-        next: () => void this.router.navigateByUrl('/research/backtests'),
-        error: (err: unknown) => {
-          this.busy.set(false);
-          this.error.set(apiError(err, 'Failed to save the backtest'));
-        },
-      });
+    const settings: NewBacktest = {
+      strategy: this.strategy(),
+      params: this.params(),
+      instrument_ids: this.instrumentIds(),
+      from_date: toDay(from),
+      to_date: toDay(to),
+      amount_per_trade_paise: Math.round(this.amount() * 100),
+      slippage_bps: Math.round(this.slippage() * 100),
+    };
+    const saved =
+      this.editId === null ? this.svc.create(settings) : this.svc.update(this.editId, settings);
+    saved.subscribe({
+      next: (b) => {
+        if (this.destroyRef.destroyed) {
+          return; // the user has gone to another page meanwhile
+        }
+        void this.router.navigateByUrl(
+          `/research/backtests/${b.id}`,
+          run ? { info: RUN_ON_OPEN } : {},
+        );
+      },
+      error: (err: unknown) => {
+        this.busy.set(false);
+        this.error.set(apiError(err, 'Failed to save the backtest'));
+      },
+    });
   }
 
   private focusFirstProblem(): void {

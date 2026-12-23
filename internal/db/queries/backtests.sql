@@ -10,6 +10,14 @@ SELECT * FROM backtests ORDER BY id DESC;
 -- name: GetBacktest :one
 SELECT * FROM backtests WHERE id = $1;
 
+-- name: UpdateBacktest :one
+-- Replaces every setting. The caller deletes the trades of the old ones.
+UPDATE backtests
+SET strategy = $2, params = $3, instrument_ids = $4, from_date = $5, to_date = $6,
+  amount_per_trade_paise = $7, slippage_bps = $8
+WHERE id = $1
+RETURNING *;
+
 -- name: DeleteBacktest :execrows
 -- 0 rows means there is no such backtest.
 DELETE FROM backtests WHERE id = $1;

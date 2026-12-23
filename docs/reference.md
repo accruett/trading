@@ -22,7 +22,7 @@ routes (RFC error codes, any origin allowed).
 | `GET /api/v1/market/ticker` | session | `market/ticker` |
 | `GET /api/v1/market/candles` | session | `market/candle` |
 | `GET /api/v1/market/universe`, `PUT` / `DELETE /api/v1/market/universe/:instrument_id`, `PUT .../:instrument_id/history`, `GET /api/v1/market/instruments/search` | session | `market/universe` |
-| `GET /api/v1/strategies`, `GET` / `POST /api/v1/backtests`, `GET` / `DELETE /api/v1/backtests/:id`, `POST .../:id/run`, `GET .../:id/trades` | session | `strategy/backtest` |
+| `GET /api/v1/strategies`, `GET` / `POST /api/v1/backtests`, `GET` / `PUT` / `DELETE /api/v1/backtests/:id`, `POST .../:id/run`, `GET .../:id/trades` | session | `strategy/backtest` |
 | `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`, `PUT .../:broker/market-data` | session | `broker/account` |
 | `GET /api/v1/broker-sessions`, `DELETE .../:broker`, `GET .../:broker/login`, `GET .../:broker/callback` | session | `broker/session` |
 | `GET /.well-known/oauth-protected-resource/api/v1/mcp`, `GET /.well-known/oauth-authorization-server`, `POST /oauth/register`, `POST /oauth/token` | public | `user/oauth` |
@@ -48,6 +48,7 @@ is a panel on every page (Ctrl+K), not a route.
 | `/research/backtests` | `pages/backtests` |
 | `/research/backtests/new` (`?from=<id>` duplicates one) | `pages/backtests/backtest-form` |
 | `/research/backtests/:id` | `pages/backtests/backtest-detail` |
+| `/research/backtests/:id/edit` | `pages/backtests/backtest-form` |
 | `/observability/logs` | `pages/logs` |
 | `/observability/jobs` | `pages/jobs` |
 | `/observability/services` | `pages/services` |
@@ -86,7 +87,7 @@ erDiagram
 | `oauth_codes`, `oauth_tokens` | OAuth codes and tokens for MCP clients (hashes only) | `00012`, `00013` |
 | `candle_syncs` | from and up to when each instrument and timeframe was synced from the broker | `00014`, `00020` |
 | `ai_conversations`, `ai_messages` | every Assistant conversation, one row per API message | `00015` |
-| `backtests` | backtests set up by the user: strategy name, params, instruments, dates, amount per trade and slippage; rows are never updated | `00016`, `00018`, `00019` |
+| `backtests` | backtests set up by the user: strategy name, params, instruments, dates, amount per trade and slippage; changing one deletes its trades | `00016`, `00018`, `00019` |
 | `backtest_trades` | the trades of each backtest's last finished run, one row from entry to exit; still open at the end: no exit | `00017`, `00018` |
 
 ## NATS subjects and streams

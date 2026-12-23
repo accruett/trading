@@ -1,7 +1,7 @@
 -- +goose Up
 -- One row per backtest a user set up: which strategy, with which settings,
--- over which days. Rows are never updated, so an old backtest always shows
--- the settings it ran with.
+-- over which days. Changing one deletes its trades, so the saved trades always
+-- belong to the settings shown.
 CREATE TABLE backtests (
   id             bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   strategy       text        NOT NULL,  -- name in the strategy registry (validated in Go)

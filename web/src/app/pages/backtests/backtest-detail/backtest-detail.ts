@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { apiError } from '../../../ui/api-error';
@@ -22,11 +22,12 @@ import {
   BacktestResult,
   BacktestTrade,
   BacktestsService,
+  RUN_ON_OPEN,
   Strategy,
 } from '../backtests.service';
 import { describeParams } from '../params';
 
-/** /research/backtests/:id: one backtest's settings and trades, with Run and Duplicate buttons. */
+/** /research/backtests/:id: one backtest's settings and trades, with Run, Edit and Duplicate buttons. */
 @Component({
   selector: 'app-backtest-detail',
   imports: [Loading, MatSortModule, MatTableModule, PageHeader, RouterLink],
@@ -110,10 +111,7 @@ export class BacktestDetail {
 
   constructor() {
     this.loadTrades();
-    this.svc.get(this.id).subscribe({
-      next: (b) => this.backtest.set(b),
-      error: (err: unknown) => this.error.set(apiError(err, 'Failed to load the backtest')),
-    });
+    this.loadSettings();
     this.svc.strategies().subscribe({
       next: (list) => this.strategies.set(list),
       error: (err: unknown) => this.error.set(apiError(err, 'Failed to load strategies')),
@@ -125,6 +123,9 @@ export class BacktestDetail {
           this.symbols.set(new Map(list.map((i) => [i.instrument_id, i.tradingsymbol]))),
         error: (err: unknown) => this.error.set(apiError(err, 'Failed to load instrument names')),
       });
+    if (inject(Router).currentNavigation()?.extras.info === RUN_ON_OPEN) {
+      this.run();
+    }
   }
 
   /** Runs the backtest; leaving the page cancels the request, which stops the run. */
@@ -137,6 +138,7 @@ export class BacktestDetail {
         next: () => {
           this.running.set(false);
           this.feedback.success(`Backtest ${this.id} has finished.`);
+          this.loadSettings(); // the run used the saved ones, maybe edited in another tab
           this.loadTrades();
         },
         error: (err: unknown) => {
@@ -144,6 +146,13 @@ export class BacktestDetail {
           this.feedback.error(apiError(err, 'The backtest failed'));
         },
       });
+  }
+
+  private loadSettings(): void {
+    this.svc.get(this.id).subscribe({
+      next: (b) => this.backtest.set(b),
+      error: (err: unknown) => this.error.set(apiError(err, 'Failed to load the backtest')),
+    });
   }
 
   /** Loads the trades afresh, dropping the ones shown and any older request. */
