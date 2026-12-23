@@ -308,7 +308,7 @@ func (h *handler) run(c *gin.Context) {
 }
 
 // tradeResponse is the API shape of one saved trade. The exit fields,
-// charges_paise and pnl_paise are null when it was still open at the end of the run.
+// the charges and the P&L are null when it was still open at the end of the run.
 type tradeResponse struct {
 	ID              int64      `json:"id"`
 	Segment         string     `json:"segment"` // the same symbol can be in two, e.g. NSE_EQ and BSE_EQ
@@ -323,6 +323,7 @@ type tradeResponse struct {
 	Quantity        int64      `json:"quantity"`      // whole shares
 	ChargesPaise    *int64     `json:"charges_paise"` // brokerage, taxes and fees
 	PnLPaise        *int64     `json:"pnl_paise"`     // of all its shares, after charges
+	PnLPercent      *float64   `json:"pnl_percent"`   // pnl_paise as a part of the entry value
 }
 
 // newTradeResponse maps a trade's row to its API shape.
@@ -348,13 +349,15 @@ func newTradeResponse(r db.ListBacktestTradesRow) tradeResponse {
 		intraday := calendar.DayStart(r.EnteredAt).Equal(calendar.DayStart(*r.ExitedAt))
 		charges := chargesPaise(buy, sell, intraday)
 		pnl := sell - buy - charges
-		out.ChargesPaise, out.PnLPaise = &charges, &pnl
+		percent := float64(pnl) / float64(r.Quantity*r.EntryPricePaise) * 100
+		out.ChargesPaise, out.PnLPaise, out.PnLPercent = &charges, &pnl, &percent
 	}
 	return out
 }
 
 // listTrades returns the trades of a backtest's last finished run, by entry
-// time; none if it has not run or does not exist.
+// time, and its stats; no trades if it has not run or does not exist, and null
+// stats when none has closed.
 // GET /api/v1/backtests/:id/trades
 func (h *handler) listTrades(c *gin.Context) {
 	id, ok := idParam(c)
@@ -371,7 +374,7 @@ func (h *handler) listTrades(c *gin.Context) {
 	for _, r := range rows {
 		out = append(out, newTradeResponse(r))
 	}
-	c.JSON(http.StatusOK, gin.H{"trades": out})
+	c.JSON(http.StatusOK, gin.H{"trades": out, "stats": newStats(out)})
 }
 
 // idParam parses the :id path parameter, answering 400 when it is not a

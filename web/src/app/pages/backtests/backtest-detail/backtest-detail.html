@@ -45,17 +45,24 @@
         <dd>{{ v.created }}</dd>
       </dl>
     </section>
+    @if (stats(); as list) {
+      <section class="card">
+        <div class="card-head"><h2>Results</h2></div>
+        <div class="stats">
+          @for (s of list; track s.label) {
+            <div class="stat">
+              <span class="lbl">{{ s.label }}</span>
+              <span class="value" [class]="s.tone">{{ s.value }}</span>
+            </div>
+          }
+        </div>
+      </section>
+    }
     <section class="card flush">
       <div class="card-head">
         <h2>Trades</h2>
         @if (tradeRows(); as rows) {
           <span class="mono muted">{{ rows.length }}</span>
-        }
-        @if (total(); as t) {
-          <span class="total">
-            <span class="lbl">Closed trades, after ₹{{ t.charges }} charges</span>
-            <span class="mono" [class]="t.tone">{{ t.text }}</span>
-          </span>
         }
       </div>
       @if (tradesError()) {

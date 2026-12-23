@@ -325,6 +325,7 @@ func TestExecute(t *testing.T) {
 
 	var body struct {
 		Trades []tradeResponse `json:"trades"`
+		Stats  *statsResponse  `json:"stats"`
 	}
 	w := do(http.MethodGet, "trades")
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || len(body.Trades) != 4 {
@@ -335,6 +336,10 @@ func TestExecute(t *testing.T) {
 	}
 	if got := body.Trades[2]; got.ExitedAt != nil || got.ChargesPaise != nil || got.PnLPaise != nil {
 		t.Errorf("open trade = %+v, want no exit, charges or P&L", got)
+	}
+
+	if body.Stats == nil || body.Stats.ClosedTrades != 3 || body.Stats.OpenTrades != 1 {
+		t.Errorf("stats = %+v, want 3 closed trades and 1 open", body.Stats)
 	}
 
 	for now, want := range map[time.Time][]int64{

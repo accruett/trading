@@ -45,6 +45,29 @@ export interface BacktestTrade {
   charges_paise: number | null;
   /** Of all its shares, after charges; null while open. */
   pnl_paise: number | null;
+  /** pnl_paise as a part of the entry value. */
+  pnl_percent: number | null;
+}
+
+/** How a run did: its closed trades, after charges. */
+export interface BacktestStats {
+  closed_trades: number;
+  /** In none of the other numbers. */
+  open_trades: number;
+  pnl_paise: number;
+  charges_paise: number;
+  win_rate_percent: number;
+  /** Null without a win. */
+  average_win_paise: number | null;
+  /** Below 0; null without a loss. */
+  average_loss_paise: number | null;
+  max_drawdown_paise: number;
+}
+
+/** The last finished run; stats is null when no trade has closed. */
+export interface BacktestResult {
+  trades: BacktestTrade[];
+  stats: BacktestStats | null;
 }
 
 /** One param a strategy asks for; the form draws an input for it. */
@@ -96,11 +119,9 @@ export class BacktestsService {
     return this.http.post<void>(`${this.base}/${encodeURIComponent(id)}/run`, null);
   }
 
-  /** The trades of the last finished run, by entry time. */
-  trades(id: string): Observable<BacktestTrade[]> {
-    return this.http
-      .get<{ trades: BacktestTrade[] }>(`${this.base}/${encodeURIComponent(id)}/trades`)
-      .pipe(map((r) => r.trades));
+  /** The trades of the last finished run, by entry time, and its stats. */
+  trades(id: string): Observable<BacktestResult> {
+    return this.http.get<BacktestResult>(`${this.base}/${encodeURIComponent(id)}/trades`);
   }
 
   remove(id: number): Observable<void> {

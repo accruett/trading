@@ -14,7 +14,13 @@ import {
 import { Loading } from '../../../ui/loading';
 import { PageHeader } from '../../../ui/page-header';
 import { InstrumentsService } from '../../instruments/instruments.service';
-import { Backtest, BacktestTrade, BacktestsService, Strategy } from '../backtests.service';
+import {
+  Backtest,
+  BacktestResult,
+  BacktestTrade,
+  BacktestsService,
+  Strategy,
+} from '../backtests.service';
 import { describeParams } from '../params';
 
 /** /research/backtests/:id: one backtest's settings and trades, with Run and Duplicate buttons. */
@@ -33,8 +39,8 @@ export class BacktestDetail {
   private readonly strategies = signal<Strategy[]>([]);
   /** Trading symbols of the universe, by instrument id. */
   private readonly symbols = signal(new Map<number, string>());
-  /** Trades of the last finished run; undefined until loaded. */
-  private readonly trades = signal<BacktestTrade[] | undefined>(undefined);
+  /** Trades and stats of the last finished run; undefined until loaded. */
+  private readonly result = signal<BacktestResult | undefined>(undefined);
   private tradesRequest?: Subscription;
   protected readonly error = signal('');
   protected readonly tradesError = signal('');
@@ -75,16 +81,24 @@ export class BacktestDetail {
     'reasons',
   ];
   /** The trades ready to show; undefined until loaded. */
-  protected readonly tradeRows = computed(() => this.trades()?.map(toRow));
-  /** P&L and charges of all closed trades together; undefined until loaded or without any. */
-  protected readonly total = computed(() => {
-    const closed = this.trades()?.filter((t) => t.pnl_paise !== null);
-    if (!closed?.length) {
+  protected readonly tradeRows = computed(() => this.result()?.trades.map(toRow));
+  /** The run's stats ready to show; undefined until loaded or without a closed trade. */
+  protected readonly stats = computed(() => {
+    const s = this.result()?.stats;
+    if (!s) {
       return undefined;
     }
-    const pnl = closed.reduce((sum, t) => sum + (t.pnl_paise ?? 0), 0);
-    const charges = closed.reduce((sum, t) => sum + (t.charges_paise ?? 0), 0);
-    return { text: signedPaise(pnl), tone: toneOf(pnl), charges: formatPaise(charges) };
+    const money = (paise: number | null) => (paise === null ? '–' : `₹${formatPaise(paise)}`);
+    return [
+      { label: 'P&L after charges', value: money(s.pnl_paise), tone: toneOf(s.pnl_paise) },
+      { label: 'Charges', value: money(s.charges_paise) },
+      { label: 'Closed trades', value: formatCount(s.closed_trades) },
+      { label: 'Still open, not counted', value: formatCount(s.open_trades) },
+      { label: 'Win rate', value: `${s.win_rate_percent.toFixed(1)}%` },
+      { label: 'Average win', value: money(s.average_win_paise) },
+      { label: 'Average loss', value: money(s.average_loss_paise) },
+      { label: 'Maximum drawdown', value: money(s.max_drawdown_paise) },
+    ];
   });
 
   constructor() {
@@ -130,13 +144,13 @@ export class BacktestDetail {
   /** Loads the trades afresh, dropping the ones shown and any older request. */
   private loadTrades(): void {
     this.tradesRequest?.unsubscribe();
-    this.trades.set(undefined);
+    this.result.set(undefined);
     this.tradesError.set('');
     this.tradesRequest = this.svc
       .trades(this.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (list) => this.trades.set(list),
+        next: (r) => this.result.set(r),
         error: (err: unknown) => this.tradesError.set(apiError(err, 'Failed to load the trades')),
       });
   }
@@ -155,7 +169,7 @@ function toneOf(paise: number): string {
 /** A trade as its table row; one still open has no exit price, charges or P&L. */
 function toRow(t: BacktestTrade) {
   const pnl = t.pnl_paise;
-  const cost = t.entry_price_paise * t.quantity;
+  const percent = t.pnl_percent;
   return {
     instrument: t.tradingsymbol,
     segment: t.segment,
@@ -167,9 +181,9 @@ function toRow(t: BacktestTrade) {
     exitPrice: t.exit_price_paise === null ? '' : formatPaise(t.exit_price_paise),
     charges: t.charges_paise === null ? '' : formatPaise(t.charges_paise),
     pnl:
-      pnl === null
+      pnl === null || percent === null
         ? ''
-        : `${signedPaise(pnl)} (${pnl > 0 ? '+' : ''}${((pnl / cost) * 100).toFixed(2)}%)`,
+        : `${signedPaise(pnl)} (${pnl > 0 ? '+' : ''}${percent.toFixed(2)}%)`,
     tone: pnl === null ? '' : toneOf(pnl),
     reasons: t.exit_reason === null ? t.entry_reason : `${t.entry_reason} → ${t.exit_reason}`,
   };

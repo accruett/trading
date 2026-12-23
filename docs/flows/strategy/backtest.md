@@ -32,7 +32,9 @@ sequenceDiagram
 1. `cmd/trader`: `registerRoutes()` → `newStrategyRegistry()`, `backtest.RegisterRoutes`.
 2. `backtest` handler `listStrategies`, `list`, `create`, `get`, `remove`, `run`,
    `listTrades`, which adds each closed trade's charges (`chargesPaise`: brokerage,
-   taxes and fees, as intraday when it closed the day it opened, else as delivery) and its P&L after them;
+   taxes and fees, as intraday when it closed the day it opened, else as delivery) and its P&L after them,
+   and the run's stats (`newStats`): total P&L and charges, win rate, average win and loss, and maximum drawdown, the
+   biggest fall of the running P&L from its highest point;
    `parseCreate` holds the checks that need no database. `run` loads the row,
    calls `execute` and answers when it has finished; a second run of the same
    backtest meanwhile gets 409. Leaving the page cancels the run.
@@ -91,7 +93,8 @@ deletes its trades. Reads `instruments`, `universe_instruments`, `candles` and `
 - Every trade gets the full amount, however many are open: nothing limits the money
   a run uses at once.
 - An entry skipped because the amount does not buy one share leaves no trace.
-- The total on the page counts closed trades only, not those still open.
+- The stats count closed trades only: those still open are left out, and a trade that
+  dips and recovers does not show in the drawdown.
 - The page loads every trade at once, without paging.
 - Stored candles from before a stock split or bonus issue may keep their old
   prices, so a trade held across one shows a false profit or loss.

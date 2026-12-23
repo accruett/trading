@@ -36,8 +36,15 @@ const TRADE = {
   quantity: 40,
   charges_paise: 8_000,
   pnl_paise: 90_000,
+  pnl_percent: 0.918,
 };
-const LOSS = { ...TRADE, id: 2, exit_price_paise: 242550, pnl_paise: -106_000 };
+const LOSS = {
+  ...TRADE,
+  id: 2,
+  exit_price_paise: 242550,
+  pnl_paise: -106_000,
+  pnl_percent: -1.082,
+};
 const SMALL = { ...TRADE, id: 4, quantity: 1, charges_paise: 200, pnl_paise: 2250 };
 const OPEN = {
   ...TRADE,
@@ -47,6 +54,17 @@ const OPEN = {
   exit_reason: null,
   charges_paise: null,
   pnl_paise: null,
+  pnl_percent: null,
+};
+const STATS = {
+  closed_trades: 3,
+  open_trades: 1,
+  pnl_paise: -13_750,
+  charges_paise: 16_200,
+  win_rate_percent: 66.666,
+  average_win_paise: 46_125,
+  average_loss_paise: null,
+  max_drawdown_paise: 106_000,
 };
 
 describe('BacktestDetail', () => {
@@ -109,7 +127,7 @@ describe('BacktestDetail', () => {
   });
 
   it('runs the backtest once and says when it has finished', () => {
-    firstTrades.flush({ trades: [] });
+    firstTrades.flush({ trades: [], stats: null });
     http.expectOne('/api/v1/backtests/3').flush(SAVED);
     harness.detectChanges();
     const el = harness.routeNativeElement as HTMLElement;
@@ -128,7 +146,9 @@ describe('BacktestDetail', () => {
 
     // The old trades are gone while the new ones load.
     expect(el.querySelector('tr.no-data app-loading')).not.toBeNull();
-    http.expectOne('/api/v1/backtests/3/trades').flush({ trades: [TRADE, LOSS, OPEN, SMALL] });
+    http
+      .expectOne('/api/v1/backtests/3/trades')
+      .flush({ trades: [TRADE, LOSS, OPEN, SMALL], stats: STATS });
     harness.detectChanges();
     const rows = [...el.querySelectorAll('tr.mat-mdc-row')].map((tr) =>
       [...tr.querySelectorAll('td')].map((d) => d.textContent?.trim()),
@@ -151,11 +171,19 @@ describe('BacktestDetail', () => {
       ['up', 'down'].filter((c) => d.classList.contains(c)).join(),
     );
     expect(tones).toEqual(['up', 'down', '', 'up']);
-    // 900.00 - 1,060.00 + 22.50; the open trade does not count.
-    expect(el.querySelector('.total .down')?.textContent).toBe('-137.50');
-    expect(el.querySelector('.total .lbl')?.textContent).toBe(
-      'Closed trades, after ₹162.00 charges',
-    );
+    const results = el.querySelectorAll('section.card')[1];
+    expect(results.querySelector('h2')?.textContent).toBe('Results');
+    expect([...results.querySelectorAll('.value')].map((v) => v.textContent)).toEqual([
+      '₹-137.50',
+      '₹162.00',
+      '3',
+      '1',
+      '66.7%',
+      '₹461.25',
+      '–',
+      '₹1,060.00',
+    ]);
+    expect(results.querySelector('.value')?.classList).toContain('down');
   });
 
   it('drops a slow first load of the trades once a run has finished', () => {
@@ -167,7 +195,7 @@ describe('BacktestDetail', () => {
       .expectOne('/api/v1/backtests/3/run')
       .flush(null, { status: 204, statusText: 'No Content' });
     expect(firstTrades.cancelled).toBe(true);
-    http.expectOne('/api/v1/backtests/3/trades').flush({ trades: [] });
+    http.expectOne('/api/v1/backtests/3/trades').flush({ trades: [], stats: null });
   });
 
   it('shows why the trades did not load, next to the settings', () => {

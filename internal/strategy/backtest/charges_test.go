@@ -1,6 +1,7 @@
 package backtest
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -41,10 +42,11 @@ func TestTradeResponsePnL(t *testing.T) {
 		exitedAt     time.Time
 		exit         int64 // from an entry at 100000, 100 shares
 		charges, pnl int64
+		percent      float64
 	}{
-		{"long intraday", strategy.Long, sameDay, 100000, 8268, -8268},
-		{"long overnight", strategy.Long, nextSession, 100000, 23782, -23782},
-		{"short gains when the price falls", strategy.Short, sameDay, 99000, 8261, 91739},
+		{"long intraday", strategy.Long, sameDay, 100000, 8268, -8268, -0.08268},
+		{"long overnight", strategy.Long, nextSession, 100000, 23782, -23782, -0.23782},
+		{"short gains when the price falls", strategy.Short, sameDay, 99000, 8261, 91739, 0.91739},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -52,11 +54,14 @@ func TestTradeResponsePnL(t *testing.T) {
 				Side: string(tt.side), Quantity: 100, EnteredAt: entered, EntryPricePaise: 100000,
 				ExitedAt: &tt.exitedAt, ExitPricePaise: &tt.exit,
 			})
-			if got.ChargesPaise == nil || got.PnLPaise == nil {
+			if got.ChargesPaise == nil || got.PnLPaise == nil || got.PnLPercent == nil {
 				t.Fatalf("trade = %+v, want charges and a P&L", got)
 			}
 			if *got.ChargesPaise != tt.charges || *got.PnLPaise != tt.pnl {
 				t.Errorf("charges %d, P&L %d, want %d and %d", *got.ChargesPaise, *got.PnLPaise, tt.charges, tt.pnl)
+			}
+			if math.Abs(*got.PnLPercent-tt.percent) > 1e-9 {
+				t.Errorf("P&L percent = %v, want %v", *got.PnLPercent, tt.percent)
 			}
 		})
 	}
