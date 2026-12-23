@@ -120,6 +120,7 @@ type spyStrategy struct {
 	ids   []int64
 	seen  map[time.Time]map[int64][]candle.Candle // 15m, by now in UTC, then instrument
 	days  map[time.Time]map[int64][]candle.Candle // 1d, the same way
+	side  strategy.Side                           // of every signal
 	enter map[time.Time][]int64                   // instruments to enter, by now in UTC
 	stop  map[time.Time]int64                     // stop of the entries at now in UTC; none if missing
 	exit  map[time.Time][]int64                   // instruments to exit, the same way
@@ -140,7 +141,7 @@ func (s *spyStrategy) In(now time.Time) []strategy.Signal {
 
 	var signals []strategy.Signal
 	for _, id := range s.enter[now.UTC()] {
-		signals = append(signals, strategy.Signal{InstrumentID: id, Action: strategy.Enter, Side: strategy.Short, StopPaise: s.stop[now.UTC()], Reason: "in"})
+		signals = append(signals, strategy.Signal{InstrumentID: id, Action: strategy.Enter, Side: s.side, StopPaise: s.stop[now.UTC()], Reason: "in"})
 	}
 	return signals
 }
@@ -149,11 +150,15 @@ func (s *spyStrategy) Out(now time.Time, instrumentIDs []int64) []strategy.Signa
 	s.asked[now.UTC()] = slices.Sorted(slices.Values(instrumentIDs))
 
 	var signals []strategy.Signal
-	for _, id := range s.ids { // every trade is short, so none of these may close one
-		signals = append(signals, strategy.Signal{InstrumentID: id, Action: strategy.Exit, Side: strategy.Long, Reason: "wrong side"})
+	other := strategy.Long
+	if s.side == strategy.Long {
+		other = strategy.Short
+	}
+	for _, id := range s.ids { // no trade is on this side, so none of these may close one
+		signals = append(signals, strategy.Signal{InstrumentID: id, Action: strategy.Exit, Side: other, Reason: "wrong side"})
 	}
 	for _, id := range s.exit[now.UTC()] {
-		signals = append(signals, strategy.Signal{InstrumentID: id, Action: strategy.Exit, Side: strategy.Short, Reason: "out"})
+		signals = append(signals, strategy.Signal{InstrumentID: id, Action: strategy.Exit, Side: s.side, Reason: "out"})
 	}
 	return signals
 }
@@ -164,7 +169,8 @@ func (s *spyStrategy) Out(now time.Time, instrumentIDs []int64) []strategy.Signa
 // only once its day is over. An entry opens a trade and an exit closes it,
 // each at the open of the instrument's next 1m candle, the next session's if
 // need be; without one it is dropped. A trade also closes when a candle hits its
-// stop, the one it entered on included. Running again replaces the trades. Out is
+// stop, the one it entered on included. No trade opens from 15:15 on, when open
+// shorts are bought back. Running again replaces the trades. Out is
 // asked only about instruments with an open trade. A day without 1m
 // candles or in a year without a holiday list is an error and keeps them.
 func TestExecute(t *testing.T) {
@@ -226,19 +232,14 @@ func TestExecute(t *testing.T) {
 
 	spy := &spyStrategy{
 		ids:  ids,
+		side: strategy.Long,
 		seen: make(map[time.Time]map[int64][]candle.Candle),
 		days: make(map[time.Time]map[int64][]candle.Candle),
 		enter: map[time.Time][]int64{
 			at(4, 9, 17).UTC():  {ids[0], ids[1]},
 			at(4, 9, 20).UTC():  {ids[0]},         // already open: ignored
 			at(7, 9, 16).UTC():  {ids[0], ids[1]}, // both are exiting; the second next trades at 09:17
-			at(7, 11, 0).UTC():  {ids[1]},
-			at(7, 13, 0).UTC():  {ids[1]},
-			at(7, 15, 30).UTC(): {ids[1]}, // no candle left: dropped
-		},
-		stop: map[time.Time]int64{
-			at(7, 11, 0).UTC(): 1200, // the 12:35 candle reaches it
-			at(7, 13, 0).UTC(): 1000, // the entry fills past it, at 1225
+			at(7, 15, 20).UTC(): {ids[1]},         // too late: dropped
 		},
 		asked: make(map[time.Time][]int64),
 		exit: map[time.Time][]int64{
@@ -282,7 +283,7 @@ func TestExecute(t *testing.T) {
 		return w
 	}
 
-	checkTrades := func(when string) {
+	checkTrades := func(when string, want []string) {
 		t.Helper()
 		rows, err := h.queries.ListBacktestTrades(ctx, b.ID)
 		if err != nil {
@@ -298,48 +299,43 @@ func TestExecute(t *testing.T) {
 			}
 			got = append(got, line)
 		}
-		want := []string{
-			"ZZEXECUTE0 short 04 09:17 2x1002 in -> 07 09:16 1001 out",
-			"ZZEXECUTE1 short 04 09:17 2x1002 in -> 07 09:17 1002 out",
-			"ZZEXECUTE0 short 07 09:16 2x1001 in", // still open at the end
-			"ZZEXECUTE1 short 07 09:17 2x1002 in -> 07 10:00 1045 out",
-			"ZZEXECUTE1 short 07 11:00 1x1105 in -> 07 12:35 1200 stop loss",
-			"ZZEXECUTE1 short 07 13:00 1x1225 in -> 07 13:00 1225 stop loss",
-		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: trades = %q, want %q", when, got, want)
 		}
 	}
-	checkTrades("first run")
+	longs := []string{
+		"ZZEXECUTE0 long 04 09:17 2x1002 in -> 07 09:16 1001 out",
+		"ZZEXECUTE1 long 04 09:17 2x1002 in -> 07 09:17 1002 out",
+		"ZZEXECUTE0 long 07 09:16 2x1001 in", // still open at the end
+		"ZZEXECUTE1 long 07 09:17 2x1002 in -> 07 10:00 1045 out",
+	}
+	checkTrades("first run", longs)
 
 	if w := do(http.MethodPost, "run"); w.Code != http.StatusNoContent {
 		t.Errorf("run again: %d %s, want 204", w.Code, w.Body)
 	}
-	checkTrades("second run")
+	checkTrades("second run", longs)
 
 	var body struct {
 		Trades []tradeResponse `json:"trades"`
 	}
 	w := do(http.MethodGet, "trades")
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || len(body.Trades) != 6 {
-		t.Fatalf("list trades: %d %s, want 200 and 6 trades", w.Code, w.Body)
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || len(body.Trades) != 4 {
+		t.Fatalf("list trades: %d %s, want 200 and 4 trades", w.Code, w.Body)
 	}
-	if got := body.Trades[0]; got.Segment != "NSE_EQ" || got.PnLPaise == nil || got.Quantity != 2 || *got.PnLPaise != 2 { // short, two shares from 1002 to 1001
-		t.Errorf("first trade = %+v, want NSE_EQ, 2 shares and a P&L of 2", got)
+	if got := body.Trades[0]; got.Segment != "NSE_EQ" || got.PnLPaise == nil || got.Quantity != 2 || *got.PnLPaise != -2 { // two shares from 1002 to 1001
+		t.Errorf("first trade = %+v, want NSE_EQ, 2 shares and a P&L of -2", got)
 	}
 	if got := body.Trades[2]; got.ExitedAt != nil || got.PnLPaise != nil {
 		t.Errorf("open trade = %+v, want no exit and no P&L", got)
 	}
 
 	for now, want := range map[time.Time][]int64{
-		at(4, 9, 17):  nil, // both signals come after Out and fill in the next minute
-		at(4, 9, 18):  ids,
-		at(7, 9, 16):  ids, // the second's exit from Friday still waits
-		at(7, 10, 0):  ids,
-		at(7, 10, 1):  {ids[0]},
-		at(7, 12, 35): ids,
-		at(7, 12, 36): {ids[0]}, // the second was stopped out
-		at(7, 13, 1):  {ids[0]}, // and again, in the candle it entered on
+		at(4, 9, 17): nil, // both signals come after Out and fill in the next minute
+		at(4, 9, 18): ids,
+		at(7, 9, 16): ids, // the second's exit from Friday still waits
+		at(7, 10, 0): ids,
+		at(7, 10, 1): {ids[0]},
 	} {
 		if got := spy.asked[now.UTC()]; !slices.Equal(got, want) {
 			t.Errorf("Out at %s asked about %v, want %v", now, got, want)
@@ -407,22 +403,66 @@ func TestExecute(t *testing.T) {
 		}
 	}
 
-	// With 1% slippage every fill is worse: the short sells for less and buys
-	// back for more, on an exit and on a stop.
+	if _, err := pool.Exec(ctx, `DELETE FROM candles
+		WHERE instrument_id = $1 AND timeframe = '1m' AND start_at = $2`, ids[0], at(7, 15, 14)); err != nil {
+		t.Fatalf("delete a candle: %v", err)
+	}
+
+	// The same days with shorts, which never stay open overnight.
+	longSpy := *spy
+	spy.side = strategy.Short
+	spy.enter = map[time.Time][]int64{
+		at(4, 10, 0).UTC():  {ids[0]},
+		at(4, 15, 14).UTC(): {ids[1]}, // fills in the last candle that may open a trade
+		at(4, 15, 15).UTC(): {ids[0]}, // too late: dropped, not kept for Monday
+		at(7, 9, 20).UTC():  {ids[0]},
+		at(7, 15, 14).UTC(): {ids[0]}, // has no 15:14 candle, and 15:15 is too late
+		at(7, 11, 0).UTC():  {ids[1]},
+		at(7, 13, 0).UTC():  {ids[1]},
+	}
+	spy.stop = map[time.Time]int64{
+		at(7, 11, 0).UTC(): 1200, // the 12:35 candle reaches it
+		at(7, 13, 0).UTC(): 1000, // the entry fills past it, at 1225
+	}
+	spy.exit = map[time.Time][]int64{at(7, 9, 30).UTC(): {ids[0]}}
+	spy.asked = make(map[time.Time][]int64)
+	if err := h.execute(ctx, b); err != nil {
+		t.Fatalf("execute with shorts: %v", err)
+	}
+	checkTrades("shorts", []string{
+		"ZZEXECUTE0 short 04 10:00 2x1045 in -> 04 15:15 359 square-off", // the close of the 15:14 candle
+		"ZZEXECUTE1 short 04 15:14 1x1359 in -> 04 15:15 359 square-off",
+		"ZZEXECUTE0 short 07 09:20 2x1005 in -> 07 09:30 1015 out",
+		"ZZEXECUTE1 short 07 11:00 1x1105 in -> 07 12:35 1200 stop loss",
+		"ZZEXECUTE1 short 07 13:00 1x1225 in -> 07 13:00 1225 stop loss",
+	})
+	for now, want := range map[time.Time][]int64{
+		at(4, 15, 14): {ids[0]},
+		at(4, 15, 15): nil, // both were just squared off
+		at(7, 12, 35): {ids[1]},
+		at(7, 12, 36): nil, // stopped out
+		at(7, 13, 1):  nil, // and again, in the candle it entered on
+	} {
+		if got := spy.asked[now.UTC()]; !slices.Equal(got, want) {
+			t.Errorf("shorts: Out at %s asked about %v, want %v", now, got, want)
+		}
+	}
+
+	// With 1% slippage every fill is worse: a short sells for less and is bought
+	// back for more, on a square-off, an exit and a stop.
 	slipped := b
 	slipped.SlippageBps = 100
 	if err := h.execute(ctx, slipped); err != nil {
 		t.Fatalf("execute with slippage: %v", err)
 	}
-	rows, err := h.queries.ListBacktestTrades(ctx, b.ID)
-	if err != nil || len(rows) != 6 {
-		t.Fatalf("with slippage: %d trades, %v, want 6", len(rows), err)
-	}
-	for i, want := range map[int][2]int64{0: {991, 1012}, 4: {1093, 1212}} { // 1002 to 1001, 1105 to the stop at 1200
-		if got := rows[i]; got.ExitPricePaise == nil || got.EntryPricePaise != want[0] || *got.ExitPricePaise != want[1] {
-			t.Errorf("with slippage: trade %d = %+v, want prices %v", i, got, want)
-		}
-	}
+	checkTrades("slippage", []string{
+		"ZZEXECUTE0 short 04 10:00 2x1034 in -> 04 15:15 363 square-off",
+		"ZZEXECUTE1 short 04 15:14 1x1345 in -> 04 15:15 363 square-off",
+		"ZZEXECUTE0 short 07 09:20 2x994 in -> 07 09:30 1026 out",
+		"ZZEXECUTE1 short 07 11:00 1x1093 in -> 07 12:35 1212 stop loss",
+		"ZZEXECUTE1 short 07 13:00 1x1212 in -> 07 13:00 1238 stop loss",
+	})
+	*spy = longSpy
 
 	small := b
 	small.AmountPerTradePaise = 1000 // less than one share at any entry
@@ -440,7 +480,7 @@ func TestExecute(t *testing.T) {
 	if err := h.execute(ctx, b); !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), "2026-12-08") {
 		t.Errorf("execute with a day missing: %v, want errCannotRun for that day", err)
 	}
-	checkTrades("failed run")
+	checkTrades("failed run", longs)
 
 	b.ToDate = date(7)
 	if _, err := pool.Exec(ctx, `UPDATE candles SET open_paise = 0
@@ -450,7 +490,7 @@ func TestExecute(t *testing.T) {
 	if err := h.execute(ctx, b); !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), "2026-12-04 10:00") {
 		t.Errorf("execute with an open of 0: %v, want errCannotRun for that candle", err)
 	}
-	checkTrades("run with an open of 0")
+	checkTrades("run with an open of 0", longs)
 
 	b.FromDate, b.ToDate = date(31).AddDate(-1, 0, 0), date(4) // 2025 has no holiday list
 	if err := h.execute(ctx, b); !errors.Is(err, errCannotRun) || !strings.Contains(err.Error(), "no holiday list for 2025") {

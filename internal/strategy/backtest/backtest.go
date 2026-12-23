@@ -25,6 +25,11 @@ import (
 // sends its text to the page.
 var errCannotRun = errors.New("this backtest cannot run")
 
+// squareOffBefore is how long before the close open shorts are bought back and
+// new trades stop: 15:15 on a normal day. A cash short must end the same day,
+// and Zerodha closes the ones still open at 15:25.
+const squareOffBefore = 15 * time.Minute
+
 // trade is one position of a run, from its entry to its exit. A trade still
 // open when the run ends has a zero exitAt.
 type trade struct {
@@ -106,7 +111,8 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 	}
 
 	var trades []*trade
-	// All three are by instrument and carry over to the next day.
+	// All three are by instrument. Open trades and exits carry over to the next
+	// day, entries do not.
 	open := make(map[int64]*trade)              // trades entered and not exited yet
 	entering := make(map[int64]strategy.Signal) // entries waiting for the instrument's next 1m candle
 	exiting := make(map[int64]strategy.Signal)  // exits waiting the same way
@@ -144,6 +150,9 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 		if len(rows) == 0 {
 			return fmt.Errorf("%w: no 1m candles on %s", errCannotRun, day.Format(time.DateOnly))
 		}
+
+		squareOffAt := session.CloseAt.Add(-squareOffBefore)
+		lastPrice := make(map[int64]int64) // newest 1m close of the day, by instrument
 
 		// Go through the session minute by minute, as it happened live.
 		next := 0 // first row not replayed yet
@@ -194,6 +203,8 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 					delete(open, row.InstrumentID)
 				}
 
+				lastPrice[row.InstrumentID] = row.ClosePaise
+
 				// Add the minute to the candle of each timeframe the strategy uses.
 				for tf := range tfs {
 					cache.AddMinute(session, tf, toCandle(row))
@@ -201,6 +212,21 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 			}
 
 			now := minute.Add(time.Minute) // the minute's candles are complete only at its end
+
+			// No trade opens from here on, and an entry never waits for the next day.
+			// Shorts may not stay open overnight: buy them all back at the last price.
+			if now.Equal(squareOffAt) {
+				clear(entering)
+				for id, t := range open {
+					if t.entry.Side != strategy.Short {
+						continue
+					}
+					t.exit = strategy.Signal{InstrumentID: id, Action: strategy.Exit, Side: strategy.Short, Reason: "square-off"}
+					t.exitAt, t.exitPricePaise = now, fillPaise(lastPrice[id], b.SlippageBps, true)
+					delete(open, id)
+					delete(exiting, id)
+				}
+			}
 
 			// Ask which open trades to exit. The exits wait for the next candle.
 			for _, signal := range s.Out(now, slices.Sorted(maps.Keys(open))) {
@@ -214,6 +240,10 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 
 			// Ask what to enter. The entries wait for the next candle too.
 			for _, signal := range s.In(now) {
+				// Too late in the day for a new trade: drop the signal.
+				if !now.Before(squareOffAt) {
+					continue
+				}
 				// One trade per instrument: ignore an entry while one is open, unless
 				// that one is about to exit.
 				_, isOpen := open[signal.InstrumentID]
@@ -233,7 +263,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 		}
 	}
 
-	// Signals still waiting have no candle left to fill at, so they are dropped.
+	// Exits still waiting have no candle left to fill at, so they are dropped.
 	return h.saveTrades(ctx, b.ID, trades)
 }
 

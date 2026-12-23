@@ -54,9 +54,12 @@ sequenceDiagram
    amount per trade buys, an exit closes it. An entry is skipped when the amount does
    not buy one share. Every fill, a stop's too, is worse than that market price by the
    slippage: a buy pays more, a sell gets less. A signal
-   at the session's end, or for an instrument that is not trading, waits for that
-   candle, over days if need be; one still waiting at the end of the run is dropped.
-   An instrument has at most one open trade, which stays open overnight: an entry
+   for an instrument that is not trading waits for that candle; an exit waits over days if
+   need be, an entry only within its day.
+   No trade opens in the last 15 minutes of a session (`squareOffBefore`): entry signals
+   given then are dropped, and so are those still waiting. Shorts still open then are bought back at their last price, as NSE
+   and BSE allow a cash short only within the day.
+   An instrument has at most one open trade, and a long stays open overnight: an entry
    while one is open and not exiting, and an exit for the other side, are ignored.
    A trade also closes in the first 1m candle whose low (long) or high (short)
    reaches the stop its entry carried, the candle it entered on included: at the stop,
@@ -84,8 +87,6 @@ deletes its trades. Reads `instruments`, `universe_instruments` and `candles`.
   a run uses at once.
 - An entry skipped because the amount does not buy one share leaves no trace.
 - The total on the page counts closed trades only, not those still open.
-- A short stays open overnight like a long, though NSE and BSE allow a cash short
-  only within the day.
 - The page loads every trade at once, without paging.
 - Stored candles from before a stock split or bonus issue may keep their old
   prices, so a trade held across one shows a false profit or loss.
@@ -93,13 +94,12 @@ deletes its trades. Reads `instruments`, `universe_instruments` and `candles`.
   at once and loses only the slippage.
 - An entry without a stop runs unprotected, without a warning.
 - A waiting entry is not cancelled when the strategy's reason for it is gone, as
-  `Out` is asked only about open trades. It matters for instruments that trade rarely.
+  `Out` is asked only about open trades. It matters for instruments that trade rarely, and only within the day.
 - An exit signal at the end of the last day has no candle to fill at, so its trade
   shows as open.
-- On 1d candles a signal at the last minute uses the last trade as the close. If the
-  official close then undoes the cross, the trade stays as it was, and a long can
-  stay open until the next opposite cross. A cross that only the official close
-  makes is missed.
+- `macross` never enters on 1d candles: it acts only when a candle closes, and a day
+  closes after the last entry is allowed. On 1h it misses the crosses of the last two
+  candles.
 - A day on which only some instruments have 1m candles runs without a warning.
   The first history sync goes back 60 days for 1m, so older days have none.
 - Deleting a backtest while it runs is allowed; the run then usually fails when it
