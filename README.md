@@ -1,5 +1,7 @@
 # Accruett Trading
 
+[![CI](https://github.com/accruett/trading/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/accruett/trading/actions/workflows/ci.yml)
+
 Algorithmic trading platform for Indian markets on Zerodha Kite. Equity first,
 options later; paper and live trading; backtesting on historical candles.
 Four Go binaries, Postgres with TimescaleDB, NATS JetStream, an Angular UI,

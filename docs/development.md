@@ -71,9 +71,13 @@ calls the model, so each run costs a little. See [the eval flow](flows/ai/eval.m
 | `make test`                      | Go unit tests with `-race`                                             |
 | `make web-test`                  | Angular unit tests (Vitest); `cd web && npm test` for watch mode       |
 | `make test-integration`          | DB integration tests (`//go:build integration`)                        |
-| `make check`                     | sqlc-check + arch-check + lint + Go and Angular tests (CI)             |
+| `make check`                     | sqlc-check + arch-check + lint + Go and Angular tests                  |
 | `make security-check`            | govulncheck + npm audit + gitleaks git-history scan (needs network)    |
 | `make build`                     | Angular + all binaries into `bin/` with version info                   |
 | `make flowmap`                   | regenerate the flow map SVG after editing `docs/flow-map/flow-map.html` |
+
+GitHub Actions ([ci.yml](../.github/workflows/ci.yml)) runs `make check`, the
+production UI build and the integration tests on every pull request and every
+push to `main`.
 
 Rules and conventions for changing code are in [CLAUDE.md](../CLAUDE.md).

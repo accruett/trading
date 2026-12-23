@@ -144,8 +144,9 @@ lint: ## run linters
 test: ## unit tests with the race detector
 	go test -race -count=1 ./...
 
+# -p 1: the packages share one database, so they run one at a time
 test-integration: ## integration tests against the local DB (needs `make up`)
-	set -a; source .env; set +a; go test -tags integration -count=1 ./...
+	set -a; source .env; set +a; go test -tags integration -count=1 -p 1 ./...
 
 check: sqlc-check arch-check lint test web-test ## everything CI should run
 
