@@ -70,19 +70,21 @@ export class BacktestDetail {
     'entryPrice',
     'exited',
     'exitPrice',
+    'charges',
     'pnl',
     'reasons',
   ];
   /** The trades ready to show; undefined until loaded. */
   protected readonly tradeRows = computed(() => this.trades()?.map(toRow));
-  /** P&L of all closed trades together; undefined until loaded or without any. */
+  /** P&L and charges of all closed trades together; undefined until loaded or without any. */
   protected readonly total = computed(() => {
     const closed = this.trades()?.filter((t) => t.pnl_paise !== null);
     if (!closed?.length) {
       return undefined;
     }
     const pnl = closed.reduce((sum, t) => sum + (t.pnl_paise ?? 0), 0);
-    return { text: signedPaise(pnl), tone: toneOf(pnl) };
+    const charges = closed.reduce((sum, t) => sum + (t.charges_paise ?? 0), 0);
+    return { text: signedPaise(pnl), tone: toneOf(pnl), charges: formatPaise(charges) };
   });
 
   constructor() {
@@ -150,7 +152,7 @@ function toneOf(paise: number): string {
   return paise === 0 ? '' : paise > 0 ? 'up' : 'down';
 }
 
-/** A trade as its table row; one still open has no exit price or P&L. */
+/** A trade as its table row; one still open has no exit price, charges or P&L. */
 function toRow(t: BacktestTrade) {
   const pnl = t.pnl_paise;
   const cost = t.entry_price_paise * t.quantity;
@@ -163,6 +165,7 @@ function toRow(t: BacktestTrade) {
     entryPrice: formatPaise(t.entry_price_paise),
     exited: t.exited_at === null ? '' : formatCandleTimeIST(t.exited_at, false),
     exitPrice: t.exit_price_paise === null ? '' : formatPaise(t.exit_price_paise),
+    charges: t.charges_paise === null ? '' : formatPaise(t.charges_paise),
     pnl:
       pnl === null
         ? ''

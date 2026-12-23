@@ -41,7 +41,9 @@ export interface BacktestTrade {
   exit_reason: string | null;
   /** Whole shares. */
   quantity: number;
-  /** Of all its shares, before charges. */
+  /** Brokerage, taxes and fees; null while open. */
+  charges_paise: number | null;
+  /** Of all its shares, after charges; null while open. */
   pnl_paise: number | null;
 }
 

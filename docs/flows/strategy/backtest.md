@@ -31,7 +31,8 @@ sequenceDiagram
 
 1. `cmd/trader`: `registerRoutes()` → `newStrategyRegistry()`, `backtest.RegisterRoutes`.
 2. `backtest` handler `listStrategies`, `list`, `create`, `get`, `remove`, `run`,
-   `listTrades`, which adds each closed trade's P&L;
+   `listTrades`, which adds each closed trade's charges (`chargesPaise`: brokerage,
+   taxes and fees, as intraday when it closed the day it opened, else as delivery) and its P&L after them;
    `parseCreate` holds the checks that need no database. `run` loads the row,
    calls `execute` and answers when it has finished; a second run of the same
    backtest meanwhile gets 409. Leaving the page cancels the run.
@@ -82,7 +83,10 @@ deletes its trades. Reads `instruments`, `universe_instruments`, `candles` and `
 
 ## Gaps
 
-- Brokerage and taxes are not counted. Slippage is the same for every instrument and
+- Charges are the broker's current rates, fixed in code, whatever the day of the trade.
+  A stock sold after a night and bought again the same day still pays delivery charges in
+  full, though part may count as intraday.
+- Slippage is the same for every instrument and
   trade size.
 - Every trade gets the full amount, however many are open: nothing limits the money
   a run uses at once.

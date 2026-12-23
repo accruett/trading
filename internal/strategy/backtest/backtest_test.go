@@ -119,25 +119,3 @@ func TestFillPaise(t *testing.T) {
 		})
 	}
 }
-
-func TestPnLPaise(t *testing.T) {
-	tests := []struct {
-		name        string
-		side        strategy.Side
-		entry, exit int64
-		want        int64
-	}{
-		{"long gains", strategy.Long, 100, 130, 30},
-		{"long loses", strategy.Long, 100, 90, -10},
-		{"short gains", strategy.Short, 100, 90, 10},
-		{"short loses", strategy.Short, 100, 130, -30},
-		{"no change", strategy.Long, 100, 100, 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := pnlPaise(tt.side, tt.entry, tt.exit); got != tt.want {
-				t.Errorf("pnlPaise() = %d, want %d", got, tt.want)
-			}
-		})
-	}
-}

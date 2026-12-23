@@ -34,16 +34,18 @@ const TRADE = {
   exit_price_paise: 247450,
   exit_reason: 'opposite SMA cross',
   quantity: 40,
-  pnl_paise: 98_000,
+  charges_paise: 8_000,
+  pnl_paise: 90_000,
 };
-const LOSS = { ...TRADE, id: 2, exit_price_paise: 242550, pnl_paise: -98_000 };
-const SMALL = { ...TRADE, id: 4, quantity: 1, pnl_paise: 2450 };
+const LOSS = { ...TRADE, id: 2, exit_price_paise: 242550, pnl_paise: -106_000 };
+const SMALL = { ...TRADE, id: 4, quantity: 1, charges_paise: 200, pnl_paise: 2250 };
 const OPEN = {
   ...TRADE,
   id: 3,
   exited_at: null,
   exit_price_paise: null,
   exit_reason: null,
+  charges_paise: null,
   pnl_paise: null,
 };
 
@@ -139,17 +141,21 @@ describe('BacktestDetail', () => {
       '2,450.00',
       '01 Dec 2026, 13:20',
       '2,474.50',
-      '+980.00 (+1.00%)',
+      '80.00',
+      '+900.00 (+0.92%)',
       'SMA cross → opposite SMA cross',
     ]);
-    expect(rows[1][7]).toBe('-980.00 (-1.00%)');
-    expect(rows[2].slice(5)).toEqual(['open', '', '', 'SMA cross']);
+    expect(rows[1][8]).toBe('-1,060.00 (-1.08%)');
+    expect(rows[2].slice(5)).toEqual(['open', '', '', '', 'SMA cross']);
     const tones = [...el.querySelectorAll('td.mat-column-pnl')].map((d) =>
       ['up', 'down'].filter((c) => d.classList.contains(c)).join(),
     );
     expect(tones).toEqual(['up', 'down', '', 'up']);
-    // 980.00 - 980.00 + 24.50; the open trade does not count.
-    expect(el.querySelector('.total .up')?.textContent).toBe('+24.50');
+    // 900.00 - 1,060.00 + 22.50; the open trade does not count.
+    expect(el.querySelector('.total .down')?.textContent).toBe('-137.50');
+    expect(el.querySelector('.total .lbl')?.textContent).toBe(
+      'Closed trades, after ₹162.00 charges',
+    );
   });
 
   it('drops a slow first load of the trades once a run has finished', () => {

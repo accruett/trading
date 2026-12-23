@@ -43,15 +43,6 @@ type trade struct {
 	exitPricePaise  int64
 }
 
-// pnlPaise is the profit or loss per share of a closed trade, before charges: a
-// long gains when the price rises, a short when it falls.
-func pnlPaise(side strategy.Side, entryPaise, exitPaise int64) int64 {
-	if side == strategy.Short {
-		return entryPaise - exitPaise
-	}
-	return exitPaise - entryPaise
-}
-
 // fillPaise is the price an order really gets when the market is at
 // pricePaise: worse by slippageBps, rounded up to a whole paisa. A buy pays
 // more, a sell gets less.

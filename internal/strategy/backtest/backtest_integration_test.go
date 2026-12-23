@@ -330,11 +330,11 @@ func TestExecute(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || len(body.Trades) != 4 {
 		t.Fatalf("list trades: %d %s, want 200 and 4 trades", w.Code, w.Body)
 	}
-	if got := body.Trades[0]; got.Segment != "NSE_EQ" || got.PnLPaise == nil || got.Quantity != 2 || *got.PnLPaise != -2 { // two shares from 1002 to 1001
-		t.Errorf("first trade = %+v, want NSE_EQ, 2 shares and a P&L of -2", got)
+	if got := body.Trades[0]; got.Segment != "NSE_EQ" || got.PnLPaise == nil || got.Quantity != 2 || *got.PnLPaise != -1540 { // two shares from 1002 to 1001, and 1538 of delivery charges
+		t.Errorf("first trade = %+v, want NSE_EQ, 2 shares and a P&L of -1540", got)
 	}
-	if got := body.Trades[2]; got.ExitedAt != nil || got.PnLPaise != nil {
-		t.Errorf("open trade = %+v, want no exit and no P&L", got)
+	if got := body.Trades[2]; got.ExitedAt != nil || got.ChargesPaise != nil || got.PnLPaise != nil {
+		t.Errorf("open trade = %+v, want no exit, charges or P&L", got)
 	}
 
 	for now, want := range map[time.Time][]int64{

@@ -307,8 +307,8 @@ func (h *handler) run(c *gin.Context) {
 	}
 }
 
-// tradeResponse is the API shape of one saved trade. The exit fields and
-// pnl_paise are null when it was still open at the end of the run.
+// tradeResponse is the API shape of one saved trade. The exit fields,
+// charges_paise and pnl_paise are null when it was still open at the end of the run.
 type tradeResponse struct {
 	ID              int64      `json:"id"`
 	Segment         string     `json:"segment"` // the same symbol can be in two, e.g. NSE_EQ and BSE_EQ
@@ -320,8 +320,9 @@ type tradeResponse struct {
 	ExitedAt        *time.Time `json:"exited_at"`
 	ExitPricePaise  *int64     `json:"exit_price_paise"`
 	ExitReason      *string    `json:"exit_reason"`
-	Quantity        int64      `json:"quantity"`  // whole shares
-	PnLPaise        *int64     `json:"pnl_paise"` // of all its shares, before charges
+	Quantity        int64      `json:"quantity"`      // whole shares
+	ChargesPaise    *int64     `json:"charges_paise"` // brokerage, taxes and fees
+	PnLPaise        *int64     `json:"pnl_paise"`     // of all its shares, after charges
 }
 
 // newTradeResponse maps a trade's row to its API shape.
@@ -339,9 +340,15 @@ func newTradeResponse(r db.ListBacktestTradesRow) tradeResponse {
 		ExitReason:      r.ExitReason,
 		Quantity:        r.Quantity,
 	}
-	if r.ExitPricePaise != nil {
-		pnl := r.Quantity * pnlPaise(strategy.Side(r.Side), r.EntryPricePaise, *r.ExitPricePaise)
-		out.PnLPaise = &pnl
+	if r.ExitPricePaise != nil && r.ExitedAt != nil {
+		buy, sell := r.Quantity*r.EntryPricePaise, r.Quantity*(*r.ExitPricePaise)
+		if strategy.Side(r.Side) == strategy.Short { // sells first, buys back later
+			buy, sell = sell, buy
+		}
+		intraday := calendar.DayStart(r.EnteredAt).Equal(calendar.DayStart(*r.ExitedAt))
+		charges := chargesPaise(buy, sell, intraday)
+		pnl := sell - buy - charges
+		out.ChargesPaise, out.PnLPaise = &charges, &pnl
 	}
 	return out
 }
