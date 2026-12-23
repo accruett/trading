@@ -12,6 +12,9 @@
   --surface-2: #f8fafc;
   --border: #d9dfe7;
   --border-soft: #edf0f4;
+  --field-border: #a9b5c4;
+  --popup: #ffffff;
+  --popup-shadow: 0 8px 28px rgb(20 32 49 / 18%);
   --text: #142031;
   --text-2: #3b4759;
   --muted: #556275;
@@ -48,6 +51,9 @@
     --surface-2: #18212e;
     --border: #283445;
     --border-soft: #1f2a39;
+    --field-border: #46566d;
+    --popup: #1b2533;
+    --popup-shadow: 0 10px 32px rgb(0 0 0 / 55%);
     --text: #e3e9f1;
     --text-2: #c2ccd9;
     --muted: #97a4b6;
@@ -101,11 +107,13 @@ html {
       surface: var(--surface),
       surface-container-lowest: var(--surface),
       surface-container-low: var(--surface-2),
-      surface-container: var(--surface),
-      surface-container-high: var(--surface),
+      surface-container: var(--popup),
+      surface-container-high: var(--popup),
       surface-container-highest: var(--surface-2),
       on-surface: var(--text),
       on-surface-variant: var(--muted),
+      secondary-container: var(--accent-soft),
+      on-secondary-container: var(--text),
       outline: var(--border),
       outline-variant: var(--border-soft),
       error: var(--danger),
@@ -124,6 +132,67 @@ html {
       row-item-label-text-size: 13.5px,
     )
   );
+  @include mat.form-field-overrides(
+    (
+      outlined-container-shape: 7px,
+      outlined-outline-color: var(--field-border),
+      outlined-hover-outline-color: var(--muted),
+      container-text-size: 14px,
+      outlined-label-text-size: 14px,
+    )
+  );
+  @include mat.option-overrides(
+    (
+      label-text-size: 14px,
+    )
+  );
+  @include mat.dialog-overrides(
+    (
+      container-color: var(--popup),
+      container-shape: 14px,
+      subhead-size: 18px,
+      subhead-weight: 600,
+      supporting-text-color: var(--text-2),
+    )
+  );
+  @include mat.snack-bar-overrides(
+    (
+      container-color: var(--popup),
+      container-shape: 8px,
+      supporting-text-color: var(--text),
+      button-color: var(--accent),
+    )
+  );
+}
+
+// ---- popups: a border and a shadow lift them off the page. Selectors start at
+// the overlay container to win over Material's own.
+
+.cdk-overlay-container {
+  .mat-mdc-select-panel,
+  .mat-mdc-autocomplete-panel,
+  .mat-timepicker-panel,
+  .mat-datepicker-content,
+  .mat-mdc-dialog-surface,
+  .mat-mdc-snackbar-surface {
+    border: 1px solid var(--border);
+    box-shadow: var(--popup-shadow);
+  }
+
+  .mat-mdc-select-panel,
+  .mat-mdc-autocomplete-panel,
+  .mat-timepicker-panel,
+  .mat-datepicker-content {
+    border-radius: var(--radius);
+  }
+
+  .toast-ok .mat-mdc-snackbar-surface {
+    border-left: 4px solid var(--ok);
+  }
+
+  .toast-error .mat-mdc-snackbar-surface {
+    border-left: 4px solid var(--danger);
+  }
 }
 
 body {
@@ -230,7 +299,7 @@ h3 {
     font-weight: 600;
   }
 
-  > :last-child:not(:first-child) {
+  > :last-child:not(:first-child, .count) {
     margin-left: auto;
   }
 
@@ -238,6 +307,16 @@ h3 {
     padding: 12px 16px;
     border-bottom: 1px solid var(--border);
   }
+}
+
+// ---- how many rows a table has, beside its heading: <span class="count">12</span>
+
+.count {
+  font: 500 12px var(--mono);
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text-2);
 }
 
 // ---- status pill: <span class="pill ok"><span class="dot"></span>alive</span>
@@ -317,9 +396,37 @@ h3 {
     justify-content: flex-end;
   }
 
+  .mat-mdc-row {
+    transition: background-color 0.12s;
+
+    &:hover {
+      background: var(--surface-2);
+    }
+  }
+
+  // Row actions stay quiet until pointed at, so they don't outshout the data.
+  td button:not(.mat-mdc-button-base) {
+    min-height: 34px;
+    padding: 0 12px;
+  }
+
+  td button.danger {
+    background: none;
+    border-color: transparent;
+  }
+
+  td strong + .pill {
+    margin-left: 8px;
+  }
+
   .no-data td {
-    padding: 12px 16px;
+    padding: 24px 16px;
     color: var(--muted);
+
+    strong {
+      display: block;
+      color: var(--text);
+    }
   }
 }
 
@@ -331,37 +438,10 @@ h3 {
   color: var(--danger);
 }
 
-// ---- forms
-
-label:not(.mdc-floating-label) {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-2);
-}
-
-input:not(.mat-mdc-input-element) {
-  font: 13.5px var(--font);
-  min-height: 40px;
-  box-sizing: border-box;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 0 12px;
-
-  &:focus {
-    outline: 2px solid var(--accent);
-    outline-offset: -1px;
-  }
-}
-
 // ---- buttons: <button> is primary; .secondary, .danger, .kill variants.
 // Material's own buttons (mat-button, button toggles) keep their styles.
 
-button:not(.mat-mdc-button-base, .mat-button-toggle-button),
+button:not(.mat-mdc-button-base, .mat-button-toggle-button, .mat-calendar-body-cell),
 a.button {
   display: inline-flex;
   align-items: center;
@@ -377,6 +457,14 @@ a.button {
   background: var(--accent);
   color: var(--accent-text);
   text-decoration: none;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    filter 0.12s;
+
+  &:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
 
   &.secondary {
     background: var(--surface);

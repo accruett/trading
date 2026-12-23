@@ -48,47 +48,11 @@
           }
         </mat-select>
       </mat-form-field>
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Up to date (IST)</mat-label>
-        <input
-          matInput
-          name="day"
-          autocomplete="off"
-          placeholder="Latest, or e.g. 2 Dec 2026"
-          [matDatepicker]="dayPicker"
-          [max]="today"
-          [value]="day()"
-          (dateChange)="day.set($event.value)"
-        />
-        <mat-datepicker-toggle matIconSuffix [for]="dayPicker" />
-        <mat-datepicker #dayPicker />
-      </mat-form-field>
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="time">
-        <mat-label>Time</mat-label>
-        <input
-          matInput
-          name="time"
-          autocomplete="off"
-          [placeholder]="day() ? 'End of day' : ''"
-          [matTimepicker]="timePicker"
-          [disabled]="!day()"
-          [value]="time()"
-          (valueChange)="time.set($event)"
-        />
-        <mat-timepicker-toggle matIconSuffix [for]="timePicker" />
-        <mat-timepicker #timePicker interval="15m" />
-      </mat-form-field>
-      @if (day()) {
-        <button matButton="outlined" class="latest" type="button" (click)="clearUpTo()">
-          Latest
-        </button>
-      }
+      <app-up-to-picker [(day)]="day" [(time)]="time" />
     </div>
     <div class="card-head">
       <h2>Candles</h2>
-      <span class="mono muted">
-        {{ rows().length }}{{ rows().length === limit ? ' newest' : '' }}
-      </span>
+      <span class="count"> {{ rows().length }}{{ rows().length === limit ? ' newest' : '' }} </span>
       <mat-button-toggle-group
         hideSingleSelectionIndicator
         aria-label="View"

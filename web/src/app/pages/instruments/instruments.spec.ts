@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
+import { answerConfirm, toast } from '../../testing/feedback';
 import { Instruments } from './instruments';
 import { UniverseInstrument } from './instruments.service';
 
@@ -70,6 +71,7 @@ describe('Instruments', () => {
   it('remove deletes the instrument and reloads the list', async () => {
     const el = await open([RELIANCE]);
     (el.querySelector('tbody button.danger') as HTMLButtonElement).click();
+    await answerConfirm('Remove');
     http.expectOne({ method: 'DELETE', url: '/api/v1/market/universe/7' }).flush(null, {
       status: 204,
       statusText: 'No Content',
@@ -79,14 +81,22 @@ describe('Instruments', () => {
     expect(el.querySelector('tbody')?.textContent).toContain('No instruments yet');
   });
 
+  it('keeps the instrument when the confirm is cancelled', async () => {
+    const el = await open([RELIANCE]);
+    (el.querySelector('tbody button.danger') as HTMLButtonElement).click();
+    await answerConfirm('Cancel');
+    http.expectNone('/api/v1/market/universe/7');
+  });
+
   it('shows the API error when remove fails', async () => {
     const el = await open([RELIANCE]);
     (el.querySelector('tbody button.danger') as HTMLButtonElement).click();
+    await answerConfirm('Remove');
     http
       .expectOne({ method: 'DELETE', url: '/api/v1/market/universe/7' })
       .flush({ error: 'instrument not in the universe' }, { status: 404, statusText: 'Not Found' });
     harness.detectChanges();
-    expect(el.querySelector('p.error')?.textContent).toContain('instrument not in the universe');
+    expect(toast()).toContain('instrument not in the universe');
   });
 
   describe('picking the day the candles start', () => {
@@ -114,29 +124,27 @@ describe('Instruments', () => {
         .expectOne('/api/v1/market/universe')
         .flush({ instruments: [{ ...RELIANCE, history_from: '2021-01-01' }] });
       harness.detectChanges();
-      expect(el.querySelector('p.notice')?.textContent).toContain('has started');
+      expect(toast()).toContain('has started');
       expect(el.querySelector<HTMLInputElement>('input[name="history"]')?.value).toBe('1 Jan 2021');
     });
 
     it('says when a sync is already running', async () => {
-      const el = await pick();
+      await pick();
       http
         .expectOne(RUN)
         .flush({ error: 'job is already running' }, { status: 409, statusText: 'Conflict' });
       http.expectOne('/api/v1/market/universe').flush({ instruments: [RELIANCE] });
       harness.detectChanges();
-      expect(el.querySelector('p.notice')?.textContent).toContain('already running');
-      expect(el.querySelector('p.error')).toBeNull();
+      expect(toast()).toContain('already running');
     });
 
     it('shows when marketd is down', async () => {
-      const el = await pick();
+      await pick();
       http
         .expectOne(RUN)
         .flush({ error: 'marketd is not reachable' }, { status: 502, statusText: 'Bad Gateway' });
       harness.detectChanges();
-      expect(el.querySelector('p.error')?.textContent).toContain('marketd is not reachable');
-      expect(el.querySelector('p.notice')).toBeNull();
+      expect(toast()).toContain('marketd is not reachable');
     });
   });
 
@@ -153,6 +161,15 @@ describe('Instruments', () => {
     await new Promise((r) => setTimeout(r, 300));
     const req = http.expectOne((r) => r.url === '/api/v1/market/instruments/search');
     expect(req.request.params.get('q')).toBe('rel');
+    input.focus();
     req.flush({ instruments: [] });
+    await harness.fixture.whenStable();
+    const options = () => document.querySelector('.cdk-overlay-container')?.textContent;
+    expect(options()).toContain('matches “rel”');
+
+    input.value = 'reli'; // not answered yet
+    input.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    expect(options()).not.toContain('matches “');
   });
 });

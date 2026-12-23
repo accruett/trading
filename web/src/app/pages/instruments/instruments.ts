@@ -10,6 +10,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
+import { RouterLink } from '@angular/router';
 import {
   Observable,
   catchError,
@@ -18,11 +19,11 @@ import {
   map,
   of,
   switchMap,
-  tap,
 } from 'rxjs';
 
 import { apiError } from '../../ui/api-error';
 import { DATE_PICKER_PROVIDERS, fromDay, toDay } from '../../ui/date-picker';
+import { Feedback } from '../../ui/feedback';
 import { formatCandleTimeIST, formatDateTimeIST } from '../../ui/format';
 import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
@@ -48,6 +49,7 @@ const MIN_QUERY = 2;
     MatInputModule,
     MatSortModule,
     MatTableModule,
+    RouterLink,
   ],
   providers: DATE_PICKER_PROVIDERS,
   templateUrl: './instruments.html',
@@ -56,12 +58,11 @@ const MIN_QUERY = 2;
 export class Instruments implements OnInit {
   private readonly svc = inject(InstrumentsService);
   private readonly jobs = inject(JobsService);
+  private readonly feedback = inject(Feedback);
 
   private readonly universe = signal<UniverseInstrument[] | undefined>(undefined);
   protected readonly error = signal('');
   protected readonly busy = signal(false);
-  /** What became of the last picked start day. */
-  protected readonly notice = signal('');
 
   /** The start days one can pick: the API refuses others. */
   protected readonly firstDay = fromDay('2021-01-01');
@@ -70,6 +71,8 @@ export class Instruments implements OnInit {
   /** What is typed in the search box. */
   protected readonly query = signal('');
   protected readonly searchError = signal('');
+  /** The query the matches answer; '' while there are none to show. */
+  private readonly answered = signal('');
   /** Matches for the latest query; empty below MIN_QUERY characters. */
   protected readonly matches = toSignal(
     toObservable(this.query).pipe(
@@ -77,6 +80,7 @@ export class Instruments implements OnInit {
       debounceTime(SEARCH_DEBOUNCE_MS),
       distinctUntilChanged(),
       switchMap((q) => {
+        this.answered.set('');
         if (q.length < MIN_QUERY) {
           this.searchError.set('');
           return of<InstrumentMatch[]>([]);
@@ -84,6 +88,7 @@ export class Instruments implements OnInit {
         return this.svc.search(q).pipe(
           map((list) => {
             this.searchError.set('');
+            this.answered.set(q);
             return list;
           }),
           catchError((err: HttpErrorResponse) => {
@@ -94,6 +99,13 @@ export class Instruments implements OnInit {
       }),
     ),
     { initialValue: [] },
+  );
+  /** The search for what is typed now found nothing. */
+  protected readonly noMatch = computed(
+    () =>
+      this.matches().length === 0 &&
+      this.answered() !== '' &&
+      this.answered() === this.query().trim(),
   );
 
   protected readonly columns = [
@@ -154,11 +166,24 @@ export class Instruments implements OnInit {
     if (m.in_universe) {
       return;
     }
-    this.change(this.svc.add(m.instrument_id), 'Failed to add the instrument');
+    this.change(
+      this.svc.add(m.instrument_id),
+      `Added ${m.tradingsymbol}.`,
+      'Failed to add the instrument',
+    );
   }
 
-  protected remove(id: number): void {
-    this.change(this.svc.remove(id), 'Failed to remove the instrument');
+  protected remove(id: number, symbol: string): void {
+    this.feedback
+      .confirm({
+        title: `Remove ${symbol}?`,
+        text: 'marketd stops streaming it at its next connect and no longer syncs its candles. Candles already stored are kept.',
+        action: 'Remove',
+        danger: true,
+      })
+      .subscribe(() =>
+        this.change(this.svc.remove(id), `Removed ${symbol}.`, 'Failed to remove the instrument'),
+      );
   }
 
   /** Saves the picked day, then starts the sync that fetches from it. */
@@ -166,7 +191,6 @@ export class Instruments implements OnInit {
     if (!day) {
       return;
     }
-    this.notice.set('');
     const save = this.svc.setHistoryFrom(id, toDay(day)).pipe(
       switchMap(() => this.jobs.run('marketd', 'candle-history')),
       map(() => 'The candle sync has started. Its progress is in the logs.'),
@@ -176,10 +200,8 @@ export class Instruments implements OnInit {
         }
         return of('A candle sync is already running. The older candles come with the next one.');
       }),
-      tap((text) => this.notice.set(text)),
-      map(() => undefined),
     );
-    this.change(save, 'Failed to sync from that day');
+    this.change(save, '', 'Failed to sync from that day');
   }
 
   /** The autocomplete writes this into the input on pick; the search is cleared instead. */
@@ -190,16 +212,18 @@ export class Instruments implements OnInit {
     return (e.target as HTMLInputElement).value;
   }
 
-  private change(req: Observable<void>, fallback: string): void {
+  /** Sends req, says what became of it, and reloads. The text req emits, if any, replaces done. */
+  private change(req: Observable<string | void>, done: string, fallback: string): void {
     this.busy.set(true);
     req.subscribe({
-      next: () => {
+      next: (text) => {
         this.busy.set(false);
+        this.feedback.success(text || done);
         this.load();
       },
       error: (err: HttpErrorResponse) => {
         this.busy.set(false);
-        this.error.set(apiError(err, fallback));
+        this.feedback.error(apiError(err, fallback));
       },
     });
   }

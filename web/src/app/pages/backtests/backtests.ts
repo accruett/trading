@@ -3,6 +3,7 @@ import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
 
 import { apiError } from '../../ui/api-error';
+import { Feedback } from '../../ui/feedback';
 import { formatCandleTimeIST, formatDateTimeIST } from '../../ui/format';
 import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
@@ -20,6 +21,7 @@ import { describeParams } from './params';
 export class Backtests {
   private readonly svc = inject(BacktestsService);
   private readonly instruments = inject(InstrumentsService);
+  private readonly feedback = inject(Feedback);
 
   /** undefined until loaded */
   private readonly backtests = signal<Backtest[] | undefined>(undefined);
@@ -70,19 +72,27 @@ export class Backtests {
   }
 
   protected remove(id: number): void {
-    if (!confirm(`Delete backtest ${id}? This cannot be undone.`)) {
-      return;
-    }
+    this.feedback
+      .confirm({
+        title: `Delete backtest ${id}?`,
+        text: 'Its settings and trades are deleted. This cannot be undone.',
+        action: 'Delete',
+        danger: true,
+      })
+      .subscribe(() => this.delete(id));
+  }
+
+  private delete(id: number): void {
     this.busy.set(true);
-    this.error.set('');
     this.svc.remove(id).subscribe({
       next: () => {
         this.busy.set(false);
         this.backtests.update((list) => list?.filter((b) => b.id !== id));
+        this.feedback.success(`Deleted backtest ${id}.`);
       },
       error: (err: unknown) => {
         this.busy.set(false);
-        this.error.set(apiError(err, 'Failed to delete the backtest'));
+        this.feedback.error(apiError(err, 'Failed to delete the backtest'));
       },
     });
   }

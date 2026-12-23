@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
+import { answerConfirm } from '../../testing/feedback';
 import { ConnectedApps } from './connected-apps';
 
 const url = '/api/v1/oauth/connections';
@@ -21,19 +22,16 @@ describe('ConnectedApps', () => {
     el = fixture.nativeElement as HTMLElement;
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-    http.verify();
-  });
+  afterEach(() => http.verify());
 
-  it('lists an app and disconnects it', () => {
+  it('lists an app and disconnects it', async () => {
     http.expectOne(url).flush([claude]);
     fixture.detectChanges();
     expect(el.textContent).toContain('Claude');
     expect(el.textContent).toContain('08 Dec 2026, 17:00 IST');
 
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     el.querySelector<HTMLButtonElement>('button.danger')?.click();
+    await answerConfirm('Disconnect');
     const req = http.expectOne(`${url}/claude`);
     expect(req.request.method).toBe('DELETE');
     req.flush(null, { status: 204, statusText: 'No Content' });
@@ -43,11 +41,11 @@ describe('ConnectedApps', () => {
     expect(el.textContent).toContain('/api/v1/mcp');
   });
 
-  it('keeps the app when the confirm is cancelled', () => {
+  it('keeps the app when the confirm is cancelled', async () => {
     http.expectOne(url).flush([claude]);
     fixture.detectChanges();
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     el.querySelector<HTMLButtonElement>('button.danger')?.click();
+    await answerConfirm('Cancel');
     http.expectNone(`${url}/claude`);
   });
 

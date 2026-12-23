@@ -8,7 +8,7 @@
   <section class="card flush">
     <div class="card-head">
       <h2>Backtests</h2>
-      <span class="mono muted">{{ rows().length }}</span>
+      <span class="count">{{ rows().length }}</span>
       <a class="button" routerLink="new">New backtest</a>
     </div>
     <div class="table-scroll">
@@ -55,7 +55,8 @@
         <tr class="no-data" *matNoDataRow>
           <td [attr.colspan]="columns.length">
             @if (loaded()) {
-              No backtests yet.
+              <strong>No backtests yet</strong>
+              Create one to try a strategy on stored candles.
             } @else if (!error()) {
               <app-loading />
             }

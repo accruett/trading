@@ -101,8 +101,8 @@ export function formatCandleTimeIST(iso: string, daily: boolean): string {
 
 /**
  * "2026-11-28T10:15:30" (or without seconds) in IST → the next second in UTC,
- * "2026-11-28T04:45:31.000Z"; '' stays ''. For a datetime-local input sent as
- * an exclusive before: the whole second typed is included.
+ * "2026-11-28T04:45:31.000Z"; '' stays ''. For upTo()'s value sent as an
+ * exclusive before: the whole second typed is included.
  */
 export function istToRFC3339(local: string): string {
   if (!local) {

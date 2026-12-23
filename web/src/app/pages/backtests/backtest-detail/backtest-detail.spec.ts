@@ -8,6 +8,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
+import { toast } from '../../../testing/feedback';
 import { BacktestDetail } from './backtest-detail';
 
 const SAVED = {
@@ -142,7 +143,7 @@ describe('BacktestDetail', () => {
       .flush(null, { status: 204, statusText: 'No Content' });
     harness.detectChanges();
     expect(button.disabled).toBe(false);
-    expect(el.querySelector('p.notice')?.textContent).toContain('finished');
+    expect(toast()).toContain('finished');
 
     // The old trades are gone while the new ones load.
     expect(el.querySelector('tr.no-data app-loading')).not.toBeNull();
@@ -234,7 +235,7 @@ describe('BacktestDetail', () => {
       .expectOne('/api/v1/backtests/3/run')
       .flush({ error: 'the backtest failed' }, { status: 500, statusText: 'Server Error' });
     harness.detectChanges();
-    expect(el.querySelector('p.error')?.textContent).toBe('the backtest failed');
+    expect(toast()).toContain('the backtest failed');
     expect(el.querySelector('p.notice')).toBeNull();
     expect(button.disabled).toBe(false);
   });

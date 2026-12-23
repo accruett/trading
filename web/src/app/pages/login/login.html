@@ -1,13 +1,15 @@
 <form class="card login" [formGroup]="form" (ngSubmit)="submit()">
   <h1>Accruett Trading</h1>
-  <label>
-    Email
-    <input type="email" formControlName="email" autocomplete="username" />
-  </label>
-  <label>
-    Password
-    <input type="password" formControlName="password" autocomplete="current-password" />
-  </label>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Email</mat-label>
+    <input matInput type="email" formControlName="email" autocomplete="username" />
+    <mat-error>Enter a valid email address</mat-error>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Password</mat-label>
+    <input matInput type="password" formControlName="password" autocomplete="current-password" />
+    <mat-error>Enter your password</mat-error>
+  </mat-form-field>
   @if (error()) {
     <p class="error">{{ error() }}</p>
   }

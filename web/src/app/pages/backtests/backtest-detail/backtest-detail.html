@@ -5,9 +5,6 @@
   @if (error()) {
     <p class="error">{{ error() }}</p>
   }
-  @if (finished()) {
-    <p class="notice">The run has finished.</p>
-  }
   @if (view(); as v) {
     <section class="card">
       <div class="card-head">
@@ -62,7 +59,7 @@
       <div class="card-head">
         <h2>Trades</h2>
         @if (tradeRows(); as rows) {
-          <span class="mono muted">{{ rows.length }}</span>
+          <span class="count">{{ rows.length }}</span>
         }
       </div>
       @if (tradesError()) {

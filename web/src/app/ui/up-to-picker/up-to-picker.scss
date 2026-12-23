@@ -1,0 +1,22 @@
+// The fields are items of the parent's flex row.
+:host {
+  display: contents;
+}
+
+mat-form-field {
+  flex: 0 1 180px;
+}
+
+.time {
+  flex-basis: 130px;
+}
+
+.latest {
+  align-self: center;
+}
+
+@media (max-width: 640px) {
+  mat-form-field {
+    flex-grow: 1;
+  }
+}

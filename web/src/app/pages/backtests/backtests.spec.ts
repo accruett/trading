@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
+import { answerConfirm, toast } from '../../testing/feedback';
 import { Backtests } from './backtests';
 import { Backtest } from './backtests.service';
 
@@ -33,10 +34,7 @@ describe('Backtests', () => {
     el = fixture.nativeElement as HTMLElement;
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-    http.verify();
-  });
+  afterEach(() => http.verify());
 
   function open(list: Backtest[]): void {
     http.expectOne(url).flush({ backtests: list });
@@ -57,9 +55,9 @@ describe('Backtests', () => {
     fixture.detectChanges();
   }
 
-  function clickDelete(confirmed: boolean): void {
-    vi.spyOn(window, 'confirm').mockReturnValue(confirmed);
+  async function clickDelete(answer: 'Delete' | 'Cancel'): Promise<void> {
     el.querySelector<HTMLButtonElement>('tbody button.danger')?.click();
+    await answerConfirm(answer);
   }
 
   it('lists a backtest, with the id of an instrument no longer in the universe', () => {
@@ -81,9 +79,9 @@ describe('Backtests', () => {
     expect(el.querySelector('tbody')?.textContent).toContain('No backtests yet');
   });
 
-  it('deletes a backtest and takes it out of the list', () => {
+  it('deletes a backtest and takes it out of the list', async () => {
     open([MACROSS]);
-    clickDelete(true);
+    await clickDelete('Delete');
     http
       .expectOne({ method: 'DELETE', url: `${url}/3` })
       .flush(null, { status: 204, statusText: 'No Content' });
@@ -91,19 +89,19 @@ describe('Backtests', () => {
     expect(el.querySelector('tbody')?.textContent).toContain('No backtests yet');
   });
 
-  it('keeps the backtest when the confirm is cancelled', () => {
+  it('keeps the backtest when the confirm is cancelled', async () => {
     open([MACROSS]);
-    clickDelete(false);
+    await clickDelete('Cancel');
     http.expectNone(`${url}/3`);
   });
 
-  it('shows the API error when delete fails', () => {
+  it('shows the API error when delete fails', async () => {
     open([MACROSS]);
-    clickDelete(true);
+    await clickDelete('Delete');
     http
       .expectOne({ method: 'DELETE', url: `${url}/3` })
       .flush({ error: 'backtest not found' }, { status: 404, statusText: 'Not Found' });
     fixture.detectChanges();
-    expect(el.querySelector('p.error')?.textContent).toContain('backtest not found');
+    expect(toast()).toContain('backtest not found');
   });
 });

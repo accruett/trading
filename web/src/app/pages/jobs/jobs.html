@@ -1,11 +1,5 @@
 <app-page-header group="Observability" title="Jobs" />
 <div class="page">
-  @if (notice()) {
-    <p class="notice">{{ notice() }}</p>
-  }
-  @if (error()) {
-    <p class="error">{{ error() }}</p>
-  }
   <section class="card flush">
     <div class="card-head"><h2>Scheduled jobs</h2></div>
     @if (list()?.error; as e) {

@@ -83,6 +83,18 @@ describe('Logs', () => {
     expect(answer([])).toEqual({ level: 'info', limit: '500', q: 'kite' });
   });
 
+  it('asks for records up to the end of the picked IST day', async () => {
+    const harness = await open();
+    answer([]);
+    const page = harness.routeDebugElement?.componentInstance as {
+      day: { set(v: Date | null): void };
+    };
+    page.day.set(new Date(2026, 10, 28));
+    harness.detectChanges();
+    await tick();
+    expect(answer([])['before']).toBe('2026-11-28T18:30:00.000Z');
+  });
+
   it('shows the API error', async () => {
     const harness = await open();
     http

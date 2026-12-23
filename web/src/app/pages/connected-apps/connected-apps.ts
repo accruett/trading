@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 
 import { apiError } from '../../ui/api-error';
+import { Feedback } from '../../ui/feedback';
 import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
 import { ConnectedApp, ConnectedAppsService } from './connected-apps.service';
@@ -16,6 +17,7 @@ import { ConnectedApp, ConnectedAppsService } from './connected-apps.service';
 })
 export class ConnectedApps {
   private readonly svc = inject(ConnectedAppsService);
+  private readonly feedback = inject(Feedback);
 
   /** undefined until loaded */
   protected readonly apps = signal<ConnectedApp[] | undefined>(undefined);
@@ -31,21 +33,29 @@ export class ConnectedApps {
   }
 
   disconnect(app: ConnectedApp): void {
-    if (!confirm(`Disconnect ${app.name}? It must be approved again to reconnect.`)) {
-      return;
-    }
+    this.feedback
+      .confirm({
+        title: `Disconnect ${app.name}?`,
+        text: 'It can no longer read your trading data, and must be approved again to reconnect.',
+        action: 'Disconnect',
+        danger: true,
+      })
+      .subscribe(() => this.remove(app));
+  }
+
+  private remove(app: ConnectedApp): void {
     this.busy.set(true);
-    this.error.set('');
     this.svc.disconnect(app.client_id).subscribe({
       next: () => {
         this.busy.set(false);
         // Gone at once, even if the reload fails.
         this.apps.update((list) => list?.filter((a) => a.client_id !== app.client_id));
+        this.feedback.success(`Disconnected ${app.name}.`);
         this.load();
       },
       error: (err: unknown) => {
         this.busy.set(false);
-        this.error.set(apiError(err, 'Disconnect failed'));
+        this.feedback.error(apiError(err, 'Disconnect failed'));
       },
     });
   }

@@ -2,22 +2,19 @@ import { Component, computed, inject, linkedSignal, signal } from '@angular/core
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
-import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
-import { MatTimepickerModule } from '@angular/material/timepicker';
 import { Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
 
 import { apiError } from '../../ui/api-error';
-import { DATE_PICKER_PROVIDERS, toDay } from '../../ui/date-picker';
 import { formatCandleTimeIST, formatCount, formatPaise, istToRFC3339 } from '../../ui/format';
 import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
 import { Polled } from '../../ui/poll';
+import { UpToPicker, upTo } from '../../ui/up-to-picker/up-to-picker';
 import { InstrumentsService, UniverseInstrument } from '../instruments/instruments.service';
 import { CandleChart } from './candle-chart';
 import { Candle, CandleQuery, CandlesService, TIMEFRAMES, Timeframe } from './candles.service';
@@ -49,16 +46,13 @@ interface Row {
     CandleChart,
     NgTemplateOutlet,
     MatAutocompleteModule,
-    MatButtonModule,
     MatButtonToggleModule,
-    MatDatepickerModule,
-    MatTimepickerModule,
     MatTableModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    UpToPicker,
   ],
-  providers: DATE_PICKER_PROVIDERS,
   templateUrl: './candles.html',
   styleUrl: './candles.scss',
 })
@@ -99,10 +93,6 @@ export class Candles {
   protected readonly day = signal<Date | null>(null);
   /** Up to time on that day, read as IST; the end of the day without one. */
   protected readonly time = signal<Date | null>(null);
-  /** Days after today (IST) hold no candles; local fields, like the picker's dates. */
-  protected readonly today = new Date(
-    new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }),
-  );
 
   private readonly query = computed((): CandleQuery | undefined => {
     const id = this.instrumentId();
@@ -155,26 +145,6 @@ export class Candles {
   protected resetSearch(): void {
     this.search.set(this.pickedSymbol());
   }
-
-  /** Back to the latest candles. */
-  protected clearUpTo(): void {
-    this.day.set(null);
-    this.time.set(null);
-  }
-}
-
-/**
- * The picked day and time as "2026-11-25T10:15" (IST, for istToRFC3339);
- * 23:59 without a time, '' without a day. The pickers' dates are local, so
- * their local fields are what was picked.
- */
-export function upTo(day: Date | null, time: Date | null): string {
-  if (!day) {
-    return '';
-  }
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const hhmm = time ? `${pad(time.getHours())}:${pad(time.getMinutes())}` : '23:59';
-  return `${toDay(day)}T${hhmm}`;
 }
 
 /** request's result as a Polled: the data, or the API's error message. */

@@ -4,7 +4,7 @@
 <div class="page">
   <section class="card flush">
     <div class="filters">
-      <mat-form-field subscriptSizing="dynamic">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Service</mat-label>
         <mat-select [value]="service()" (valueChange)="service.set($event)">
           <mat-option value="">All</mat-option>
@@ -13,7 +13,7 @@
           }
         </mat-select>
       </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Level at least</mat-label>
         <mat-select [value]="level()" (valueChange)="level.set($event)">
           @for (l of levels; track l) {
@@ -21,7 +21,7 @@
           }
         </mat-select>
       </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic" class="grow">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="grow">
         <mat-label>Search msg and attrs</mat-label>
         <input
           matInput
@@ -31,23 +31,11 @@
           placeholder="Enter to apply"
         />
       </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-label>Up to (IST)</mat-label>
-        <input
-          matInput
-          name="before"
-          type="datetime-local"
-          step="1"
-          [value]="before()"
-          (change)="before.set(value($event))"
-        />
-      </mat-form-field>
+      <app-up-to-picker [(day)]="day" [(time)]="time" />
     </div>
     <div class="card-head">
       <h2>Records</h2>
-      <span class="mono muted">
-        {{ rows().length }}{{ rows().length === limit ? ' newest' : '' }}
-      </span>
+      <span class="count"> {{ rows().length }}{{ rows().length === limit ? ' newest' : '' }} </span>
     </div>
     @if (result()?.error; as e) {
       <p class="error pad">{{ e }}</p>

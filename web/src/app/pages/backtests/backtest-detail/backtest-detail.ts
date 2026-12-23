@@ -5,6 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { apiError } from '../../../ui/api-error';
+import { Feedback } from '../../../ui/feedback';
 import {
   formatCandleTimeIST,
   formatCount,
@@ -33,6 +34,7 @@ import { describeParams } from '../params';
 export class BacktestDetail {
   private readonly svc = inject(BacktestsService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly feedback = inject(Feedback);
 
   protected readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
   private readonly backtest = signal<Backtest | undefined>(undefined);
@@ -45,8 +47,6 @@ export class BacktestDetail {
   protected readonly error = signal('');
   protected readonly tradesError = signal('');
   protected readonly running = signal(false);
-  /** The run started from this page has finished. */
-  protected readonly finished = signal(false);
 
   /** The backtest ready to show; undefined until loaded. */
   protected readonly view = computed(() => {
@@ -123,20 +123,18 @@ export class BacktestDetail {
   /** Runs the backtest; leaving the page cancels the request, which stops the run. */
   protected run(): void {
     this.running.set(true);
-    this.finished.set(false);
-    this.error.set('');
     this.svc
       .run(this.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.running.set(false);
-          this.finished.set(true);
+          this.feedback.success(`Backtest ${this.id} has finished.`);
           this.loadTrades();
         },
         error: (err: unknown) => {
           this.running.set(false);
-          this.error.set(apiError(err, 'The backtest failed'));
+          this.feedback.error(apiError(err, 'The backtest failed'));
         },
       });
   }

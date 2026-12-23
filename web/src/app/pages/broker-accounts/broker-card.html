@@ -1,18 +1,18 @@
 <form class="card" [formGroup]="form" (ngSubmit)="save()">
   <h2>{{ broker() }}</h2>
-  <label>
-    API key
-    <input type="text" formControlName="apiKey" autocomplete="off" />
-  </label>
-  <label>
-    API secret
-    <input
-      type="password"
-      formControlName="apiSecret"
-      autocomplete="new-password"
-      [placeholder]="account() ? 'Enter a new secret to replace it' : ''"
-    />
-  </label>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>API key</mat-label>
+    <input matInput type="text" formControlName="apiKey" autocomplete="off" />
+    <mat-error>Enter the API key</mat-error>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>{{ account() ? 'New API secret' : 'API secret' }}</mat-label>
+    <input matInput type="password" formControlName="apiSecret" autocomplete="new-password" />
+    @if (account()) {
+      <mat-hint>The saved secret is never shown. Enter one to replace it.</mat-hint>
+    }
+    <mat-error>Enter the API secret</mat-error>
+  </mat-form-field>
   <div class="redirect">
     <span class="muted">Redirect URL for your {{ broker() }} developer app:</span>
     <div class="actions">

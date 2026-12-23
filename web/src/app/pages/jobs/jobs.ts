@@ -5,6 +5,7 @@ import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
 
 import { apiError } from '../../ui/api-error';
+import { Feedback } from '../../ui/feedback';
 import { formatAge, formatDateTimeIST } from '../../ui/format';
 import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
@@ -20,9 +21,6 @@ const POLL_MS = 5_000;
  * a moment after the API answers, so the next list may still show it idle.
  */
 export const STARTING_MS = 5_000;
-
-/** How long the "Started …" line stays up. */
-export const NOTICE_MS = 10_000;
 
 /** One table row: a job and the binary it runs in. */
 interface JobRow {
@@ -44,6 +42,7 @@ interface JobRow {
 })
 export class Jobs {
   private readonly svc = inject(JobsService);
+  private readonly feedback = inject(Feedback);
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
 
   /** Bumped after a run request, so the list reloads at once instead of at the next poll. */
@@ -61,8 +60,6 @@ export class Jobs {
 
   /** Keys (service/name) of run requests on their way or just started. */
   protected readonly pending = signal<ReadonlySet<string>>(new Set());
-  protected readonly notice = signal('');
-  protected readonly error = signal('');
 
   protected readonly columns = [
     'service',
@@ -112,20 +109,16 @@ export class Jobs {
   /** Asks the job's binary to start it now; the list shows it running on reload. */
   protected run(r: JobRow): void {
     this.setPending(r.key, true);
-    this.notice.set('');
-    this.error.set('');
     this.svc.run(r.service, r.name).subscribe({
       next: () => {
         // Stays disabled until the list can show it running.
         this.after(STARTING_MS, () => this.setPending(r.key, false));
-        const notice = `Started ${r.name} on ${r.service}.`;
-        this.notice.set(notice);
-        this.after(NOTICE_MS, () => this.notice.update((n) => (n === notice ? '' : n)));
+        this.feedback.success(`Started ${r.name} on ${r.service}.`);
         this.refresh.update((n) => n + 1);
       },
       error: (err: HttpErrorResponse) => {
         this.setPending(r.key, false);
-        this.error.set(`${r.name} on ${r.service}: ${apiError(err, 'run failed')}`);
+        this.feedback.error(`${r.name} on ${r.service}: ${apiError(err, 'run failed')}`);
         this.refresh.update((n) => n + 1);
       },
     });

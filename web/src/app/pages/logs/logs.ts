@@ -8,12 +8,13 @@ import { formatLogTimeIST, istToRFC3339 } from '../../ui/format';
 import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
 import { Polled, pollWith } from '../../ui/poll';
+import { UpToPicker, upTo } from '../../ui/up-to-picker/up-to-picker';
 import { LEVELS, Level, LogFilters, LogRecord, LogsService } from './logs.service';
 
 /** The binaries that publish logs today; any other service seen in the rows is added. */
 const SERVICES = ['natsd', 'marketd', 'trader', 'engine'];
 
-/** Newest records shown; narrow the filters (or set Before) to see others. */
+/** Newest records shown; narrow the filters (or set Up to) to see others. */
 const LIMIT = 500;
 
 const REFRESH_MS = 5_000;
@@ -40,6 +41,7 @@ interface Row {
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    UpToPicker,
   ],
   templateUrl: './logs.html',
   styleUrl: './logs.scss',
@@ -53,14 +55,16 @@ export class Logs {
   protected readonly service = signal('');
   protected readonly level = signal<Level>('info');
   protected readonly search = signal('');
-  /** The datetime-local value ("2026-11-28T10:15"), read as IST, to the end of that second. */
-  protected readonly before = signal('');
+  /** Up to date: records up to and including that day, or the latest without one. */
+  protected readonly day = signal<Date | null>(null);
+  /** Up to time on that day, read as IST; the end of the day without one. */
+  protected readonly time = signal<Date | null>(null);
 
   private readonly filters = computed((): LogFilters => ({
     service: this.service(),
     level: this.level(),
     q: this.search().trim(),
-    before: istToRFC3339(this.before()),
+    before: istToRFC3339(upTo(this.day(), this.time())),
     limit: LIMIT,
   }));
 

@@ -1,10 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, effect, inject, input, output, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Component, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { FormBuilder, FormGroupDirective, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { Observable } from 'rxjs';
 
 import { apiError } from '../../ui/api-error';
+import { Feedback } from '../../ui/feedback';
 import { BrokerAccount, BrokerAccountsService, BrokerSession } from './broker-accounts.service';
 
 /**
@@ -14,12 +17,13 @@ import { BrokerAccount, BrokerAccountsService, BrokerSession } from './broker-ac
  */
 @Component({
   selector: 'app-broker-card',
-  imports: [ReactiveFormsModule, DatePipe],
+  imports: [ReactiveFormsModule, DatePipe, MatFormFieldModule, MatInputModule],
   templateUrl: './broker-card.html',
   styleUrl: './broker-card.scss',
 })
 export class BrokerCard {
   private readonly svc = inject(BrokerAccountsService);
+  private readonly feedback = inject(Feedback);
 
   readonly broker = input.required<string>();
   readonly account = input<BrokerAccount | undefined>();
@@ -31,6 +35,7 @@ export class BrokerCard {
     apiKey: ['', Validators.required],
     apiSecret: ['', Validators.required],
   });
+  private readonly formDirective = viewChild.required(FormGroupDirective);
   protected readonly error = signal('');
   protected readonly busy = signal(false);
   protected readonly stateLabel: Record<BrokerSession['state'], string> = {
@@ -62,39 +67,72 @@ export class BrokerCard {
 
   save(): void {
     const { apiKey, apiSecret } = this.form.getRawValue();
-    this.run(this.svc.save(this.broker(), apiKey.trim(), apiSecret.trim()), 'Save failed');
+    this.run(
+      this.svc.save(this.broker(), apiKey.trim(), apiSecret.trim()),
+      `Saved the ${this.broker()} credentials.`,
+      'Save failed',
+    );
   }
 
   remove(): void {
-    if (!confirm(`Delete the saved ${this.broker()} credentials?`)) {
-      return;
-    }
-    this.run(this.svc.remove(this.broker()), 'Delete failed');
+    this.feedback
+      .confirm({
+        title: `Delete the ${this.broker()} credentials?`,
+        text: 'You need the API key and secret again to reconnect.',
+        action: 'Delete',
+        danger: true,
+      })
+      .subscribe(() =>
+        this.run(
+          this.svc.remove(this.broker()),
+          `Deleted the ${this.broker()} credentials.`,
+          'Delete failed',
+        ),
+      );
   }
 
   useForMarketData(): void {
-    if (
-      !confirm(`Stream live ticks from this ${this.broker()} account? It replaces the current one.`)
-    ) {
-      return;
-    }
-    this.run(this.svc.useForMarketData(this.broker()), 'Could not set the market data account');
+    this.feedback
+      .confirm({
+        title: `Stream live ticks from this ${this.broker()} account?`,
+        text: 'It replaces the account used now.',
+        action: 'Use this account',
+      })
+      .subscribe(() =>
+        this.run(
+          this.svc.useForMarketData(this.broker()),
+          `Live ticks come from this ${this.broker()} account from the ticker's next connect.`,
+          'Could not set the market data account',
+        ),
+      );
   }
 
   disconnect(): void {
-    if (!confirm(`Disconnect from ${this.broker()}?`)) {
-      return;
-    }
-    this.run(this.svc.disconnect(this.broker()), 'Disconnect failed');
+    this.feedback
+      .confirm({
+        title: `Disconnect from ${this.broker()}?`,
+        text: 'You have to log in to the broker again to reconnect. The credentials stay saved.',
+        action: 'Disconnect',
+        danger: true,
+      })
+      .subscribe(() =>
+        this.run(
+          this.svc.disconnect(this.broker()),
+          `Disconnected from ${this.broker()}.`,
+          'Disconnect failed',
+        ),
+      );
   }
 
-  private run(call: Observable<void>, fallback: string): void {
+  private run(call: Observable<void>, done: string, fallback: string): void {
     this.busy.set(true);
     this.error.set('');
     call.subscribe({
       next: () => {
         this.busy.set(false);
-        this.form.controls.apiSecret.reset('');
+        // resetForm also forgets the submit, so the emptied secret doesn't show as missing.
+        this.formDirective().resetForm({ ...this.form.getRawValue(), apiSecret: '' });
+        this.feedback.success(done);
         this.changed.emit();
       },
       error: (err: HttpErrorResponse) => {

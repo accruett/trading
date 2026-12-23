@@ -20,14 +20,6 @@
     flex-basis: 140px;
   }
 
-  .time {
-    flex-basis: 130px;
-  }
-
-  .latest {
-    align-self: center;
-  }
-
   // Phones: fields share the row evenly instead of leaving a ragged gap.
   @media (max-width: 640px) {
     mat-form-field {

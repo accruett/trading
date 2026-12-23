@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
+import { toast } from '../../testing/feedback';
 import { BrokerAccounts } from './broker-accounts';
 import { BrokerAccountList, BrokerSession } from './broker-accounts.service';
 
@@ -88,6 +89,23 @@ describe('BrokerAccounts', () => {
     );
     expect(text()).toContain('Connected to the broker.');
     expect(text()).not.toContain('evil.example');
+  });
+
+  it('saves new credentials without then marking the emptied secret as missing', async () => {
+    const { el } = await open('/settings/brokers', []);
+    const secret = el.querySelector<HTMLInputElement>('input[type=password]')!;
+    secret.value = 's';
+    secret.dispatchEvent(new Event('input'));
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    http
+      .expectOne({ method: 'PUT', url: '/api/v1/broker-accounts/zerodha' })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne('/api/v1/broker-accounts').flush(accounts);
+    http.expectOne('/api/v1/broker-sessions').flush({ sessions: [] });
+    await new Promise((r) => setTimeout(r));
+    expect(toast()).toContain('Saved the zerodha credentials.');
+    expect(secret.value).toBe('');
+    expect(el.querySelector('mat-error')).toBeNull();
   });
 
   it('marks the market-data account', async () => {

@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { UniverseInstrument } from '../instruments/instruments.service';
-import { Candles, toRows, upTo } from './candles';
+import { Candles, toRows } from './candles';
 import { Candle } from './candles.service';
 
 // jsdom has no canvas: the chart is drawn by a stub that records its data.
@@ -221,18 +221,12 @@ describe('Candles', () => {
     page.day.set(new Date(2026, 10, 25));
     harness.detectChanges();
     await tick();
-    // End of the IST day: before 23:59:01 IST.
-    expect(answer([])['before']).toBe('2026-11-25T18:29:01.000Z');
+    // End of the IST day: before the next midnight IST.
+    expect(answer([])['before']).toBe('2026-11-25T18:30:00.000Z');
     page.time.set(new Date(2026, 10, 25, 10, 15));
     harness.detectChanges();
     await tick();
     expect(answer([])['before']).toBe('2026-11-25T04:45:01.000Z');
-  });
-
-  it('formats the picked day and time for the query', () => {
-    expect(upTo(null, new Date(2026, 10, 25, 9, 5))).toBe('');
-    expect(upTo(new Date(2026, 0, 2), null)).toBe('2026-01-02T23:59');
-    expect(upTo(new Date(2026, 0, 2), new Date(2026, 0, 2, 9, 5))).toBe('2026-01-02T09:05');
   });
 
   it('compares each close with the older candle and shows day candles without a time', () => {
