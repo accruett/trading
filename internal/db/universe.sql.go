@@ -35,7 +35,7 @@ func (q *Queries) AddToUniverse(ctx context.Context, arg AddToUniverseParams) (i
 }
 
 const listUniverse = `-- name: ListUniverse :many
-SELECT i.id, i.segment, i.tradingsymbol, i.name, i.instrument_type, u.added_at,
+SELECT i.id, i.segment, i.tradingsymbol, i.name, i.instrument_type, u.added_at, u.history_from,
   (b.instrument_id IS NOT NULL)::boolean AS listed
 FROM universe_instruments u
 JOIN instruments i ON i.id = u.instrument_id
@@ -50,6 +50,7 @@ type ListUniverseRow struct {
 	Name           string
 	InstrumentType string
 	AddedAt        time.Time
+	HistoryFrom    *time.Time
 	Listed         bool
 }
 
@@ -73,6 +74,7 @@ func (q *Queries) ListUniverse(ctx context.Context, broker string) ([]ListUniver
 			&i.Name,
 			&i.InstrumentType,
 			&i.AddedAt,
+			&i.HistoryFrom,
 			&i.Listed,
 		); err != nil {
 			return nil, err
@@ -155,6 +157,25 @@ func (q *Queries) SearchInstruments(ctx context.Context, arg SearchInstrumentsPa
 	return items, nil
 }
 
+const setHistoryFrom = `-- name: SetHistoryFrom :execrows
+UPDATE universe_instruments SET history_from = $1::date
+WHERE instrument_id = $2
+`
+
+type SetHistoryFromParams struct {
+	HistoryFrom  time.Time
+	InstrumentID int64
+}
+
+// 0 rows means the instrument is not in the universe.
+func (q *Queries) SetHistoryFrom(ctx context.Context, arg SetHistoryFromParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setHistoryFrom, arg.HistoryFrom, arg.InstrumentID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const tradableUniverseIDs = `-- name: TradableUniverseIDs :many
 SELECT u.instrument_id
 FROM universe_instruments u
@@ -185,11 +206,42 @@ func (q *Queries) TradableUniverseIDs(ctx context.Context) ([]int64, error) {
 	return items, nil
 }
 
+const universeHistory = `-- name: UniverseHistory :many
+SELECT instrument_id, history_from FROM universe_instruments ORDER BY instrument_id
+`
+
+type UniverseHistoryRow struct {
+	InstrumentID int64
+	HistoryFrom  *time.Time
+}
+
+// The universe with the day each instrument's candles should go back to, for
+// marketd's history sync.
+func (q *Queries) UniverseHistory(ctx context.Context) ([]UniverseHistoryRow, error) {
+	rows, err := q.db.Query(ctx, universeHistory)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UniverseHistoryRow{}
+	for rows.Next() {
+		var i UniverseHistoryRow
+		if err := rows.Scan(&i.InstrumentID, &i.HistoryFrom); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const universeIDs = `-- name: UniverseIDs :many
 SELECT instrument_id FROM universe_instruments ORDER BY instrument_id
 `
 
-// The universe's instrument ids, for marketd's ticker and history sync.
+// The universe's instrument ids, for marketd's ticker.
 func (q *Queries) UniverseIDs(ctx context.Context) ([]int64, error) {
 	rows, err := q.db.Query(ctx, universeIDs)
 	if err != nil {

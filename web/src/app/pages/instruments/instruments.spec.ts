@@ -14,6 +14,8 @@ const RELIANCE: UniverseInstrument = {
   name: 'RELIANCE INDUSTRIES',
   instrument_type: 'EQ',
   added_at: '2026-12-01T04:30:00Z',
+  history_from: null,
+  first_candle_at: '2022-12-05T09:15:00+05:30',
   listed: true,
 };
 
@@ -46,7 +48,13 @@ describe('Instruments', () => {
     const el = await open([RELIANCE]);
     const cells = [...el.querySelectorAll('tbody td')].map((td) => td.textContent?.trim());
     expect(cells.slice(0, 4)).toEqual(['RELIANCE', 'RELIANCE INDUSTRIES', 'NSE_EQ', 'EQ']);
-    expect(cells[4]).toContain('10:00');
+    expect(cells[5]).toBe('05 Dec 2022');
+    expect(cells[6]).toContain('10:00');
+  });
+
+  it('shows a dash for an instrument without candles', async () => {
+    const el = await open([{ ...RELIANCE, first_candle_at: null }]);
+    expect(el.querySelector('td.mat-column-firstCandle')?.textContent?.trim()).toBe('–');
   });
 
   it('marks an instrument the broker no longer lists', async () => {
@@ -79,6 +87,57 @@ describe('Instruments', () => {
       .flush({ error: 'instrument not in the universe' }, { status: 404, statusText: 'Not Found' });
     harness.detectChanges();
     expect(el.querySelector('p.error')?.textContent).toContain('instrument not in the universe');
+  });
+
+  describe('picking the day the candles start', () => {
+    const RUN = '/api/v1/system/jobs/marketd/candle-history/run';
+
+    /** Types a day and answers the save; the sync's start is not answered yet. */
+    async function pick(): Promise<HTMLElement> {
+      const el = await open([RELIANCE]);
+      const input = el.querySelector<HTMLInputElement>('input[name="history"]')!;
+      input.value = '1/1/2021';
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new Event('change'));
+      const req = http.expectOne('/api/v1/market/universe/7/history');
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({ from: '2021-01-01' });
+      http.expectNone(RUN);
+      req.flush(null, { status: 204, statusText: 'No Content' });
+      return el;
+    }
+
+    it('saves it, starts the sync and shows the saved day', async () => {
+      const el = await pick();
+      http.expectOne({ method: 'POST', url: RUN }).flush({}, { status: 202, statusText: 'OK' });
+      http
+        .expectOne('/api/v1/market/universe')
+        .flush({ instruments: [{ ...RELIANCE, history_from: '2021-01-01' }] });
+      harness.detectChanges();
+      expect(el.querySelector('p.notice')?.textContent).toContain('has started');
+      expect(el.querySelector<HTMLInputElement>('input[name="history"]')?.value).toBe('1 Jan 2021');
+    });
+
+    it('says when a sync is already running', async () => {
+      const el = await pick();
+      http
+        .expectOne(RUN)
+        .flush({ error: 'job is already running' }, { status: 409, statusText: 'Conflict' });
+      http.expectOne('/api/v1/market/universe').flush({ instruments: [RELIANCE] });
+      harness.detectChanges();
+      expect(el.querySelector('p.notice')?.textContent).toContain('already running');
+      expect(el.querySelector('p.error')).toBeNull();
+    });
+
+    it('shows when marketd is down', async () => {
+      const el = await pick();
+      http
+        .expectOne(RUN)
+        .flush({ error: 'marketd is not reachable' }, { status: 502, statusText: 'Bad Gateway' });
+      harness.detectChanges();
+      expect(el.querySelector('p.error')?.textContent).toContain('marketd is not reachable');
+      expect(el.querySelector('p.notice')).toBeNull();
+    });
   });
 
   it('searches after typing 2+ characters', async () => {

@@ -71,6 +71,8 @@ flowchart LR
   internal_market_quote --> internal_market_ticker
   internal_market_ticker --> internal_market_calendar
   internal_market_ticker --> internal_market_instrument
+  internal_market_universe --> internal_market_calendar
+  internal_market_universe --> internal_market_candle
   internal_strategy_backtest --> internal_market_calendar
   internal_strategy_backtest --> internal_market_candle
   internal_strategy_collection_macross --> internal_market_candle

@@ -5,6 +5,7 @@ import {
   MatAutocompleteModule,
   MatAutocompleteSelectedEvent,
 } from '@angular/material/autocomplete';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSortModule, Sort } from '@angular/material/sort';
@@ -17,13 +18,16 @@ import {
   map,
   of,
   switchMap,
+  tap,
 } from 'rxjs';
 
 import { apiError } from '../../ui/api-error';
-import { formatDateTimeIST } from '../../ui/format';
+import { DATE_PICKER_PROVIDERS, fromDay, toDay } from '../../ui/date-picker';
+import { formatCandleTimeIST, formatDateTimeIST } from '../../ui/format';
 import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
 import { sortRows } from '../../ui/sort';
+import { JobsService } from '../jobs/jobs.service';
 import { InstrumentMatch, InstrumentsService, UniverseInstrument } from './instruments.service';
 
 /** Wait after the last keystroke before searching. */
@@ -39,20 +43,29 @@ const MIN_QUERY = 2;
     PageHeader,
     Loading,
     MatAutocompleteModule,
+    MatDatepickerModule,
     MatFormFieldModule,
     MatInputModule,
     MatSortModule,
     MatTableModule,
   ],
+  providers: DATE_PICKER_PROVIDERS,
   templateUrl: './instruments.html',
   styleUrl: './instruments.scss',
 })
 export class Instruments implements OnInit {
   private readonly svc = inject(InstrumentsService);
+  private readonly jobs = inject(JobsService);
 
   private readonly universe = signal<UniverseInstrument[] | undefined>(undefined);
   protected readonly error = signal('');
   protected readonly busy = signal(false);
+  /** What became of the last picked start day. */
+  protected readonly notice = signal('');
+
+  /** The start days one can pick: the API refuses others. */
+  protected readonly firstDay = fromDay('2021-01-01');
+  protected readonly lastDay = yesterday();
 
   /** What is typed in the search box. */
   protected readonly query = signal('');
@@ -83,7 +96,16 @@ export class Instruments implements OnInit {
     { initialValue: [] },
   );
 
-  protected readonly columns = ['symbol', 'name', 'segment', 'type', 'added', 'actions'];
+  protected readonly columns = [
+    'symbol',
+    'name',
+    'segment',
+    'type',
+    'history',
+    'firstCandle',
+    'added',
+    'actions',
+  ];
   protected readonly sort = signal<Sort>({ active: '', direction: '' });
 
   protected readonly loaded = computed(() => this.universe() !== undefined);
@@ -96,6 +118,8 @@ export class Instruments implements OnInit {
       segment: u.segment,
       type: u.instrument_type,
       added: formatDateTimeIST(u.added_at),
+      historyFrom: u.history_from === null ? null : fromDay(u.history_from),
+      firstCandle: u.first_candle_at === null ? '–' : formatCandleTimeIST(u.first_candle_at, true),
       listed: u.listed,
       sortBy: {
         symbol: u.tradingsymbol,
@@ -137,6 +161,27 @@ export class Instruments implements OnInit {
     this.change(this.svc.remove(id), 'Failed to remove the instrument');
   }
 
+  /** Saves the picked day, then starts the sync that fetches from it. */
+  protected historyFrom(id: number, day: Date | null): void {
+    if (!day) {
+      return;
+    }
+    this.notice.set('');
+    const save = this.svc.setHistoryFrom(id, toDay(day)).pipe(
+      switchMap(() => this.jobs.run('marketd', 'candle-history')),
+      map(() => 'The candle sync has started. Its progress is in the logs.'),
+      catchError((err: HttpErrorResponse) => {
+        if (err.status !== 409) {
+          throw err;
+        }
+        return of('A candle sync is already running. The older candles come with the next one.');
+      }),
+      tap((text) => this.notice.set(text)),
+      map(() => undefined),
+    );
+    this.change(save, 'Failed to sync from that day');
+  }
+
   /** The autocomplete writes this into the input on pick; the search is cleared instead. */
   protected readonly blank = (): string => '';
 
@@ -158,4 +203,10 @@ export class Instruments implements OnInit {
       },
     });
   }
+}
+
+function yesterday(): Date {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return d;
 }

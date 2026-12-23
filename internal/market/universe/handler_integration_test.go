@@ -10,7 +10,9 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,7 +27,8 @@ const testBroker = "universe-test"
 
 // TestUniverse runs the endpoints against Postgres: only listed cash and
 // index instruments can be added, adding twice is fine, search finds by
-// symbol and name and marks members, and remove takes one out.
+// symbol and name and marks members, the start of the history is from 1 January
+// 2021 to yesterday, and remove takes one out.
 func TestUniverse(t *testing.T) {
 	dbURL := os.Getenv("DB_URL")
 	if dbURL == "" {
@@ -41,6 +44,8 @@ func TestUniverse(t *testing.T) {
 	cleanup := func() {
 		bg := context.Background()
 		_, _ = pool.Exec(bg, `DELETE FROM universe_instruments WHERE instrument_id IN
+			(SELECT id FROM instruments WHERE exchange_token BETWEEN 900000101 AND 900000104)`)
+		_, _ = pool.Exec(bg, `DELETE FROM candles WHERE instrument_id IN
 			(SELECT id FROM instruments WHERE exchange_token BETWEEN 900000101 AND 900000104)`)
 		_, _ = pool.Exec(bg, `DELETE FROM broker_instruments WHERE broker = $1`, testBroker)
 		_, _ = pool.Exec(bg, `DELETE FROM instruments WHERE exchange_token BETWEEN 900000101 AND 900000104`)
@@ -106,6 +111,32 @@ func TestUniverse(t *testing.T) {
 		t.Errorf("search by name = %d %s, want only ZZUNIA", w.Code, w.Body)
 	}
 
+	// The day the history starts: the index keeps the one accepted.
+	setFrom := func(id int64, from string) int {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodPut,
+			"/api/v1/market/universe/"+strconv.FormatInt(id, 10)+"/history", strings.NewReader(`{"from": "`+from+`"}`)))
+		return w.Code
+	}
+	today := time.Now().In(config.IST)
+	for _, tt := range []struct {
+		name string
+		id   int64
+		from string
+		want int
+	}{
+		{"yesterday", idx, today.AddDate(0, 0, -1).Format(time.DateOnly), http.StatusNoContent},
+		{"the first day", idx, "2021-01-01", http.StatusNoContent},
+		{"before the first day", idx, "2020-12-31", http.StatusBadRequest},
+		{"today", idx, today.Format(time.DateOnly), http.StatusBadRequest},
+		{"not a date", idx, "1 Jan 2021", http.StatusBadRequest},
+		{"outside the universe", unlisted, "2021-01-01", http.StatusNotFound},
+	} {
+		if got := setFrom(tt.id, tt.from); got != tt.want {
+			t.Errorf("history from %s: status %d, want %d", tt.name, got, tt.want)
+		}
+	}
+
 	// Remove, then removing again is 404.
 	path := "/api/v1/market/universe/" + strconv.FormatInt(eq, 10)
 	if got := do(http.MethodDelete, path).Code; got != http.StatusNoContent {
@@ -113,6 +144,23 @@ func TestUniverse(t *testing.T) {
 	}
 	if got := do(http.MethodDelete, path).Code; got != http.StatusNotFound {
 		t.Errorf("remove again: status %d, want 404", got)
+	}
+
+	if ids, err := db.New(pool).UniverseIDs(ctx); err != nil || slices.Contains(ids, eq) {
+		t.Errorf("UniverseIDs after the removal = %v, %v, want without %d", ids, err, eq)
+	}
+
+	// The equity is back, without candles. The index has some; its older 1d one
+	// does not count.
+	if got := put(eq); got != http.StatusNoContent {
+		t.Fatalf("add after the removal: status %d, want 204", got)
+	}
+	firstCandle := time.Date(2022, 12, 5, 9, 15, 0, 0, config.IST)
+	for tf, start := range map[string]time.Time{"1m": firstCandle, "1d": firstCandle.AddDate(-1, 0, 0)} {
+		if _, err := pool.Exec(ctx, `INSERT INTO candles VALUES ($1, $2, $3, 1, 1, 1, 1, 1), ($1, $2, $4, 1, 1, 1, 1, 1)`,
+			idx, tf, start, start.AddDate(0, 0, 1)); err != nil {
+			t.Fatalf("insert %s candles: %v", tf, err)
+		}
 	}
 
 	// The broker stops listing the index: it stays in the list, marked.
@@ -130,11 +178,16 @@ func TestUniverse(t *testing.T) {
 	for _, in := range list.Instruments {
 		byID[in.InstrumentID] = in
 	}
-	if _, ok := byID[eq]; ok {
-		t.Errorf("list has %d after its removal", eq)
+	if in, ok := byID[eq]; !ok || in.FirstCandleAt != nil {
+		t.Errorf("list entry of %d = %+v (present %v), want present and without a first candle", eq, in, ok)
+	}
+	if in := byID[idx]; in.FirstCandleAt == nil || !in.FirstCandleAt.Equal(firstCandle) {
+		t.Errorf("first_candle_at = %v, want %v", in.FirstCandleAt, firstCandle)
 	}
 	if in, ok := byID[idx]; !ok || in.Listed {
 		t.Errorf("list entry of %d = %+v (present %v), want present and not listed", idx, in, ok)
+	} else if in.HistoryFrom == nil || *in.HistoryFrom != "2021-01-01" {
+		t.Errorf("history_from = %v, want 2021-01-01", in.HistoryFrom)
 	}
 }
 

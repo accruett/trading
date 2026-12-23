@@ -27,6 +27,8 @@ describe('InstrumentsService', () => {
         name: 'RELIANCE INDUSTRIES',
         instrument_type: 'EQ',
         added_at: '2026-12-01T04:30:00Z',
+        history_from: null,
+        first_candle_at: null,
         listed: true,
       },
     ];

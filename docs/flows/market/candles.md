@@ -74,7 +74,10 @@ Kite's historical API is the source of truth for stored candles. The
 failed one) and from the [jobs](../system/jobs.md) page, never on start. For
 each [universe](universe.md) instrument and timeframe it fetches from the day
 of the last sync (`candle_syncs`) up to now and overwrites ours. A pair never
-synced gets a look-back of up to 10 years, depending on the timeframe. To
+synced gets a look-back of up to 10 years, depending on the timeframe. When the
+instrument's `history_from` in the universe is earlier than what was synced so far,
+the next run fetches from that day again, for each timeframe that does not go back to it,
+or from the usual day if Kite rejects that. To
 download history again, delete the `candle_syncs` rows.
 
 A request Kite rejects (no history for that token) is logged and skipped; any
@@ -107,7 +110,7 @@ them as a chart (TradingView Lightweight Charts, IST) or a table.
 
 ## Data
 
-Stream `SNAPSHOT`; tables `candles` and `candle_syncs`. Ticks and history both
+Stream `SNAPSHOT`; tables `candles` and `candle_syncs`; reads `universe_instruments`. Ticks and history both
 need a live Kite session on the paid Connect plan.
 
 ## Gaps

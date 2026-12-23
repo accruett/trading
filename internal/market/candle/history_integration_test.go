@@ -72,7 +72,7 @@ func TestSyncHistory(t *testing.T) {
 	}
 
 	lastSync := at(20, 15, 29)
-	if err := q.SaveCandleSync(ctx, db.SaveCandleSyncParams{InstrumentID: id, Timeframe: "1m", SyncedTo: lastSync}); err != nil {
+	if err := q.SaveCandleSync(ctx, db.SaveCandleSyncParams{InstrumentID: id, Timeframe: "1m", SyncedFrom: at(10, 0, 0), SyncedTo: lastSync}); err != nil {
 		t.Fatalf("SaveCandleSync: %v", err)
 	}
 
@@ -96,7 +96,7 @@ func TestSyncHistory(t *testing.T) {
 	tm := instrument.NewTokenMap(q, "zerodha")
 	tm.Set([]db.ListBrokerInstrumentsRow{{BrokerToken: "9999", InstrumentID: id}})
 
-	if err := syncHistory(ctx, q, fetch, tm, []int64{id}, now, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+	if err := syncHistory(ctx, q, fetch, tm, []db.UniverseHistoryRow{{InstrumentID: id}}, now, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("syncHistory: %v", err)
 	}
 
@@ -116,8 +116,8 @@ func TestSyncHistory(t *testing.T) {
 	// 1d got candles: synced to the newest, not to now. 1m got none: unchanged. 5m was rejected.
 	for tf, want := range map[TimeFrame]time.Time{TF1d: at(24, 0, 0), TF1m: lastSync} {
 		got, err := q.GetCandleSync(ctx, db.GetCandleSyncParams{InstrumentID: id, Timeframe: tf.String()})
-		if err != nil || !got.Equal(want) {
-			t.Errorf("%s synced to %s, %v; want %s", tf, got, err, want)
+		if err != nil || !got.SyncedTo.Equal(want) {
+			t.Errorf("%s synced to %s, %v; want %s", tf, got.SyncedTo, err, want)
 		}
 	}
 	if _, err := q.GetCandleSync(ctx, db.GetCandleSyncParams{InstrumentID: id, Timeframe: "5m"}); !errors.Is(err, pgx.ErrNoRows) {
@@ -132,5 +132,96 @@ func TestSyncHistory(t *testing.T) {
 	}
 	if open != 100 || high != 200 || low != 50 || closeP != 150 || volume != 7 {
 		t.Errorf("1d = %d %d %d %d %d, want the broker's 100 200 50 150 7", open, high, low, closeP, volume)
+	}
+}
+
+// TestSyncHistoryFrom: a chosen day before everything synced is fetched from
+// once, however often the sync runs; a later one changes nothing. One the
+// broker rejects does not stop the usual sync.
+func TestSyncHistoryFrom(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	dbURL := os.Getenv("DB_URL")
+	if dbURL == "" {
+		t.Skip("DB_URL not set")
+	}
+	pool, err := db.Connect(ctx, config.DB{URL: dbURL, MaxConns: 2}, "integration-test")
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	q := db.New(pool)
+
+	const token = 900000306
+	cleanup := func() {
+		for _, table := range []string{"candles", "candle_syncs", "universe_instruments"} {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM `+table+` WHERE instrument_id IN
+				(SELECT id FROM instruments WHERE exchange_token = $1)`, token)
+		}
+		_, _ = pool.Exec(context.Background(), `DELETE FROM instruments WHERE exchange_token = $1`, token)
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+	var id int64
+	if err := pool.QueryRow(ctx, `INSERT INTO instruments
+		(segment, exchange_token, tradingsymbol, instrument_type, tick_size_paise, lot_size)
+		VALUES ('NSE_EQ', $1, 'ZZHISTORYFROM', 'EQ', 5, 1) RETURNING id`, token).Scan(&id); err != nil {
+		t.Fatalf("insert instrument: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO universe_instruments (instrument_id) VALUES ($1)`, id); err != nil {
+		t.Fatalf("add to universe: %v", err)
+	}
+	tm := instrument.NewTokenMap(q, "zerodha")
+	tm.Set([]db.ListBrokerInstrumentsRow{{BrokerToken: "9999", InstrumentID: id}})
+
+	now := time.Date(2026, 11, 24, 16, 0, 0, 0, config.IST)
+	today := time.Date(2026, 11, 24, 0, 0, 0, 0, config.IST)
+	day := func(year, month, day int) time.Time {
+		return time.Date(year, time.Month(month), day, 0, 0, 0, 0, config.IST)
+	}
+	for _, step := range []struct {
+		name   string
+		choose string // history_from; "" for NULL
+		from1m time.Time
+		from1d time.Time
+	}{
+		{"never synced, a day inside the default", "2026-11-01", today.AddDate(0, 0, -60), today.AddDate(0, 0, -3650)},
+		{"synced, nothing chosen", "", today, today},
+		{"a day before 1m, not before 1d", "2021-01-01", day(2021, 1, 1), today},
+		{"the same day again", "2021-01-01", today, today},
+		{"a later day", "2023-01-01", today, today},
+		{"a day the broker rejects", "2010-01-01", today, today},
+		{"a day before both", "2015-01-01", day(2015, 1, 1), day(2015, 1, 1)},
+		{"nothing chosen again", "", today, today},
+	} {
+		if _, err := pool.Exec(ctx, `UPDATE universe_instruments SET history_from = NULLIF($2, '')::date
+			WHERE instrument_id = $1`, id, step.choose); err != nil {
+			t.Fatalf("%s: set history_from: %v", step.name, err)
+		}
+		all, err := q.UniverseHistory(ctx)
+		if err != nil {
+			t.Fatalf("%s: UniverseHistory: %v", step.name, err)
+		}
+		var universe []db.UniverseHistoryRow // only the test's, whatever else the database holds
+		for _, u := range all {
+			if u.InstrumentID == id {
+				universe = append(universe, u)
+			}
+		}
+
+		froms := map[TimeFrame]time.Time{}
+		fetch := func(_ context.Context, _ string, tf TimeFrame, from, _ time.Time) ([]Candle, error) {
+			if from.Year() == 2010 {
+				return nil, fmt.Errorf("kite history: %w: too old", ErrHistoryRejected)
+			}
+			froms[tf] = from
+			return []Candle{{StartAt: today, OpenPaise: 1, HighPaise: 1, LowPaise: 1, ClosePaise: 1}}, nil
+		}
+		if err := syncHistory(ctx, q, fetch, tm, universe, now, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+			t.Fatalf("%s: syncHistory: %v", step.name, err)
+		}
+		if !froms[TF1m].Equal(step.from1m) || !froms[TF1d].Equal(step.from1d) {
+			t.Errorf("%s: 1m from %s, 1d from %s; want %s and %s", step.name, froms[TF1m], froms[TF1d], step.from1m, step.from1d)
+		}
 	}
 }

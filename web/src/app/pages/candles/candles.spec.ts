@@ -54,6 +54,8 @@ describe('Candles', () => {
     name: symbol,
     instrument_type: 'EQ',
     added_at: '2026-11-20T04:00:00Z',
+    history_from: null,
+    first_candle_at: null,
     listed: true,
   });
 

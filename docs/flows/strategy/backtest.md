@@ -108,7 +108,8 @@ deletes its trades. Reads `instruments`, `universe_instruments`, `candles` and `
 - `macross` never enters on 1d candles: it acts only when a candle closes, and a day
   closes after the last entry is allowed. On 1h it misses the crosses of the last two
   candles.
-- The first history sync goes back 60 days for 1m, so a run cannot start earlier.
+- The first history sync goes back 60 days for 1m, so a run cannot start earlier unless the
+  instrument's `history_from` in the [universe](../market/universe.md) is.
 - A day whose only sync ran before the close counts as synced, so minutes marketd
   missed after it go unnoticed.
 - An instrument with no trades for a whole day, a suspended stock for example, stops the run.

@@ -10,6 +10,10 @@ export interface UniverseInstrument {
   name: string;
   instrument_type: string;
   added_at: string;
+  /** The day (2021-01-01) its candles go back to; null: the default look-back. */
+  history_from: string | null;
+  /** Its oldest stored 1m candle, later than history_from for a stock listed since; null without any. */
+  first_candle_at: string | null;
   /** False once the broker no longer lists it: marketd skips it; re-add the current row. */
   listed: boolean;
 }
@@ -50,6 +54,11 @@ export class InstrumentsService {
 
   add(id: number): Observable<void> {
     return this.http.put<void>(`${this.base}/${id}`, null);
+  }
+
+  /** Saves the day (2021-01-01) the instrument's candles should go back to. */
+  setHistoryFrom(id: number, from: string): Observable<void> {
+    return this.http.put<void>(`${this.base}/${id}/history`, { from });
   }
 
   remove(id: number): Observable<void> {

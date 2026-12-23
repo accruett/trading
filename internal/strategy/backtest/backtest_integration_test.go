@@ -232,8 +232,8 @@ func TestExecute(t *testing.T) {
 		t.Fatalf("insert 1d candle: %v", err)
 	}
 
-	if _, err := pool.Exec(ctx, `INSERT INTO candle_syncs (instrument_id, timeframe, synced_to)
-		SELECT id, '1m', $2 FROM unnest($1::bigint[]) AS id`, ids, at(7, 15, 29)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO candle_syncs (instrument_id, timeframe, synced_from, synced_to)
+		SELECT id, '1m', $2, $2 FROM unnest($1::bigint[]) AS id`, ids, at(7, 15, 29)); err != nil {
 		t.Fatalf("insert syncs: %v", err)
 	}
 

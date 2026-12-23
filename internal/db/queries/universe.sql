@@ -3,7 +3,7 @@
 -- once the broker no longer lists the row (delisted, or a new exchange token
 -- gave the symbol a new row): marketd skips it, and the admin re-adds the
 -- current one.
-SELECT i.id, i.segment, i.tradingsymbol, i.name, i.instrument_type, u.added_at,
+SELECT i.id, i.segment, i.tradingsymbol, i.name, i.instrument_type, u.added_at, u.history_from,
   (b.instrument_id IS NOT NULL)::boolean AS listed
 FROM universe_instruments u
 JOIN instruments i ON i.id = u.instrument_id
@@ -11,7 +11,7 @@ LEFT JOIN broker_instruments b ON b.instrument_id = i.id AND b.broker = @broker
 ORDER BY i.segment, i.tradingsymbol;
 
 -- name: UniverseIDs :many
--- The universe's instrument ids, for marketd's ticker and history sync.
+-- The universe's instrument ids, for marketd's ticker.
 SELECT instrument_id FROM universe_instruments ORDER BY instrument_id;
 
 -- name: TradableUniverseIDs :many
@@ -23,6 +23,11 @@ JOIN instruments i ON i.id = u.instrument_id
 WHERE i.instrument_type <> 'INDEX'
 ORDER BY u.instrument_id;
 
+-- name: UniverseHistory :many
+-- The universe with the day each instrument's candles should go back to, for
+-- marketd's history sync.
+SELECT instrument_id, history_from FROM universe_instruments ORDER BY instrument_id;
+
 -- name: AddToUniverse :execrows
 -- Adds a cash or index instrument the broker lists today. Re-adding one is a
 -- no-op update that still counts a row, so 0 rows means the instrument does
@@ -32,6 +37,11 @@ SELECT i.id FROM instruments i
 JOIN broker_instruments b ON b.instrument_id = i.id AND b.broker = @broker
 WHERE i.id = @instrument_id AND i.expiry IS NULL
 ON CONFLICT (instrument_id) DO UPDATE SET instrument_id = EXCLUDED.instrument_id;
+
+-- name: SetHistoryFrom :execrows
+-- 0 rows means the instrument is not in the universe.
+UPDATE universe_instruments SET history_from = @history_from::date
+WHERE instrument_id = @instrument_id;
 
 -- name: RemoveFromUniverse :execrows
 DELETE FROM universe_instruments WHERE instrument_id = $1;

@@ -11,7 +11,7 @@ import (
 )
 
 const getCandleSync = `-- name: GetCandleSync :one
-SELECT synced_to FROM candle_syncs
+SELECT synced_from, synced_to FROM candle_syncs
 WHERE instrument_id = $1 AND timeframe = $2
 `
 
@@ -20,13 +20,18 @@ type GetCandleSyncParams struct {
 	Timeframe    string
 }
 
-// Start of the newest candle the history sync stored for one instrument and
-// timeframe; no row when they were never synced.
-func (q *Queries) GetCandleSync(ctx context.Context, arg GetCandleSyncParams) (time.Time, error) {
+type GetCandleSyncRow struct {
+	SyncedFrom time.Time
+	SyncedTo   time.Time
+}
+
+// From where, and up to the start of which candle, the history sync stored one
+// instrument and timeframe; no row when they were never synced.
+func (q *Queries) GetCandleSync(ctx context.Context, arg GetCandleSyncParams) (GetCandleSyncRow, error) {
 	row := q.db.QueryRow(ctx, getCandleSync, arg.InstrumentID, arg.Timeframe)
-	var synced_to time.Time
-	err := row.Scan(&synced_to)
-	return synced_to, err
+	var i GetCandleSyncRow
+	err := row.Scan(&i.SyncedFrom, &i.SyncedTo)
+	return i, err
 }
 
 const listCandleSyncs = `-- name: ListCandleSyncs :many
@@ -235,6 +240,49 @@ func (q *Queries) ListCandlesBetween(ctx context.Context, arg ListCandlesBetween
 	return items, nil
 }
 
+const listFirstCandles = `-- name: ListFirstCandles :many
+SELECT c.instrument_id, c.start_at
+FROM unnest($1::bigint[]) AS i(id)
+CROSS JOIN LATERAL (
+  SELECT instrument_id, start_at FROM candles
+  WHERE instrument_id = i.id AND timeframe = $2
+  ORDER BY start_at
+  LIMIT 1
+) AS c
+`
+
+type ListFirstCandlesParams struct {
+	InstrumentIds []int64
+	Timeframe     string
+}
+
+type ListFirstCandlesRow struct {
+	InstrumentID int64
+	StartAt      time.Time
+}
+
+// Start of the oldest stored candle of each instrument in one timeframe; none
+// for an instrument without candles.
+func (q *Queries) ListFirstCandles(ctx context.Context, arg ListFirstCandlesParams) ([]ListFirstCandlesRow, error) {
+	rows, err := q.db.Query(ctx, listFirstCandles, arg.InstrumentIds, arg.Timeframe)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFirstCandlesRow{}
+	for rows.Next() {
+		var i ListFirstCandlesRow
+		if err := rows.Scan(&i.InstrumentID, &i.StartAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessionCandles = `-- name: ListSessionCandles :many
 SELECT instrument_id, timeframe, start_at, open_paise, high_paise, low_paise, close_paise, volume FROM candles
 WHERE start_at >= $1 AND start_at < $2
@@ -276,18 +324,26 @@ func (q *Queries) ListSessionCandles(ctx context.Context, arg ListSessionCandles
 }
 
 const saveCandleSync = `-- name: SaveCandleSync :exec
-INSERT INTO candle_syncs (instrument_id, timeframe, synced_to)
-VALUES ($1, $2, $3)
-ON CONFLICT (instrument_id, timeframe) DO UPDATE SET synced_to = EXCLUDED.synced_to
+INSERT INTO candle_syncs (instrument_id, timeframe, synced_from, synced_to)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (instrument_id, timeframe) DO UPDATE
+SET synced_from = LEAST(candle_syncs.synced_from, EXCLUDED.synced_from),
+  synced_to     = EXCLUDED.synced_to
 `
 
 type SaveCandleSyncParams struct {
 	InstrumentID int64
 	Timeframe    string
+	SyncedFrom   time.Time
 	SyncedTo     time.Time
 }
 
 func (q *Queries) SaveCandleSync(ctx context.Context, arg SaveCandleSyncParams) error {
-	_, err := q.db.Exec(ctx, saveCandleSync, arg.InstrumentID, arg.Timeframe, arg.SyncedTo)
+	_, err := q.db.Exec(ctx, saveCandleSync,
+		arg.InstrumentID,
+		arg.Timeframe,
+		arg.SyncedFrom,
+		arg.SyncedTo,
+	)
 	return err
 }

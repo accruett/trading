@@ -97,6 +97,7 @@ type CandleSync struct {
 	InstrumentID int64
 	Timeframe    string
 	SyncedTo     time.Time
+	SyncedFrom   time.Time
 }
 
 type Instrument struct {
@@ -165,6 +166,7 @@ type TickerStatus struct {
 type UniverseInstrument struct {
 	InstrumentID int64
 	AddedAt      time.Time
+	HistoryFrom  *time.Time
 }
 
 type User struct {

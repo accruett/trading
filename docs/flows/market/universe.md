@@ -1,6 +1,7 @@
 # Instrument universe
 
 **Trigger:** the Instruments page: `GET`, `PUT`, `DELETE /api/v1/market/universe[/:instrument_id]`,
+`PUT /api/v1/market/universe/:instrument_id/history`,
 `GET /api/v1/market/instruments/search`. **Runs in:** trader (edits), marketd (reads).
 
 The universe is the set of instruments the app works with, chosen on
@@ -15,6 +16,11 @@ sync runs ([candles](candles.md)); there is no notification, so a change
 applies from the next connect and the next history run. An empty universe
 means no ticks and no history.
 
+The page can also set the day an instrument's candles go back to (`history_from`, 1 January
+2021 at the earliest, where the holiday lists start) and then starts the
+[`candle-history` job](../system/jobs.md), which fetches the older candles.
+Beside it the page shows the first stored 1m candle, which is later for a stock listed since.
+
 Direction: strategies will choose only from the universe, and live
 subscriptions will follow what running strategies need, within it.
 
@@ -26,22 +32,24 @@ sequenceDiagram
   participant M as marketd
   U->>T: search, then PUT .../universe/:instrument_id
   T->>D: universe_instruments
-  M->>D: UniverseIDs (each ticker connect, each history run)
+  M->>D: UniverseIDs (each ticker connect), UniverseHistory (each history run)
 ```
 
 ## Code path
 
 1. `cmd/trader`: `registerRoutes()` → `universe.RegisterRoutes`.
-2. `universe` handler `list`, `search`, `add`, `remove`.
-3. `cmd/marketd`: `newTicker()` and `scheduleJobs()` pass `queries.UniverseIDs` to the ticker and the history sync.
-4. UI `pages/instruments`: autocomplete search, table with remove.
+2. `universe` handler `list`, `search`, `add`, `setHistoryFrom`, `remove`.
+3. `cmd/marketd`: `newTicker()` and `scheduleJobs()` pass `queries.UniverseIDs` to the ticker and `queries.UniverseHistory` to the history sync.
+4. UI `pages/instruments`: autocomplete search, table with remove and the start day of the candles.
 
 ## Data
 
-Writes `universe_instruments`; reads `instruments`, `broker_instruments`.
+Writes `universe_instruments`; reads `instruments`, `broker_instruments`, `candles`.
 
 ## Gaps
 
+- The day an instrument's candles go back to can be changed but not cleared. When marketd is
+  down the day is saved, and fetched from at the next history run.
 - No live re-subscribe: a change waits for the next connect or history run.
 - NSE EQ series and indices only; no BSE, no F&O.
 - A stock NSE moves out of the EQ series (to BE, say) is listed under a new

@@ -21,7 +21,7 @@ routes (RFC error codes, any origin allowed).
 | `GET /api/v1/market/quotes` | session | `market/quote` |
 | `GET /api/v1/market/ticker` | session | `market/ticker` |
 | `GET /api/v1/market/candles` | session | `market/candle` |
-| `GET /api/v1/market/universe`, `PUT` / `DELETE /api/v1/market/universe/:instrument_id`, `GET /api/v1/market/instruments/search` | session | `market/universe` |
+| `GET /api/v1/market/universe`, `PUT` / `DELETE /api/v1/market/universe/:instrument_id`, `PUT .../:instrument_id/history`, `GET /api/v1/market/instruments/search` | session | `market/universe` |
 | `GET /api/v1/strategies`, `GET` / `POST /api/v1/backtests`, `GET` / `DELETE /api/v1/backtests/:id`, `POST .../:id/run`, `GET .../:id/trades` | session | `strategy/backtest` |
 | `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`, `PUT .../:broker/market-data` | session | `broker/account` |
 | `GET /api/v1/broker-sessions`, `DELETE .../:broker`, `GET .../:broker/login`, `GET .../:broker/callback` | session | `broker/session` |
@@ -82,9 +82,9 @@ erDiagram
 | `ticker_status` | marketd's ticker state, overwritten every 15 s | `00007` |
 | `candles` | OHLCV per instrument and timeframe (hypertable) | `00008` |
 | `logs` | every binary's log records, kept 7 days (hypertable) | `00009` |
-| `universe_instruments` | the instruments the app works with | `00011` |
+| `universe_instruments` | the instruments the app works with, and the day each one's candles should go back to | `00011`, `00020` |
 | `oauth_codes`, `oauth_tokens` | OAuth codes and tokens for MCP clients (hashes only) | `00012`, `00013` |
-| `candle_syncs` | up to when each instrument and timeframe was synced from the broker | `00014` |
+| `candle_syncs` | from and up to when each instrument and timeframe was synced from the broker | `00014`, `00020` |
 | `ai_conversations`, `ai_messages` | every Assistant conversation, one row per API message | `00015` |
 | `backtests` | backtests set up by the user: strategy name, params, instruments, dates, amount per trade and slippage; rows are never updated | `00016`, `00018`, `00019` |
 | `backtest_trades` | the trades of each backtest's last finished run, one row from entry to exit; still open at the end: no exit | `00017`, `00018` |

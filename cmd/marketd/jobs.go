@@ -31,7 +31,7 @@ func scheduleJobs(ctx context.Context, sched *scheduler.Scheduler, pool *pgxpool
 		return err
 	}
 	// After the instruments sync, so tm has the universe's tokens.
-	if err := candle.ScheduleHistory(sched, queries, history, tm, queries.UniverseIDs, log); err != nil {
+	if err := candle.ScheduleHistory(sched, queries, history, tm, queries.UniverseHistory, log); err != nil {
 		return err
 	}
 	return nil
