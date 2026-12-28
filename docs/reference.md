@@ -69,6 +69,9 @@ erDiagram
   instruments ||--o{ broker_instruments : "one per broker"
   instruments ||--o| universe_instruments : "chosen into"
   instruments ||--o{ candles : "has"
+  instruments ||--o{ candle_syncs : "one per timeframe"
+  instruments ||--o{ backtest_trades : "traded in"
+  backtests ||--o{ backtest_trades : "last run's"
   users ||--o{ ai_conversations : "asked"
   ai_conversations ||--o{ ai_messages : "in seq order"
 ```

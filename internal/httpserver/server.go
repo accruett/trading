@@ -1,4 +1,4 @@
-// Package httpserver builds the Gin router both binaries use (middleware,
+// Package httpserver builds the Gin router marketd, engine and trader use (middleware,
 // /healthz, /readyz, UI fallback) and runs it with graceful shutdown.
 package httpserver
 

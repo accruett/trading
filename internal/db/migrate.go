@@ -48,7 +48,7 @@ func NewMigrator(dbURL string) (*goose.Provider, error) {
 }
 
 // CheckSchema returns ErrSchemaOutdated if any migration is pending.
-// Both binaries call it at startup: migrating is an explicit deploy step
+// marketd, engine and trader call it at startup: migrating is an explicit deploy step
 // (`trader migrate up`), never a side effect of starting a server.
 func CheckSchema(ctx context.Context, dbURL string) error {
 	m, err := NewMigrator(dbURL)

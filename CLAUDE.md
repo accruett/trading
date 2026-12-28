@@ -80,7 +80,7 @@ make lint              # golangci-lint v2 (run via go run, pinned)
 make fmt               # gofmt + goimports grouping
 make sqlc              # regenerate internal/db from queries + migrations
 make arch              # regenerate the generated parts of docs/packages.md
-make check             # sqlc-check + arch-check + lint + Go tests + Angular tests (CI)
+make check             # sqlc-check + arch-check + lint + Go tests + Angular tests (CI adds the UI build and integration tests)
 make up                # start local Postgres (docker compose, needs .env)
 make migrate-up        # apply migrations
 make test-integration  # //go:build integration tests; needs `make up` + migrated DB

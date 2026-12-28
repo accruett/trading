@@ -2,7 +2,9 @@
 
 ## Prerequisites
 
-Go 1.27, Node 22.22+/24.15+/26 (see `web/package.json`), Docker, `sqlc`.
+Go 1.27, Node 22.22+/24.15+/26 (see `web/package.json`), Docker, `sqlc`
+(the version in the header of `internal/db/db.go`, which CI uses too: with another one
+`make sqlc-check`, and so `make check`, fails).
 golangci-lint, goose, goreman and Delve run via `go run` at pinned versions, so
 they need no install.
 

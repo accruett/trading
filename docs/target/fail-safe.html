@@ -172,7 +172,7 @@ svg .e.on text{fill:var(--hl)}
       <h3>marketd</h3>
       <dl>
         <dt>Owns</dt><dd>The Zerodha feed (a backup feed from another broker is yet to come), the feed check, the only candle builder (closed bars + forming bar), instrument sync from Zerodha into platform ids, after-close history sync, feed status, JetStream stream definitions.</dd>
-        <dt>Talks to</dt><dd>Zerodha Kite (websockets + REST for instruments and history). Connects to natsd as a client like every other service, and is still the only one that defines streams. Publishes ticks, candles and feed status. Writes instruments, broker_instruments, candles (directly, from the builder) and feed_status.</dd>
+        <dt>Talks to</dt><dd>Zerodha Kite (websockets + REST for instruments and history). Connects to natsd as a client like every other service, and is still the only one that defines streams. Publishes ticks, candles and feed status. Writes instruments, broker_instruments, candles (directly, from the builder) and ticker_status.</dd>
         <dt>Deploy</dt><dd>Outside market hours.</dd>
         <dt>Restart</dt><dd>Takes the marketd lease, reconnects the feed and resumes publishing. The after-close history sync repairs the gap.</dd>
         <dt>If hung</dt><dd>The engine sees stale ticks and blocks entries. The lease expires, so a standby can take over later.</dd>
@@ -181,7 +181,7 @@ svg .e.on text{fill:var(--hl)}
     <div class="proc" style="--c:var(--eng)">
       <h3>engine</h3>
       <dl>
-        <dt>Owns</dt><dd>Strategy runtime (live + paper, one actor per deployment with its own queue and panic recovery), candle cache, input log, risk gate, OMS, the Kite order gateway with order updates, positions, reconciler.</dd>
+        <dt>Owns</dt><dd>Strategy runtime (live + paper, one actor per strategy run with its own queue and panic recovery), candle cache, input log, risk gate, OMS, the Kite order gateway with order updates, positions, reconciler.</dd>
         <dt>Talks to</dt><dd>NATS in: candles, ticks, commands. NATS out: inputs to ENGINE_INPUT, order and strategy events. Brokers: orders out, order updates in, from the static IP. Writes orders, order_events, fills, positions, renews the engine lease.</dd>
         <dt>Deploy</dt><dd>Outside market hours.</dd>
         <dt>Restart</dt><dd>Takes the lease (epoch + 1), loads orders and positions, reconciles every account, fills the cache from Postgres (closed bars) and the latest candle per subject from the SNAPSHOT stream, then resumes strategies.</dd>
@@ -202,7 +202,7 @@ svg .e.on text{fill:var(--hl)}
       <h3>trader</h3>
       <dl>
         <dt>Owns</dt><dd>REST API, embedded UI, auth and broker accounts, migrations, the live view (SSE), commands to the engine, audit and P&amp;L views, the kill switch button, the backtest pool (CPU-capped in v1).</dd>
-        <dt>Talks to</dt><dd>Browsers over HTTPS + SSE. NATS: request/reply commands to the engine, subscribes to events. Writes users, strategy_deployments, risk_limits, kill_switches, backtest_runs.</dd>
+        <dt>Talks to</dt><dd>Browsers over HTTPS + SSE. NATS: request/reply commands to the engine, subscribes to events. Writes users, strategy_runs, risk_limits, kill_switches, backtests, backtest_trades.</dd>
         <dt>Deploy</dt><dd>Any time.</dd>
         <dt>Restart</dt><dd>Browsers reconnect. Nothing trading stops. A kill switch already written to Postgres stays in force.</dd>
         <dt>If hung</dt><dd>No UI. Trading continues. The kill switch is still reachable from the CLI, which writes the same row.</dd>
@@ -339,7 +339,7 @@ svg .e.on text{fill:var(--hl)}
       <li>No snapshot request to marketd. The SNAPSHOT stream keeps the last few messages per subject, so a new consumer gets the current candle of every instrument and timeframe first, then each update.</li>
       <li>Every message is the full candle, not a change, so a lost or repeated message is fixed by the next one.</li>
       <li>marketd writes the candles table itself, in batches; no stream sits in that path.</li>
-      <li>The cache is a rolling window per instrument and timeframe, sized by the longest look-back any deployed strategy needs.</li>
+      <li>The cache is a rolling window per instrument and timeframe, sized by the longest look-back any running strategy needs.</li>
       <li>The forming bar lets strategies act inside a minute without building bars themselves.</li>
       <li>A standby engine fills its cache from the same streams, so it is warm when it takes over.</li>
     </ul>
@@ -568,7 +568,7 @@ svg .e.on text{fill:var(--hl)}
   var db=el('g',{'class':'node','data-f':'orders safety backtest data observe'},svg);
   el('rect',{x:20,y:590,width:1160,height:56,rx:4,fill:'color-mix(in srgb, var(--infra) 10%, var(--surface))',stroke:'var(--infra)'},db);
   tx(db,36,613,'t','Postgres 17 + TimescaleDB');
-  tx(db,36,632,'mono','instruments · broker_instruments · candles · feed_status · leases · orders · order_events · fills · positions · kill_switches · strategy_deployments · risk_limits · backtest_runs · audit_events');
+  tx(db,36,632,'mono','instruments · broker_instruments · candles · ticker_status · leases · orders · order_events · fills · positions · kill_switches · strategy_runs · risk_limits · backtests · audit_events');
 
   var M=[36,166], E=[336,486], T=[896,1036];
   var nodes=[
@@ -581,7 +581,7 @@ svg .e.on text{fill:var(--hl)}
     {x:M[1],y:R[3],w:118,t:'History sync',s:'after close',c:C.mkt,f:'data backtest'},
     {x:M[0],y:R[4],w:118,t:'Feed status',s:':8081',c:C.mkt,f:'ticks observe'},
 
-    {x:E[0],y:R[0],w:288,t:'Strategy runtime',s:'live + paper · one actor per deployment · Env',c:C.eng,f:'ticks orders'},
+    {x:E[0],y:R[0],w:288,t:'Strategy runtime',s:'live + paper · one actor per strategy run · Env',c:C.eng,f:'ticks orders'},
     {x:E[0],y:R[1],w:138,t:'Risk gate',s:'limits · <10 OPS · kill',c:C.eng,f:'orders safety'},
     {x:E[1],y:R[1],w:138,t:'OMS',s:'persist before send',c:C.eng,f:'orders'},
     {x:E[0],y:R[2],w:138,t:'Candle cache',s:'rolling window · warm',c:C.eng,f:'ticks'},
