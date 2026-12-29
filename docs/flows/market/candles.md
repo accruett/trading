@@ -87,10 +87,16 @@ it is fetched.
 ## Engine cache
 
 engine subscribes to `SNAPSHOT` and keeps every candle in memory per timeframe
-and instrument; it never asks marketd for anything. It starts with the latest
-candle of each subject and grows while it runs. `candle-cache-refresh` clears
-it each morning, so it holds one session. engine refuses to start without the
-stream.
+and instrument; it never asks marketd for anything. Before it subscribes it
+warms the cache up from Postgres, today's candles included: for the instruments
+of the active [strategy runs](../strategy/runs.md), as many candles per timeframe
+as the neediest run asks for. That has to come first, because the cache ignores a
+candle older than its newest. Every other instrument and timeframe starts with the
+latest candle of its subject. Candles the stream still holds from an earlier day
+are dropped, as the stored ones are corrected by the history sync.
+`candle-cache-refresh` replaces the cache each morning with freshly loaded stored
+candles; if they cannot be read, the cache keeps the ones it has. engine refuses to
+start without the stream.
 
 ## Reading
 
@@ -105,7 +111,7 @@ them as a chart (TradingView Lightweight Charts, IST) or a table.
 2. `candle.Builder`: `BuildFromTick`, `snapshot`, `Restore`.
 3. `candle.RunSnapshotter` → `publishSnapshot`, `upsertAll` (`UpsertCandles`).
 4. `candle` history: `syncHistory` with `zerodha.History` (splits ranges per Kite's limits, rate-limited).
-5. `cmd/engine`: `serve()` → `candle.SubscribeSnapshots` into `candle.Cache`; `scheduleJobs()` → `candle.ScheduleCacheRefresh`.
+5. `cmd/engine`: `serve()` → `candle.Cache.WarmUp`, then `candle.SubscribeSnapshots` into the cache; `scheduleJobs()` → `candle.ScheduleCacheRefresh`.
 6. `cmd/trader`: `registerRoutes()` → `candle` handler `list`; UI `pages/candles`.
 
 ## Data
@@ -115,9 +121,13 @@ need a live Kite session on the paid Connect plan.
 
 ## Gaps
 
-- Nothing reads engine's cache yet, and it has no history: after a restart it
-  holds only the latest candle of each subject, and bars missed while it was
-  disconnected stay incomplete.
+- Nothing reads engine's cache yet. Candles missed while engine was disconnected
+  stay incomplete in it until the next refresh or restart.
+- The cache is warmed up for the runs active when engine started.
+- When engine starts during market hours, a candle that closes between the warm-up and
+  the subscription can keep its last saved values, up to a second old, or be missing.
+- A history sync that finishes after the morning refresh does not reach the cache: run
+  `candle-cache-refresh` from the Jobs page after it, before the market opens.
 - Candles that close while NATS is down are never published, only saved.
 - Ticks missed while marketd is down are lost until the history sync.
 - Until the day's history sync, the 1d close is the last trade, not the

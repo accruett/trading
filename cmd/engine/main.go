@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/httpserver"
 	"github.com/accruett/trading/internal/logger"
+	"github.com/accruett/trading/internal/market/calendar"
 	"github.com/accruett/trading/internal/market/candle"
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
@@ -82,21 +84,9 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 	stopLogs := logPublisher.Attach(nc)
 	defer stopLogs()
 
-	// 3. Candle cache: the latest candles from marketd's SNAPSHOT stream, then
-	// every update. Fails if the stream does not exist (marketd never ran).
-	js, err := jetstream.New(nc)
-	if err != nil {
-		return fmt.Errorf("jetstream: %w", err)
-	}
-	candlesCache := candle.NewCache()
-	stopCandles, err := candle.SubscribeSnapshots(ctx, js, candlesCache.Set, log.With("component", "candle-cache"))
-	if err != nil {
-		return err
-	}
-	defer stopCandles()
-
-	// 4. Strategies: build every active run on the live candle cache. Engine
+	// 3. Strategies: build every active run on one shared candle cache. Engine
 	// refuses to start if one cannot be built; stop that run in the UI.
+	candlesCache := candle.NewCache()
 	strategyRegistry, err := catalog.NewRegistry()
 	if err != nil {
 		return err
@@ -111,13 +101,39 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 			"mode", r.Row.Mode, "instruments", len(r.Row.InstrumentIds))
 	}
 
+	// 4. Candles: first the stored ones the runs need, as the cache ignores
+	// candles older than its newest. Then the latest from marketd's SNAPSHOT
+	// stream and every update; fails if the stream does not exist (marketd
+	// never ran).
+	tfCandleCounts, instrumentIDs := runs.CandlesNeeded(activeRuns)
+	if err := candlesCache.WarmUp(ctx, queries, tfCandleCounts, instrumentIDs, time.Now()); err != nil {
+		return err
+	}
+	log.Info("candle cache warmed up", "timeframes", len(tfCandleCounts), "instruments", len(instrumentIDs))
+	js, err := jetstream.New(nc)
+	if err != nil {
+		return fmt.Errorf("jetstream: %w", err)
+	}
+	stopCandles, err := candle.SubscribeSnapshots(ctx, js, func(m candle.Message) {
+		// The stream still holds the last session's candles; the stored ones
+		// are better, as the history sync has corrected them.
+		if m.StartAt.Before(calendar.DayStart(time.Now())) {
+			return
+		}
+		candlesCache.Set(m)
+	}, log.With("component", "candle-cache"))
+	if err != nil {
+		return err
+	}
+	defer stopCandles()
+
 	// 5. Background jobs (jobs.go).
 	sched, err := scheduler.New(log)
 	if err != nil {
 		return err
 	}
 	defer sched.Stop()
-	if err := scheduleJobs(ctx, sched, queries, candlesCache, log); err != nil {
+	if err := scheduleJobs(ctx, sched, queries, candlesCache, tfCandleCounts, instrumentIDs, log); err != nil {
 		return err
 	}
 	sched.Start()

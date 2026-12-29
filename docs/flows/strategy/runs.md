@@ -23,9 +23,11 @@ and Duplicate it. Stopping is final.
    of `create` that need no database; it builds the strategy once and drops it, so
    the strategy's own checks refuse bad params.
 3. `cmd/engine`: `serve()` → `runs.LoadActive` builds the strategy of every active
-   run on the live candle cache and logs each run. If one cannot be built (its
+   run on engine's candle cache and logs each run. If one cannot be built (its
    strategy is not in this build, or its params no longer fit), engine refuses to
    start and names the run; stop that run in the UI and start engine again.
+   `runs.CandlesNeeded` then says how many stored candles all of them need together,
+   which fill the [cache](../market/candles.md#engine-cache) before live candles do.
 4. UI `pages/strategy-runs`: the list, with Stop and Duplicate;
    `strategy-run-form` creates a run. Both take the strategies and their fields
    from `GET /api/v1/strategies`.

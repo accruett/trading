@@ -1,8 +1,12 @@
 package candle
 
 import (
+	"context"
+	"fmt"
 	"sync"
+	"time"
 
+	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/market/calendar"
 )
 
@@ -69,12 +73,34 @@ func (cs *Cache) AddMinute(s calendar.Session, tf TimeFrame, m Candle) {
 	cs.Set(Message{TimeFrame: tf, Candle: c})
 }
 
-// Clear removes every candle.
-func (cs *Cache) Clear() {
+// / replace swaps in the candles of fresh, which must not be used afterwards.
+func (cs *Cache) replace(fresh *Cache) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 
-	for i := range cs.candles {
-		clear(cs.candles[i])
+	cs.candles = fresh.candles
+}
+
+// WarmUp fills the cache with the newest stored candles that start before
+// before: for each timeframe in counts, as many per instrument as it says.
+// Call it before anything else fills the cache, as Set ignores older candles.
+func (cs *Cache) WarmUp(ctx context.Context, q *db.Queries, counts map[TimeFrame]int, instrumentIDs []int64, before time.Time) error {
+	for tf, count := range counts {
+		rows, err := q.ListCandlesBefore(ctx, db.ListCandlesBeforeParams{
+			InstrumentIds: instrumentIDs,
+			Timeframe:     tf.String(),
+			Before:        before,
+			PerInstrument: int64(count),
+		})
+		if err != nil {
+			return fmt.Errorf("list %s candles for warm-up: %w", tf, err)
+		}
+
+		// The rows come oldest first, the order Set needs.
+		for _, r := range rows {
+			cs.Set(Message{TimeFrame: tf, Candle: FromRow(r)})
+		}
 	}
+
+	return nil
 }

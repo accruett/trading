@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/accruett/trading/internal/config"
+	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/market/calendar"
 	"github.com/accruett/trading/internal/scheduler"
 )
@@ -49,11 +50,16 @@ func setSession(b *Builder, now time.Time, log *slog.Logger) {
 }
 
 // ScheduleCacheRefresh readies c for the day's session daily at
-// cacheRefreshCron: it clears the previous session's candles.
-func ScheduleCacheRefresh(sched *scheduler.Scheduler, c *Cache, log *slog.Logger) error {
+// cacheRefreshCron: it clears c, then warms it up again with the stored
+// candles, whose last session the history sync has corrected since.
+func ScheduleCacheRefresh(sched *scheduler.Scheduler, c *Cache, q *db.Queries, tfCandleCounts map[TimeFrame]int, instrumentIDs []int64, log *slog.Logger) error {
 	log = log.With("job", cacheRefreshJob)
-	return sched.Cron(cacheRefreshJob, cacheRefreshCron, func(context.Context) error {
-		c.Clear()
+	return sched.Cron(cacheRefreshJob, cacheRefreshCron, func(ctx context.Context) error {
+		fresh := NewCache()
+		if err := fresh.WarmUp(ctx, q, tfCandleCounts, instrumentIDs, time.Now()); err != nil {
+			return err
+		}
+		c.replace(fresh)
 		log.Info("candle cache cleared")
 		return nil
 	})

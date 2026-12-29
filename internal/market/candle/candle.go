@@ -5,6 +5,8 @@ package candle
 import (
 	"fmt"
 	"time"
+
+	"github.com/accruett/trading/internal/db"
 )
 
 // Timeframes the Builder makes.
@@ -58,4 +60,17 @@ func (tf *TimeFrame) UnmarshalText(b []byte) error {
 		}
 	}
 	return fmt.Errorf("unknown timeframe %q", b)
+}
+
+// FromRow is r without its timeframe.
+func FromRow(r db.Candle) Candle {
+	return Candle{
+		InstrumentID: r.InstrumentID,
+		StartAt:      r.StartAt,
+		OpenPaise:    r.OpenPaise,
+		HighPaise:    r.HighPaise,
+		LowPaise:     r.LowPaise,
+		ClosePaise:   r.ClosePaise,
+		Volume:       r.Volume,
+	}
 }

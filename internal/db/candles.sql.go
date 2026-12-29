@@ -155,7 +155,7 @@ type ListCandlesBeforeParams struct {
 }
 
 // The newest per_instrument candles of each instrument that start before
-// before, oldest first: a backtest's warm-up.
+// before, oldest first, to warm up a candle cache.
 func (q *Queries) ListCandlesBefore(ctx context.Context, arg ListCandlesBeforeParams) ([]Candle, error) {
 	rows, err := q.db.Query(ctx, listCandlesBefore,
 		arg.InstrumentIds,

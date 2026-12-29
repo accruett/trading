@@ -98,7 +98,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 	// Load the candles from before the first day, so the strategy can give
 	// signals from the start.
 	tfs := s.GetBackdatedCandleCount()
-	if err := warmUpCache(ctx, h.queries, cache, tfs, b); err != nil {
+	if err := cache.WarmUp(ctx, h.queries, tfs, b.InstrumentIds, calendar.DayStart(b.FromDate)); err != nil {
 		return err
 	}
 
@@ -211,7 +211,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 
 				// Add the minute to the candle of each timeframe the strategy uses.
 				for tf := range tfs {
-					cache.AddMinute(session, tf, toCandle(row))
+					cache.AddMinute(session, tf, candle.FromRow(row))
 				}
 			}
 
@@ -335,29 +335,6 @@ func (h *handler) saveTrades(ctx context.Context, backtestID int64, trades []*tr
 	})
 }
 
-// warmUpCache fills cache with the newest candles from before the backtest's
-// first day: for each timeframe in tfs, as many per instrument as it says.
-func warmUpCache(ctx context.Context, queries *db.Queries, cache *candle.Cache, tfs map[candle.TimeFrame]int, b db.Backtest) error {
-	for tf, count := range tfs {
-		rows, err := queries.ListCandlesBefore(ctx, db.ListCandlesBeforeParams{
-			InstrumentIds: b.InstrumentIds,
-			Timeframe:     tf.String(),
-			Before:        calendar.DayStart(b.FromDate),
-			PerInstrument: int64(count),
-		})
-		if err != nil {
-			return err
-		}
-
-		// The rows come oldest first, the order the cache needs.
-		for _, r := range rows {
-			cache.Set(candle.Message{TimeFrame: tf, Candle: toCandle(r)})
-		}
-	}
-
-	return nil
-}
-
 // setOfficialDay replaces day's 1d candles built from 1m ones with the stored
 // ones: the exchange's official close is not the last trade.
 func setOfficialDay(ctx context.Context, queries *db.Queries, cache *candle.Cache, instrumentIDs []int64, day time.Time) error {
@@ -374,21 +351,8 @@ func setOfficialDay(ctx context.Context, queries *db.Queries, cache *candle.Cach
 	// Same start time as the built candle, so Set replaces it. An instrument
 	// without a stored 1d candle keeps the built one.
 	for _, r := range rows {
-		cache.Set(candle.Message{TimeFrame: candle.TF1d, Candle: toCandle(r)})
+		cache.Set(candle.Message{TimeFrame: candle.TF1d, Candle: candle.FromRow(r)})
 	}
 
 	return nil
-}
-
-// toCandle is r without its timeframe.
-func toCandle(r db.Candle) candle.Candle {
-	return candle.Candle{
-		InstrumentID: r.InstrumentID,
-		StartAt:      r.StartAt,
-		OpenPaise:    r.OpenPaise,
-		HighPaise:    r.HighPaise,
-		LowPaise:     r.LowPaise,
-		ClosePaise:   r.ClosePaise,
-		Volume:       r.Volume,
-	}
 }

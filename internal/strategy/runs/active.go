@@ -3,6 +3,7 @@ package runs
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/market/candle"
@@ -32,4 +33,21 @@ func LoadActive(ctx context.Context, queries *db.Queries, registry *strategy.Reg
 		active = append(active, ActiveRun{Row: row, Strategy: s})
 	}
 	return active, nil
+}
+
+// CandlesNeeded returns what to warm up the shared cache with so that every
+// active run can give signals from the start: the most candles any of them
+// needs per timeframe, and the instruments of all of them, each once.
+func CandlesNeeded(active []ActiveRun) (counts map[candle.TimeFrame]int, instrumentIDs []int64) {
+	counts = make(map[candle.TimeFrame]int)
+	for _, r := range active {
+		for tf, n := range r.Strategy.GetBackdatedCandleCount() {
+			// One more: the newest stored candle may still be forming.
+			counts[tf] = max(counts[tf], n+1)
+		}
+		instrumentIDs = append(instrumentIDs, r.Row.InstrumentIds...)
+	}
+
+	slices.Sort(instrumentIDs)
+	return counts, slices.Compact(instrumentIDs)
 }

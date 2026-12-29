@@ -66,7 +66,7 @@ CROSS JOIN LATERAL (
 
 -- name: ListCandlesBefore :many
 -- The newest per_instrument candles of each instrument that start before
--- before, oldest first: a backtest's warm-up.
+-- before, oldest first, to warm up a candle cache.
 SELECT c.*
 FROM unnest(@instrument_ids::bigint[]) AS i(id)
 CROSS JOIN LATERAL (

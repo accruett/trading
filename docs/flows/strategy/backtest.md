@@ -42,7 +42,7 @@ sequenceDiagram
    When the user can act on the reason a run stopped (`errCannotRun`), the
    answer is 422 with that reason; any other failure is only logged.
 3. `execute` builds the strategy with an empty candle cache, checking its params
-   as on save: a strategy may have gained one since. `warmUpCache` then
+   as on save: a strategy may have gained one since. `candle.Cache.WarmUp` then
    loads the candles the strategy asks for, per timeframe and instrument
    (`ListCandlesBefore`), only from before 00:00 IST on the first day.
 4. For each trading day in `market/calendar`,

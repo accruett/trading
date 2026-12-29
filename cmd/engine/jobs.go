@@ -12,8 +12,8 @@ import (
 
 // scheduleJobs registers every engine background job on sched. The caller
 // starts sched afterwards and defers its Stop.
-func scheduleJobs(ctx context.Context, sched *scheduler.Scheduler, queries *db.Queries, candles *candle.Cache, log *slog.Logger) error {
-	if err := candle.ScheduleCacheRefresh(sched, candles, log); err != nil {
+func scheduleJobs(ctx context.Context, sched *scheduler.Scheduler, queries *db.Queries, candles *candle.Cache, tfCandleCounts map[candle.TimeFrame]int, instrumentIDs []int64, log *slog.Logger) error {
+	if err := candle.ScheduleCacheRefresh(sched, candles, queries, tfCandleCounts, instrumentIDs, log); err != nil {
 		return err
 	}
 	return heartbeat.Schedule(ctx, sched, queries, "engine")

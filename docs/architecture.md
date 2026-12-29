@@ -64,12 +64,13 @@ records, and waits for shutdown.
 
 engine keeps the candles its strategies read
 in memory and never builds them: marketd stays the only candle builder.
+At start it loads the stored candles the active strategy runs need from Postgres.
 engine does not ask marketd for a snapshot. It reads the latest candle per
 instrument and timeframe, then every update, from the `SNAPSHOT` stream, which
 marketd publishes (see [live candles](flows/market/candles.md)).
 
-Planned, not built: older closed bars from Postgres, and Postgres as the
-fallback for the latest candles when NATS is down.
+Planned, not built: Postgres as the fallback for the latest candles when NATS
+is down.
 
 ## Where things are wired
 
