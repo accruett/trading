@@ -2,6 +2,7 @@ package strategy
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -45,11 +46,40 @@ func (r *Registry) Register(name string, d Definition) error {
 	return nil
 }
 
-// BuildStrategy builds the strategy registered as name.
+// BuildStrategy builds the strategy registered as name, or says what is wrong
+// with its params, a missing or unknown name included.
 func (r *Registry) BuildStrategy(name string, params json.RawMessage, instrumentIDs []int64, cache *candle.Cache) (Strategy, error) {
 	d, ok := r.definitions[name]
 	if !ok {
 		return nil, fmt.Errorf("unknown strategy %q", name)
 	}
-	return d.Factory(params, instrumentIDs, cache)
+	s, err := d.Factory(params, instrumentIDs, cache)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkParamNames(params, d.Fields); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// checkParamNames returns an error when params does not have exactly the
+// names in fields, each with a value. Go's JSON decoding ignores an unknown
+// name, the case of a name, a missing one and a null, so the strategy itself
+// cannot tell.
+func checkParamNames(params json.RawMessage, fields []Field) error {
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(params, &got); err != nil {
+		return errors.New("params must be a JSON object")
+	}
+	for _, f := range fields {
+		if v, ok := got[f.Name]; !ok || string(v) == "null" {
+			return fmt.Errorf("params: %s is missing", f.Name)
+		}
+		delete(got, f.Name)
+	}
+	for name := range got {
+		return fmt.Errorf("params: unknown name %q", name)
+	}
+	return nil
 }

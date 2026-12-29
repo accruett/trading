@@ -16,7 +16,8 @@ How each feature works, one file per feature package. Folders match
   [live prices](market/live-prices.md) (`market/quote`),
   [candles](market/candles.md) (`market/candle`)
 - **strategy/**: [strategies](strategy/strategy.md) (`strategy`),
-  [backtests](strategy/backtest.md) (`strategy/backtest`)
+  [backtests](strategy/backtest.md) (`strategy/backtest`),
+  [strategy runs](strategy/runs.md) (`strategy/runs`)
 - **system/**: [heartbeat and status](system/heartbeat.md) (`system/heartbeat`),
   [logs](system/logs.md) (`system/logs`),
   [scheduled jobs](system/jobs.md) (`system/jobs`)

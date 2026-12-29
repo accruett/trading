@@ -90,7 +90,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 	// The strategy reads its candles from this cache; the replay fills it.
 	cache := candle.NewCache()
 
-	s, err := h.buildStrategy(b.Strategy, b.Params, b.InstrumentIds, cache)
+	s, err := h.strategyRegistry.BuildStrategy(b.Strategy, b.Params, b.InstrumentIds, cache)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errCannotRun, err)
 	}

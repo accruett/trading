@@ -66,7 +66,12 @@ export const NAV: NavGroup[] = [
   {
     name: 'Trading',
     items: [
-      { label: 'Strategies', path: 'trading/strategies', domain: 'engine', needs: 'the engine' },
+      {
+        label: 'Strategy runs',
+        path: 'trading/runs',
+        domain: 'engine',
+        page: () => import('../pages/strategy-runs/strategy-runs').then((m) => m.StrategyRuns),
+      },
       { label: 'Orders', path: 'trading/orders', domain: 'engine', needs: 'the engine' },
       {
         label: 'Positions & P&L',

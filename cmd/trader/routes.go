@@ -25,6 +25,7 @@ import (
 	"github.com/accruett/trading/internal/strategy"
 	"github.com/accruett/trading/internal/strategy/backtest"
 	"github.com/accruett/trading/internal/strategy/collection/macross"
+	"github.com/accruett/trading/internal/strategy/runs"
 	"github.com/accruett/trading/internal/system/heartbeat"
 	"github.com/accruett/trading/internal/system/jobs"
 	"github.com/accruett/trading/internal/system/logs"
@@ -51,6 +52,7 @@ func registerRoutes(router *gin.Engine, cfg config.Trader, pool *pgxpool.Pool, q
 		return err
 	}
 	backtest.RegisterRoutes(authed, pool, strategyRegistry)
+	runs.RegisterRoutes(authed, queries, strategyRegistry)
 	logins := brokerLogins()
 	accounts := account.NewStore(pool, cfg.SecretsKey.Key())
 	account.RegisterRoutes(authed, accounts, slices.Sorted(maps.Keys(logins)))

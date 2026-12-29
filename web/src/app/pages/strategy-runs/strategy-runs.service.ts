@@ -1,0 +1,53 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, map } from 'rxjs';
+
+/** What a new strategy run needs, for POST /api/v1/strategy-runs. */
+export interface NewStrategyRun {
+  strategy: string;
+  /** The API takes only paper until order management is built. */
+  mode: 'paper' | 'live';
+  /** The strategy's own settings; each strategy has different ones. */
+  params: Record<string, unknown>;
+  instrument_ids: number[];
+  /** Money put into each trade, in paise. */
+  amount_per_trade_paise: number;
+  /** How much worse than the market price each paper fill is, in basis points; null for live. */
+  slippage_bps: number | null;
+}
+
+/** A strategy run, from GET /api/v1/strategy-runs. Its settings never change. */
+export interface StrategyRun extends NewStrategyRun {
+  id: number;
+  created_at: string;
+  /** null while it is active. */
+  stopped_at: string | null;
+}
+
+/** Talks to /api/v1/strategy-runs. */
+@Injectable({ providedIn: 'root' })
+export class StrategyRunsService {
+  private readonly http = inject(HttpClient);
+  private readonly base = '/api/v1/strategy-runs';
+
+  /** Every strategy run, newest first. */
+  list(): Observable<StrategyRun[]> {
+    return this.http
+      .get<{ strategy_runs: StrategyRun[] }>(this.base)
+      .pipe(map((r) => r.strategy_runs));
+  }
+
+  /** One strategy run; id as it stands in the URL. */
+  get(id: string): Observable<StrategyRun> {
+    return this.http.get<StrategyRun>(`${this.base}/${encodeURIComponent(id)}`);
+  }
+
+  create(r: NewStrategyRun): Observable<StrategyRun> {
+    return this.http.post<StrategyRun>(this.base, r);
+  }
+
+  /** Stops an active run for good. */
+  stop(id: number): Observable<void> {
+    return this.http.post<void>(`${this.base}/${id}/stop`, null);
+  }
+}

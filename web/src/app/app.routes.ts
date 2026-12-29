@@ -15,6 +15,14 @@ export const routes: Routes = [
     children: [
       ...navRoutes(),
       {
+        path: 'trading/runs/new',
+        title: 'New strategy run · Accruett',
+        loadComponent: () =>
+          import('./pages/strategy-runs/strategy-run-form/strategy-run-form').then(
+            (m) => m.StrategyRunForm,
+          ),
+      },
+      {
         path: 'research/backtests/new',
         title: 'New backtest · Accruett',
         loadComponent: () =>

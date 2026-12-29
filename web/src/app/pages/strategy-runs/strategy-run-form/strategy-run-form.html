@@ -1,0 +1,135 @@
+<app-page-header group="Trading" title="New strategy run">
+  <span class="muted">Paper only: fills are simulated and no order is sent.</span>
+</app-page-header>
+<div class="page">
+  @if (ready()) {
+    <form class="card" novalidate (submit)="$event.preventDefault(); save()">
+      <mat-form-field
+        [class.invalid]="shown()['strategy']"
+        appearance="outline"
+        subscriptSizing="dynamic"
+      >
+        <mat-label>Strategy</mat-label>
+        <mat-select [value]="strategy()" (valueChange)="strategy.set($event)">
+          @for (s of strategies(); track s.name) {
+            <mat-option [value]="s.name">{{ s.name }}</mat-option>
+          }
+        </mat-select>
+        @if (shown()['strategy']; as p) {
+          <mat-hint>{{ p }}</mat-hint>
+        }
+      </mat-form-field>
+
+      <div class="fields">
+        @for (f of fields(); track f) {
+          <mat-form-field
+            [class.invalid]="shown()['param ' + f.name]"
+            appearance="outline"
+            subscriptSizing="dynamic"
+          >
+            <mat-label>{{ f.label }}</mat-label>
+            @if (f.type === 'select') {
+              <mat-select [value]="params()[f.name]" (valueChange)="setParam(f.name, $event)">
+                @for (o of f.options; track o.value) {
+                  <mat-option [value]="o.value">{{ o.label }}</mat-option>
+                }
+              </mat-select>
+            } @else {
+              <!-- Bound to the start value: writing a half-typed "-" back would clear the input. -->
+              <input
+                matInput
+                type="number"
+                step="1"
+                [name]="f.name"
+                [value]="startParams()[f.name]"
+                (input)="setParam(f.name, number($event))"
+              />
+            }
+            @if (shown()['param ' + f.name]; as p) {
+              <mat-hint>{{ p }}</mat-hint>
+            }
+          </mat-form-field>
+        }
+      </div>
+
+      <mat-form-field
+        [class.invalid]="shown()['instruments']"
+        appearance="outline"
+        subscriptSizing="dynamic"
+      >
+        <mat-label>Instruments</mat-label>
+        <mat-select multiple [value]="instrumentIds()" (valueChange)="instrumentIds.set($event)">
+          @for (i of tradable(); track i.instrument_id) {
+            <mat-option [value]="i.instrument_id">
+              {{ i.tradingsymbol }} <span class="mono muted">{{ i.segment }}</span>
+            </mat-option>
+          } @empty {
+            <mat-option disabled>No listed stocks in the universe: add some first</mat-option>
+          }
+        </mat-select>
+        @if (shown()['instruments']; as p) {
+          <mat-hint>{{ p }}</mat-hint>
+        }
+      </mat-form-field>
+
+      @if (leftOut(); as n) {
+        <p class="muted">
+          {{ n }} instrument(s) left out: an index, not listed, or no longer in the universe.
+        </p>
+      }
+
+      <div class="fields">
+        <mat-form-field
+          [class.invalid]="shown()['amount']"
+          appearance="outline"
+          subscriptSizing="dynamic"
+        >
+          <mat-label>Amount per trade (₹)</mat-label>
+          <input
+            matInput
+            type="number"
+            name="amount"
+            min="1"
+            step="any"
+            [value]="startAmount()"
+            (input)="amount.set(number($event))"
+          />
+          @if (shown()['amount']; as p) {
+            <mat-hint>{{ p }}</mat-hint>
+          }
+        </mat-form-field>
+        <mat-form-field
+          [class.invalid]="shown()['slippage']"
+          appearance="outline"
+          subscriptSizing="dynamic"
+        >
+          <mat-label>Slippage per fill (%)</mat-label>
+          <input
+            matInput
+            type="number"
+            name="slippage"
+            min="0"
+            step="any"
+            [value]="startSlippage()"
+            (input)="slippage.set(number($event))"
+          />
+          @if (shown()['slippage']; as p) {
+            <mat-hint>{{ p }}</mat-hint>
+          }
+        </mat-form-field>
+      </div>
+
+      @if (error()) {
+        <p class="error">{{ error() }}</p>
+      }
+      <div class="actions">
+        <button type="submit" [disabled]="busy()">Create run</button>
+        <a routerLink="/trading/runs">Cancel</a>
+      </div>
+    </form>
+  } @else if (error()) {
+    <p class="error">{{ error() }}</p>
+  } @else {
+    <app-loading />
+  }
+</div>

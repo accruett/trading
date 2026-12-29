@@ -151,6 +151,18 @@ type ServiceHeartbeat struct {
 	LastSeenAt time.Time
 }
 
+type StrategyRun struct {
+	ID                  int64
+	Strategy            string
+	Mode                string
+	Params              []byte
+	InstrumentIds       []int64
+	AmountPerTradePaise int64
+	SlippageBps         *int64
+	CreatedAt           time.Time
+	StoppedAt           *time.Time
+}
+
 type TickerStatus struct {
 	Instance      string
 	State         string

@@ -28,7 +28,8 @@ func echo(params json.RawMessage, instrumentIDs []int64, _ *candle.Cache) (strat
 
 func TestRegistry(t *testing.T) {
 	r := strategy.NewRegistry()
-	if err := r.Register("echo", strategy.Definition{Factory: echo}); err != nil {
+	def := strategy.Definition{Factory: echo, Fields: []strategy.Field{{Name: "a"}}}
+	if err := r.Register("echo", def); err != nil {
 		t.Fatalf("Register() error = %v", err)
 	}
 
@@ -54,6 +55,40 @@ func TestRegistry(t *testing.T) {
 			t.Error("New() error = nil; want an error for an unknown name")
 		}
 	})
+}
+
+func TestBuildStrategyChecksParamNames(t *testing.T) {
+	r := strategy.NewRegistry()
+	def := strategy.Definition{Factory: echo, Fields: []strategy.Field{{Name: "fast"}, {Name: "slow"}}}
+	if err := r.Register("echo", def); err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+
+	tests := []struct {
+		name    string
+		params  string
+		wantErr string // empty when the params are fine
+	}{
+		{"exact names", `{"fast":1,"slow":2}`, ""},
+		{"missing name", `{"fast":1}`, "params: slow is missing"},
+		{"null value", `{"fast":1,"slow":null}`, "params: slow is missing"},
+		{"wrong case", `{"fast":1,"Slow":2}`, "params: slow is missing"},
+		{"unknown name", `{"fast":1,"slow":2,"extra":3}`, `params: unknown name "extra"`},
+		{"not an object", `[1,2]`, "params must be a JSON object"},
+		{"empty", ``, "params must be a JSON object"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := r.BuildStrategy("echo", json.RawMessage(tt.params), nil, candle.NewCache())
+			got := ""
+			if err != nil {
+				got = err.Error()
+			}
+			if got != tt.wantErr {
+				t.Errorf("BuildStrategy() error = %q; want %q", got, tt.wantErr)
+			}
+		})
+	}
 }
 
 func TestRegistryNames(t *testing.T) {

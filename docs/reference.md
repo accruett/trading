@@ -23,6 +23,7 @@ routes (RFC error codes, any origin allowed).
 | `GET /api/v1/market/candles` | session | `market/candle` |
 | `GET /api/v1/market/universe`, `PUT` / `DELETE /api/v1/market/universe/:instrument_id`, `PUT .../:instrument_id/history`, `GET /api/v1/market/instruments/search` | session | `market/universe` |
 | `GET /api/v1/strategies`, `GET` / `POST /api/v1/backtests`, `GET` / `PUT` / `DELETE /api/v1/backtests/:id`, `POST .../:id/run`, `GET .../:id/trades` | session | `strategy/backtest` |
+| `GET` / `POST /api/v1/strategy-runs`, `GET /api/v1/strategy-runs/:id`, `POST .../:id/stop` | session | `strategy/runs` |
 | `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`, `PUT .../:broker/market-data` | session | `broker/account` |
 | `GET /api/v1/broker-sessions`, `DELETE .../:broker`, `GET .../:broker/login`, `GET .../:broker/callback` | session | `broker/session` |
 | `GET /.well-known/oauth-protected-resource/api/v1/mcp`, `GET /.well-known/oauth-authorization-server`, `POST /oauth/register`, `POST /oauth/token` | public | `user/oauth` |
@@ -45,6 +46,8 @@ is a panel on every page (Ctrl+K), not a route.
 | `/market/quotes` | `pages/quotes` |
 | `/market/candles` | `pages/candles` |
 | `/market/instruments` | `pages/instruments` |
+| `/trading/runs` | `pages/strategy-runs` |
+| `/trading/runs/new` (`?from=<id>` duplicates one) | `pages/strategy-runs/strategy-run-form` |
 | `/research/backtests` | `pages/backtests` |
 | `/research/backtests/new` (`?from=<id>` duplicates one) | `pages/backtests/backtest-form` |
 | `/research/backtests/:id` | `pages/backtests/backtest-detail` |
@@ -92,6 +95,7 @@ erDiagram
 | `ai_conversations`, `ai_messages` | every Assistant conversation, one row per API message | `00014` |
 | `backtests` | backtests set up by the user: strategy name, params, instruments, dates, amount per trade and slippage; changing one deletes its trades | `00015` |
 | `backtest_trades` | the trades of each backtest's last finished run, one row from entry to exit; still open at the end: no exit | `00016` |
+| `strategy_runs` | paper and live runs of a strategy: name, mode, params, instruments, amount per trade and slippage, and when each was stopped; settings never change | `00017` |
 
 ## NATS subjects and streams
 

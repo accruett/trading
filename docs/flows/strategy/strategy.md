@@ -31,7 +31,8 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
 
 ## Code path
 
-1. `strategy.Registry`: the strategies by name; `BuildStrategy` builds one, `Names` and
+1. `strategy.Registry`: the strategies by name; `BuildStrategy` builds one and
+   refuses params whose names are not exactly its fields, `Names` and
    `Fields` describe them.
 2. `strategy.Signal`: an entry or exit intent for one instrument; prices in paise.
 3. `indicator.SMA`: the simple moving average at every candle with a full

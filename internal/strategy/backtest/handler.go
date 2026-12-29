@@ -3,7 +3,6 @@ package backtest
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -242,7 +241,7 @@ func (h *handler) parseSettings(req settingsRequest) (row db.CreateBacktestParam
 	ids := slices.Compact(req.InstrumentIDs) // the same instrument twice would give every entry twice
 
 	// Building the strategy checks its name and params; it is not kept.
-	if _, err := h.buildStrategy(req.Strategy, req.Params, ids, candle.NewCache()); err != nil {
+	if _, err := h.strategyRegistry.BuildStrategy(req.Strategy, req.Params, ids, candle.NewCache()); err != nil {
 		return row, err.Error()
 	}
 	return db.CreateBacktestParams{
@@ -254,40 +253,6 @@ func (h *handler) parseSettings(req settingsRequest) (row db.CreateBacktestParam
 		AmountPerTradePaise: req.AmountPerTradePaise,
 		SlippageBps:         req.SlippageBps,
 	}, ""
-}
-
-// buildStrategy builds the strategy name, or says what is wrong with its
-// params, a missing or unknown name included.
-func (h *handler) buildStrategy(name string, params json.RawMessage, instrumentIDs []int64, cache *candle.Cache) (strategy.Strategy, error) {
-	s, err := h.strategyRegistry.BuildStrategy(name, params, instrumentIDs, cache)
-	if err != nil {
-		return nil, err
-	}
-	if err := checkParamNames(params, h.strategyRegistry.Fields(name)); err != nil {
-		return nil, err
-	}
-	return s, nil
-}
-
-// checkParamNames returns an error when params does not have exactly the
-// names in fields, each with a value. Go's JSON decoding ignores an unknown
-// name, the case of a name, a missing one and a null, so the strategy itself
-// cannot tell.
-func checkParamNames(params json.RawMessage, fields []strategy.Field) error {
-	var got map[string]json.RawMessage
-	if err := json.Unmarshal(params, &got); err != nil {
-		return errors.New("params must be a JSON object")
-	}
-	for _, f := range fields {
-		if v, ok := got[f.Name]; !ok || string(v) == "null" {
-			return fmt.Errorf("params: %s is missing", f.Name)
-		}
-		delete(got, f.Name)
-	}
-	for name := range got {
-		return fmt.Errorf("params: unknown name %q", name)
-	}
-	return nil
 }
 
 // get returns one backtest.
