@@ -21,6 +21,8 @@ import (
 	"github.com/accruett/trading/internal/market/candle"
 	"github.com/accruett/trading/internal/messaging"
 	"github.com/accruett/trading/internal/scheduler"
+	"github.com/accruett/trading/internal/strategy/catalog"
+	"github.com/accruett/trading/internal/strategy/runs"
 	"github.com/accruett/trading/internal/system/buildinfo"
 	"github.com/accruett/trading/internal/system/jobs"
 	"github.com/accruett/trading/internal/system/logs"
@@ -93,7 +95,23 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 	}
 	defer stopCandles()
 
-	// 4. Background jobs (jobs.go).
+	// 4. Strategies: build every active run on the live candle cache. Engine
+	// refuses to start if one cannot be built; stop that run in the UI.
+	strategyRegistry, err := catalog.NewRegistry()
+	if err != nil {
+		return err
+	}
+	log.Info("strategies registered", "names", strategyRegistry.Names())
+	activeRuns, err := runs.LoadActive(ctx, queries, strategyRegistry, candlesCache)
+	if err != nil {
+		return err
+	}
+	for _, r := range activeRuns {
+		log.Info("strategy run loaded", "run_id", r.Row.ID, "strategy", r.Row.Strategy,
+			"mode", r.Row.Mode, "instruments", len(r.Row.InstrumentIds))
+	}
+
+	// 5. Background jobs (jobs.go).
 	sched, err := scheduler.New(log)
 	if err != nil {
 		return err
@@ -108,7 +126,7 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 		return err
 	}
 
-	// 5. HTTP: health endpoints only (no UI, no API).
+	// 6. HTTP: health endpoints only (no UI, no API).
 	router := httpserver.New(log, cfg.IsProd(), nil,
 		httpserver.PostgresCheck(pool), httpserver.NATSCheck(nc))
 

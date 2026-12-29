@@ -32,6 +32,7 @@ flowchart LR
   end
   subgraph strategy
     internal_strategy_backtest["strategy/backtest"]
+    internal_strategy_catalog["strategy/catalog"]
     internal_strategy_collection_macross["strategy/collection/macross"]
     internal_strategy_indicator["strategy/indicator"]
     internal_strategy_runs["strategy/runs"]
@@ -76,6 +77,7 @@ flowchart LR
   internal_market_universe --> internal_market_candle
   internal_strategy_backtest --> internal_market_calendar
   internal_strategy_backtest --> internal_market_candle
+  internal_strategy_catalog --> internal_strategy_collection_macross
   internal_strategy_collection_macross --> internal_market_candle
   internal_strategy_collection_macross --> internal_strategy_indicator
   internal_strategy_indicator --> internal_market_candle
@@ -115,9 +117,10 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `market/universe` | Serves the API for the universe: the cash and index instruments the app works with, chosen by an admin. |
 | **strategy** | |
 | `strategy/backtest` | Serves the API for backtests: it lists the strategies one can use, saves a backtest's settings (strategy, params, instruments and days) and runs it, which replays the stored 1m candles to the strategy minute by minute and saves its trades. |
+| `strategy/catalog` | Lists the strategies a user can pick. |
 | `strategy/collection/macross` | The sample strategy: it enters when a fast simple moving average crosses a slow one and exits on the opposite cross. |
 | `strategy/indicator` | Computes technical indicators from candles. |
-| `strategy/runs` | Serves the API for strategy runs: a strategy with its settings that trades live market data, on paper or with real orders. |
+| `strategy/runs` | Serves the API for strategy runs, a strategy with its settings that trades live market data on paper or with real orders, and loads the active ones for engine. |
 | **system** | |
 | `system/buildinfo` | Holds version metadata injected at build time via -ldflags. |
 | `system/heartbeat` | Records in service_heartbeats that each binary is alive. |

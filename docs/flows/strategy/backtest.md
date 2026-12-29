@@ -10,8 +10,8 @@ live trading, so it runs in trader, not in engine. Edit saves new settings over 
 the trades of the last run, so the trades shown always belong to the settings shown; Duplicate opens the form with them
 and saves a new row, which keeps the old results.
 
-There is no strategies table: the [strategy registry](strategy.md), built in
-trader, is the list. The form draws its inputs from the fields each strategy
+There is no strategies table: the [strategy registry](strategy.md), shared with
+engine, is the list. The form draws its inputs from the fields each strategy
 declares. On save, trader builds the strategy once and drops it, so the
 strategy's own checks refuse bad params and their message reaches the form.
 The param names must be exactly the declared fields, and the last day must be
@@ -30,7 +30,7 @@ sequenceDiagram
 
 ## Code path
 
-1. `cmd/trader`: `registerRoutes()` → `newStrategyRegistry()`, `backtest.RegisterRoutes`.
+1. `cmd/trader`: `registerRoutes()` → `catalog.NewRegistry()`, `backtest.RegisterRoutes`.
 2. `backtest` handler `listStrategies`, `list`, `create`, `update`, `get`, `remove`, `run`,
    `listTrades`, which adds each closed trade's charges (`chargesPaise`: brokerage,
    taxes and fees, as intraday when it closed the day it opened, else as delivery) and its P&L after them,

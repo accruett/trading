@@ -1,7 +1,8 @@
 # Strategies
 
 **Trigger:** running a [backtest](backtest.md). **Runs in:** trader, which also
-lists the strategies and checks their params; not in engine yet.
+lists the strategies and checks their params. Engine builds the strategies of
+the active [runs](runs.md) but does not call them yet.
 
 Package `strategy` defines what a strategy is and what it can say. A strategy
 says only when to enter and when to exit an instrument: a `Signal` with an
@@ -33,7 +34,8 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
 
 1. `strategy.Registry`: the strategies by name; `BuildStrategy` builds one and
    refuses params whose names are not exactly its fields, `Names` and
-   `Fields` describe them.
+   `Fields` describe them. `catalog.NewRegistry` fills it: the one list of
+   strategies, used by trader and engine. A new strategy is registered there.
 2. `strategy.Signal`: an entry or exit intent for one instrument; prices in paise.
 3. `indicator.SMA`: the simple moving average at every candle with a full
    window behind it, oldest first; `Length+k-1` candles give `k` values.
@@ -62,4 +64,4 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
   no signal until the next cross.
 - An instrument without a trade for a whole candle keeps its last closed candle as
   the newest, so an old cross is given again at the next close.
-- Only a backtest runs a strategy: there is no runner or engine wiring yet.
+- Only a backtest calls a strategy: engine has no runner yet.

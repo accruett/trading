@@ -1,5 +1,6 @@
-// Package runs serves the API for strategy runs: a strategy with its settings
-// that trades live market data, on paper or with real orders.
+// Package runs serves the API for strategy runs, a strategy with its settings
+// that trades live market data on paper or with real orders, and loads the
+// active ones for engine.
 package runs
 
 import (
