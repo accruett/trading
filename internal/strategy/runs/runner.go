@@ -5,16 +5,21 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/calendar"
 )
 
 // beatInterval is the time between two heartbeats of a run, so also how long
 // a stopped run may go on.
 const beatInterval = 15 * time.Second
 
+// callInterval is the time between two calls of a run's strategy. The strategy
+// decides whether to act on a call.
+const callInterval = time.Second
+
 // run is the life of one strategy run: it returns when the run is stopped,
 // engine shuts down or the strategy panics.
-func (m *Manager) run(row db.StrategyRun) {
+func (m *Manager) run(r ActiveRun) {
+	row := r.Row
 	log := m.log.With("run_id", row.ID, "strategy", row.Strategy)
 	defer func() {
 		if p := recover(); p != nil {
@@ -32,6 +37,10 @@ func (m *Manager) run(row db.StrategyRun) {
 	// hangs stops the heartbeat too.
 	beatTicker := time.NewTicker(beatInterval)
 	defer beatTicker.Stop()
+
+	callTicker := time.NewTicker(callInterval)
+	defer callTicker.Stop()
+
 	for {
 		select {
 		case <-m.ctx.Done():
@@ -40,6 +49,8 @@ func (m *Manager) run(row db.StrategyRun) {
 			if !m.beat(row.ID, log) {
 				return
 			}
+		case now := <-callTicker.C:
+			callStrategy(r, now, log)
 		}
 	}
 }
@@ -54,4 +65,18 @@ func (m *Manager) beat(id int64, log *slog.Logger) bool {
 		return true
 	}
 	return n > 0
+}
+
+// callStrategy asks r's strategy for entry signals at now and logs them. It
+// does nothing outside market hours.
+func callStrategy(r ActiveRun, now time.Time, log *slog.Logger) {
+	session, ok := calendar.SessionOn(now)
+	if !ok || now.Before(session.OpenAt) || !now.Before(session.CloseAt) {
+		return
+	}
+
+	for _, signal := range r.Strategy.In(now) {
+		log.Info("entry signal", "instrument_id", signal.InstrumentID,
+			"side", signal.Side, "stop_paise", signal.StopPaise, "reason", signal.Reason)
+	}
 }

@@ -3,7 +3,7 @@
 **Trigger:** the Strategy runs pages: `GET`, `POST /api/v1/strategy-runs`,
 `GET /api/v1/strategy-runs/:id`, `POST /api/v1/strategy-runs/:id/stop`.
 **Runs in:** trader, which saves the runs, and engine, which keeps a goroutine going
-for each active one but does not trade them yet.
+for each active one and logs its strategy's entry signals, but does not trade them yet.
 
 A strategy run is a strategy name, its params, instruments from the
 [universe](../market/universe.md) (stocks only), an amount per trade, a slippage
@@ -49,8 +49,9 @@ and ends only its own run.
    `runs.CandlesNeeded` then says how many stored candles all of them need together,
    which fill the [cache](../market/candles.md#engine-cache) before live candles do.
 4. `serve()` → `runs.Manager.Start` for each loaded run; `scheduleJobs()` →
-   `runs.Schedule` starts the later ones. `Manager.run` is the loop of one run,
-   `beat` its heartbeat. On shutdown `Manager.Stop` ends every run and waits for it.
+   `runs.Schedule` starts the later ones, which it loads with `LoadActive` too.
+   `Manager.run` is the loop of one run: `beat` is its heartbeat, `callStrategy` calls
+   `In` every second during market hours. The strategy decides whether to act on a call. On shutdown `Manager.Stop` ends every run and waits for it.
 5. UI `pages/strategy-runs`: the list, polled for the status, with Stop and Duplicate;
    `strategy-run-form` creates a run. Both take the strategies and their fields
    from `GET /api/v1/strategies`.
@@ -62,9 +63,17 @@ Reads `instruments` and `universe_instruments`.
 
 ## Gaps
 
-- Engine never calls the strategies of the runs, so they make no trades.
-- A run created while engine is up starts without its strategy being built and without
-  stored candles in the cache; both happen only when engine starts.
+- Entry signals are only logged, once for every call that returns them, so runs make no
+  trades. Engine does not call `Out` yet.
+- A run created while engine is up starts without stored candles in the cache, and the
+  morning refresh drops the live ones its strategy gathered, as it reloads only for the runs
+  active when engine started. So it may never give a signal until engine is restarted.
+- The last call is just before the close, so a strategy that acts when a candle closes does
+  not act on the session's last one: `macross` gives no signal on 1d candles.
+- A run whose strategy panics on every call shows as running, as each new start writes a
+  heartbeat first; only the log shows the panics.
+- One active run whose strategy cannot be built keeps the `strategy-runs` job from starting
+  any other, until it is stopped.
 - A run that hangs shows as not responding, but only an engine restart ends it.
 - The form leaves out stocks the broker no longer lists, as they get no live prices, but
   the API accepts them, and a stock can be delisted while a run is active.

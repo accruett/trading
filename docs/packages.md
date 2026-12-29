@@ -81,6 +81,7 @@ flowchart LR
   internal_strategy_collection_macross --> internal_market_candle
   internal_strategy_collection_macross --> internal_strategy_indicator
   internal_strategy_indicator --> internal_market_candle
+  internal_strategy_runs --> internal_market_calendar
   internal_strategy_runs --> internal_market_candle
   internal_system_heartbeat --> internal_system_buildinfo
   internal_user_oauth --> internal_user_auth

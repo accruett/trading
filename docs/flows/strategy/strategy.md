@@ -1,8 +1,8 @@
 # Strategies
 
-**Trigger:** running a [backtest](backtest.md). **Runs in:** trader, which also
+**Trigger:** running a [backtest](backtest.md) or an active [run](runs.md). **Runs in:** trader, which also
 lists the strategies and checks their params. Engine builds the strategies of
-the active [runs](runs.md) but does not call them yet.
+the active runs and calls `In` every second, but only logs its signals.
 
 Package `strategy` defines what a strategy is and what it can say. A strategy
 says only when to enter and when to exit an instrument: a `Signal` with an
@@ -60,8 +60,10 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
   the entry fills at, and is not rounded to the tick size. It takes whole percents only.
 - `In` and `Out` return the same cross on every call within the minute the
   candle closes.
+- Called in the first 2 seconds after a close, `macross` may act on a candle that late
+  ticks still change, as marketd closes it only then.
 - `In` and `Out` give a cross only in that minute. A caller that misses it gets
   no signal until the next cross.
 - An instrument without a trade for a whole candle keeps its last closed candle as
   the newest, so an old cross is given again at the next close.
-- Only a backtest calls a strategy: engine keeps the runs going but does not call them yet.
+- Only a backtest calls `Out` and trades the signals: engine calls `In` and logs what it returns.

@@ -1,11 +1,16 @@
 package runs
 
 import (
+	"bytes"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/candle"
+	"github.com/accruett/trading/internal/strategy"
 )
 
 func TestStatus(t *testing.T) {
@@ -38,9 +43,63 @@ func TestRunPanic(t *testing.T) {
 	m := NewManager(nil, slog.New(slog.DiscardHandler))
 	defer m.Stop()
 
-	m.Start(db.StrategyRun{ID: 1})
+	m.Start(ActiveRun{Row: db.StrategyRun{ID: 1}})
 	m.wg.Wait()
 	if len(m.running) != 0 {
 		t.Errorf("running = %v after a panic, want none", m.running)
+	}
+}
+
+// signalStrategy gives one entry signal on every call and records the calls.
+type signalStrategy struct{ calls []time.Time }
+
+func (s *signalStrategy) In(now time.Time) []strategy.Signal {
+	s.calls = append(s.calls, now)
+	return []strategy.Signal{{InstrumentID: 7, Action: strategy.Enter, Side: strategy.Long, StopPaise: 9800, Reason: "test entry"}}
+}
+func (*signalStrategy) Out(time.Time, []int64) []strategy.Signal          { return nil }
+func (*signalStrategy) GetBackdatedCandleCount() map[candle.TimeFrame]int { return nil }
+
+// TestCallStrategy: the strategy is called with the exact time, mid-minute
+// too, from the open until just before the close and only on trading days;
+// its signals are logged.
+func TestCallStrategy(t *testing.T) {
+	at := func(day, hour, minute, sec int) time.Time {
+		return time.Date(2026, 12, day, hour, minute, sec, 0, config.IST)
+	}
+	tests := []struct {
+		name string
+		now  time.Time
+		want bool
+	}{
+		{"before the open", at(30, 9, 14, 59), false},
+		{"at the open", at(30, 9, 15, 0), true},
+		{"mid-minute", at(30, 11, 2, 37), true},
+		{"last second", at(30, 15, 29, 59), true},
+		{"at the close", at(30, 15, 30, 0), false},
+		{"holiday", at(25, 11, 0, 0), false},
+		{"Sunday", at(27, 11, 0, 0), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &signalStrategy{}
+			var logged bytes.Buffer
+			callStrategy(ActiveRun{Strategy: s}, tt.now, slog.New(slog.NewTextHandler(&logged, nil)))
+
+			if !tt.want {
+				if len(s.calls) != 0 || logged.Len() != 0 {
+					t.Errorf("calls = %v, log = %q, want nothing", s.calls, logged.String())
+				}
+				return
+			}
+			if len(s.calls) != 1 || !s.calls[0].Equal(tt.now) {
+				t.Errorf("calls = %v, want one at %v", s.calls, tt.now)
+			}
+			for _, want := range []string{"entry signal", "instrument_id=7", "side=long", "stop_paise=9800", `reason="test entry"`} {
+				if !strings.Contains(logged.String(), want) {
+					t.Errorf("log = %q, want %s in it", logged.String(), want)
+				}
+			}
+		})
 	}
 }

@@ -2,11 +2,12 @@ package runs
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/candle"
 	"github.com/accruett/trading/internal/scheduler"
+	"github.com/accruett/trading/internal/strategy"
 )
 
 const (
@@ -16,15 +17,15 @@ const (
 )
 
 // Schedule starts the active strategy runs that manager is not running yet,
-// every startRunsInterval.
-func Schedule(sched *scheduler.Scheduler, queries *db.Queries, manager *Manager) error {
+// every startRunsInterval. It builds their strategies as LoadActive does.
+func Schedule(sched *scheduler.Scheduler, queries *db.Queries, registry *strategy.Registry, cache *candle.Cache, manager *Manager) error {
 	return sched.Every(startRunsJob, startRunsInterval, func(ctx context.Context) error {
-		rows, err := queries.ListActiveStrategyRuns(ctx)
+		active, err := LoadActive(ctx, queries, registry, cache)
 		if err != nil {
-			return fmt.Errorf("list active strategy runs: %w", err)
+			return err
 		}
-		for _, row := range rows {
-			manager.Start(row)
+		for _, r := range active {
+			manager.Start(r)
 		}
 		return nil
 	})

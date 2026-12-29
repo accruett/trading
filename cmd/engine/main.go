@@ -132,7 +132,7 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 	runManager := runs.NewManager(queries, log.With("component", "strategy-runs"))
 	defer runManager.Stop()
 	for _, r := range activeRuns {
-		runManager.Start(r.Row)
+		runManager.Start(r)
 	}
 
 	// 6. Background jobs (jobs.go).
@@ -141,7 +141,7 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 		return err
 	}
 	defer sched.Stop()
-	if err := scheduleJobs(ctx, sched, queries, candlesCache, tfCandleCounts, instrumentIDs, runManager, log); err != nil {
+	if err := scheduleJobs(ctx, sched, queries, strategyRegistry, candlesCache, tfCandleCounts, instrumentIDs, runManager, log); err != nil {
 		return err
 	}
 	sched.Start()

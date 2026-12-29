@@ -25,20 +25,20 @@ func NewManager(queries *db.Queries, log *slog.Logger) *Manager {
 	return &Manager{queries: queries, log: log, ctx: ctx, cancel: cancel, running: make(map[int64]bool)}
 }
 
-// Start starts row's goroutine, unless it is already running.
-func (m *Manager) Start(row db.StrategyRun) {
+// Start starts r's goroutine, unless it is already running.
+func (m *Manager) Start(r ActiveRun) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if m.running[row.ID] {
+	if m.running[r.Row.ID] {
 		return
 	}
 
-	m.running[row.ID] = true
+	m.running[r.Row.ID] = true
 
 	m.wg.Go(func() {
-		defer m.remove(row.ID)
-		m.run(row)
+		defer m.remove(r.Row.ID)
+		m.run(r)
 	})
 }
 

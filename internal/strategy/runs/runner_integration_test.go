@@ -52,8 +52,8 @@ func TestManager(t *testing.T) {
 
 	m := NewManager(queries, slog.New(slog.DiscardHandler))
 	t.Cleanup(m.Stop)
-	m.Start(row)
-	m.Start(row)
+	m.Start(ActiveRun{Row: row, Strategy: &signalStrategy{}})
+	m.Start(ActiveRun{Row: row, Strategy: &signalStrategy{}})
 	for deadline := time.Now().Add(5 * time.Second); heartbeat() == nil; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("no heartbeat after the start")
@@ -75,7 +75,7 @@ func TestManager(t *testing.T) {
 	last := heartbeat()
 	m = NewManager(queries, slog.New(slog.DiscardHandler))
 	t.Cleanup(m.Stop)
-	m.Start(row) // row still says active, as when the job read it just before the stop
+	m.Start(ActiveRun{Row: row, Strategy: &signalStrategy{}}) // row still says active, as when the job read it just before the stop
 	ended := make(chan struct{})
 	go func() {
 		m.wg.Wait()
