@@ -1,6 +1,6 @@
 // Package runs serves the API for strategy runs, a strategy with its settings
-// that trades live market data on paper or with real orders, and loads the
-// active ones for engine.
+// that trades live market data on paper or with real orders, and keeps the
+// active ones going in engine.
 package runs
 
 import (
@@ -52,6 +52,8 @@ type runResponse struct {
 	SlippageBps         *int64          `json:"slippage_bps"` // 5 is 0.05%; null for live
 	CreatedAt           time.Time       `json:"created_at"`
 	StoppedAt           *time.Time      `json:"stopped_at"` // null while it is active
+	Status              string          `json:"status"`     // starting, running, not_responding or stopped
+	LastHeartbeatAt     *time.Time      `json:"last_heartbeat_at"`
 }
 
 // newResponse maps a strategy_runs row to its API shape.
@@ -66,6 +68,22 @@ func newResponse(r db.StrategyRun) runResponse {
 		SlippageBps:         r.SlippageBps,
 		CreatedAt:           r.CreatedAt,
 		StoppedAt:           r.StoppedAt,
+		Status:              status(r, time.Now()),
+		LastHeartbeatAt:     r.LastHeartbeatAt,
+	}
+}
+
+// status says how the run r is doing at now, from its heartbeat.
+func status(r db.StrategyRun, now time.Time) string {
+	switch {
+	case r.StoppedAt != nil:
+		return "stopped"
+	case r.LastHeartbeatAt == nil:
+		return "starting"
+	case now.Sub(*r.LastHeartbeatAt) < 3*beatInterval:
+		return "running"
+	default:
+		return "not_responding"
 	}
 }
 

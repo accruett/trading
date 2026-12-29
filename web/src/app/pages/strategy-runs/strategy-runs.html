@@ -1,9 +1,12 @@
 <app-page-header group="Trading" title="Strategy runs">
-  <span class="muted">Runs are saved here, but the engine does not run them yet.</span>
+  <span class="muted">The engine keeps active runs going, but they do not trade yet.</span>
 </app-page-header>
 <div class="page">
   @if (error()) {
     <p class="error">{{ error() }}</p>
+  }
+  @if (runs()?.error; as e) {
+    <p class="error">{{ e }}</p>
   }
   <section class="card flush">
     <div class="card-head">
@@ -12,7 +15,13 @@
       <a class="button" routerLink="new">New run</a>
     </div>
     <div class="table-scroll">
-      <table mat-table [dataSource]="rows()" matSort (matSortChange)="sort.set($event)">
+      <table
+        mat-table
+        [dataSource]="rows()"
+        [trackBy]="trackById"
+        matSort
+        (matSortChange)="sort.set($event)"
+      >
         <ng-container matColumnDef="id">
           <th mat-header-cell *matHeaderCellDef mat-sort-header>#</th>
           <td mat-cell *matCellDef="let r" class="mono">{{ r.id }}</td>
@@ -38,10 +47,19 @@
         <ng-container matColumnDef="status">
           <th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th>
           <td mat-cell *matCellDef="let r" class="nowrap">
-            @if (r.active) {
-              <span class="pill ok"><span class="dot"></span>active</span>
-            } @else {
-              <span class="muted">stopped {{ r.stopped }}</span>
+            @switch (r.status) {
+              @case ('running') {
+                <span class="pill ok"><span class="dot"></span>running</span>
+              }
+              @case ('starting') {
+                <span class="pill warn"><span class="dot"></span>starting</span>
+              }
+              @case ('not_responding') {
+                <span class="pill bad"><span class="dot"></span>not responding</span>
+              }
+              @default {
+                <span class="muted">stopped {{ r.stopped }}</span>
+              }
             }
           </td>
         </ng-container>
@@ -70,7 +88,7 @@
             @if (loaded()) {
               <strong>No strategy runs yet</strong>
               Create one to paper trade a strategy.
-            } @else if (!error()) {
+            } @else if (!runs()?.error) {
               <app-loading />
             }
           </td>

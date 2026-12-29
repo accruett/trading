@@ -17,3 +17,7 @@ SELECT * FROM strategy_runs WHERE id = $1;
 -- name: StopStrategyRun :execrows
 -- 0 rows means there is no such run, or it was already stopped.
 UPDATE strategy_runs SET stopped_at = now() WHERE id = $1 AND stopped_at IS NULL;
+
+-- name: BeatStrategyRun :execrows
+-- Says the run is alive. 0 rows means it was stopped, so it must end.
+UPDATE strategy_runs SET last_heartbeat_at = now() WHERE id = $1 AND stopped_at IS NULL;

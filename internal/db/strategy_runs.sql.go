@@ -9,10 +9,23 @@ import (
 	"context"
 )
 
+const beatStrategyRun = `-- name: BeatStrategyRun :execrows
+UPDATE strategy_runs SET last_heartbeat_at = now() WHERE id = $1 AND stopped_at IS NULL
+`
+
+// Says the run is alive. 0 rows means it was stopped, so it must end.
+func (q *Queries) BeatStrategyRun(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, beatStrategyRun, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createStrategyRun = `-- name: CreateStrategyRun :one
 INSERT INTO strategy_runs (strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, created_at, stopped_at
+RETURNING id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at
 `
 
 type CreateStrategyRunParams struct {
@@ -42,14 +55,15 @@ func (q *Queries) CreateStrategyRun(ctx context.Context, arg CreateStrategyRunPa
 		&i.InstrumentIds,
 		&i.AmountPerTradePaise,
 		&i.SlippageBps,
-		&i.CreatedAt,
 		&i.StoppedAt,
+		&i.LastHeartbeatAt,
+		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const getStrategyRun = `-- name: GetStrategyRun :one
-SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, created_at, stopped_at FROM strategy_runs WHERE id = $1
+SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at FROM strategy_runs WHERE id = $1
 `
 
 func (q *Queries) GetStrategyRun(ctx context.Context, id int64) (StrategyRun, error) {
@@ -63,14 +77,15 @@ func (q *Queries) GetStrategyRun(ctx context.Context, id int64) (StrategyRun, er
 		&i.InstrumentIds,
 		&i.AmountPerTradePaise,
 		&i.SlippageBps,
-		&i.CreatedAt,
 		&i.StoppedAt,
+		&i.LastHeartbeatAt,
+		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const listActiveStrategyRuns = `-- name: ListActiveStrategyRuns :many
-SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, created_at, stopped_at FROM strategy_runs WHERE stopped_at IS NULL ORDER BY id
+SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at FROM strategy_runs WHERE stopped_at IS NULL ORDER BY id
 `
 
 // The runs the engine should be running, oldest first.
@@ -91,8 +106,9 @@ func (q *Queries) ListActiveStrategyRuns(ctx context.Context) ([]StrategyRun, er
 			&i.InstrumentIds,
 			&i.AmountPerTradePaise,
 			&i.SlippageBps,
-			&i.CreatedAt,
 			&i.StoppedAt,
+			&i.LastHeartbeatAt,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -105,7 +121,7 @@ func (q *Queries) ListActiveStrategyRuns(ctx context.Context) ([]StrategyRun, er
 }
 
 const listStrategyRuns = `-- name: ListStrategyRuns :many
-SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, created_at, stopped_at FROM strategy_runs ORDER BY id DESC
+SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at FROM strategy_runs ORDER BY id DESC
 `
 
 // Newest first, for the UI.
@@ -126,8 +142,9 @@ func (q *Queries) ListStrategyRuns(ctx context.Context) ([]StrategyRun, error) {
 			&i.InstrumentIds,
 			&i.AmountPerTradePaise,
 			&i.SlippageBps,
-			&i.CreatedAt,
 			&i.StoppedAt,
+			&i.LastHeartbeatAt,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

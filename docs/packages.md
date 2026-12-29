@@ -120,7 +120,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | `strategy/catalog` | Lists the strategies a user can pick. |
 | `strategy/collection/macross` | The sample strategy: it enters when a fast simple moving average crosses a slow one and exits on the opposite cross. |
 | `strategy/indicator` | Computes technical indicators from candles. |
-| `strategy/runs` | Serves the API for strategy runs, a strategy with its settings that trades live market data on paper or with real orders, and loads the active ones for engine. |
+| `strategy/runs` | Serves the API for strategy runs, a strategy with its settings that trades live market data on paper or with real orders, and keeps the active ones going in engine. |
 | **system** | |
 | `system/buildinfo` | Holds version metadata injected at build time via -ldflags. |
 | `system/heartbeat` | Records in service_heartbeats that each binary is alive. |

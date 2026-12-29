@@ -2,8 +2,8 @@
 
 **Trigger:** the Strategy runs pages: `GET`, `POST /api/v1/strategy-runs`,
 `GET /api/v1/strategy-runs/:id`, `POST /api/v1/strategy-runs/:id/stop`.
-**Runs in:** trader, which saves the runs, and engine, which loads the active ones
-when it starts but does not trade them yet.
+**Runs in:** trader, which saves the runs, and engine, which keeps a goroutine going
+for each active one but does not trade them yet.
 
 A strategy run is a strategy name, its params, instruments from the
 [universe](../market/universe.md) (stocks only), an amount per trade, a slippage
@@ -14,6 +14,26 @@ A run is active from the moment it is created until it is stopped, and its
 settings never change: its trades must always belong to them, and unlike a
 [backtest](backtest.md) it cannot be repeated. To change a setting, stop the run
 and Duplicate it. Stopping is final.
+
+## Status
+
+In engine each active run has its own goroutine, day and night. It writes
+`last_heartbeat_at` when it starts and every 15 seconds after. That write also
+tells it when the user has stopped the run: it then matches no row, and the
+goroutine ends. So a stop takes up to 15 seconds to reach engine.
+
+The status is not stored; the API works it out on every read:
+
+| Status | When |
+|---|---|
+| `stopped` | `stopped_at` is set |
+| `starting` | no heartbeat yet: engine has not picked the run up, or is down |
+| `running` | the last heartbeat is less than 45 seconds old |
+| `not_responding` | it is older: engine is down, or the run hangs |
+
+The `strategy-runs` job looks for active runs without a goroutine every 15 seconds
+and starts them: new runs, and runs whose goroutine panicked. A panic is logged
+and ends only its own run.
 
 ## Code path
 
@@ -28,7 +48,10 @@ and Duplicate it. Stopping is final.
    start and names the run; stop that run in the UI and start engine again.
    `runs.CandlesNeeded` then says how many stored candles all of them need together,
    which fill the [cache](../market/candles.md#engine-cache) before live candles do.
-4. UI `pages/strategy-runs`: the list, with Stop and Duplicate;
+4. `serve()` → `runs.Manager.Start` for each loaded run; `scheduleJobs()` →
+   `runs.Schedule` starts the later ones. `Manager.run` is the loop of one run,
+   `beat` its heartbeat. On shutdown `Manager.Stop` ends every run and waits for it.
+5. UI `pages/strategy-runs`: the list, polled for the status, with Stop and Duplicate;
    `strategy-run-form` creates a run. Both take the strategies and their fields
    from `GET /api/v1/strategies`.
 
@@ -39,9 +62,10 @@ Reads `instruments` and `universe_instruments`.
 
 ## Gaps
 
-- Engine loads the active runs but never calls their strategies, so they make no trades.
-- Engine reads the runs only when it starts: one created or stopped later is noticed at
-  the next restart.
+- Engine never calls the strategies of the runs, so they make no trades.
+- A run created while engine is up starts without its strategy being built and without
+  stored candles in the cache; both happen only when engine starts.
+- A run that hangs shows as not responding, but only an engine restart ends it.
 - The form leaves out stocks the broker no longer lists, as they get no live prices, but
   the API accepts them, and a stock can be delisted while a run is active.
 - A run cannot be deleted.

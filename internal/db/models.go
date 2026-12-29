@@ -159,8 +159,9 @@ type StrategyRun struct {
 	InstrumentIds       []int64
 	AmountPerTradePaise int64
 	SlippageBps         *int64
-	CreatedAt           time.Time
 	StoppedAt           *time.Time
+	LastHeartbeatAt     *time.Time
+	CreatedAt           time.Time
 }
 
 type TickerStatus struct {

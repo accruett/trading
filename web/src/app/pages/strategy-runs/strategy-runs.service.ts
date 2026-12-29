@@ -2,6 +2,8 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
+import { background } from '../../core/progress/progress';
+
 /** What a new strategy run needs, for POST /api/v1/strategy-runs. */
 export interface NewStrategyRun {
   strategy: string;
@@ -22,6 +24,10 @@ export interface StrategyRun extends NewStrategyRun {
   created_at: string;
   /** null while it is active. */
   stopped_at: string | null;
+  /** Worked out from last_heartbeat_at: not_responding after 45 s without one. */
+  status: 'starting' | 'running' | 'not_responding' | 'stopped';
+  /** Written by the engine every 15 s; null until it has started the run. */
+  last_heartbeat_at: string | null;
 }
 
 /** Talks to /api/v1/strategy-runs. */
@@ -30,10 +36,10 @@ export class StrategyRunsService {
   private readonly http = inject(HttpClient);
   private readonly base = '/api/v1/strategy-runs';
 
-  /** Every strategy run, newest first. */
+  /** Every strategy run, newest first. Polled, so a background() call: no progress bar. */
   list(): Observable<StrategyRun[]> {
     return this.http
-      .get<{ strategy_runs: StrategyRun[] }>(this.base)
+      .get<{ strategy_runs: StrategyRun[] }>(this.base, { context: background() })
       .pipe(map((r) => r.strategy_runs));
   }
 

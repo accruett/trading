@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
@@ -8,6 +8,7 @@ import { Feedback } from '../../ui/feedback';
 import { formatDateTimeIST } from '../../ui/format';
 import { Loading } from '../../ui/loading';
 import { PageHeader } from '../../ui/page-header';
+import { Polled, pollWith } from '../../ui/poll';
 import { sortRows } from '../../ui/sort';
 import { BacktestsService, Strategy } from '../backtests/backtests.service';
 import { describeParams } from '../backtests/params';
@@ -25,8 +26,17 @@ export class StrategyRuns {
   private readonly svc = inject(StrategyRunsService);
   private readonly feedback = inject(Feedback);
 
-  /** undefined until loaded */
-  private readonly runs = signal<StrategyRun[] | undefined>(undefined);
+  /** Changing it loads the runs again at once. */
+  private readonly refresh = signal(0);
+  protected readonly runs = pollWith(this.refresh, () => this.svc.list(), 5_000);
+  /** The last list loaded, kept when a poll fails; undefined until the first. */
+  private readonly list = linkedSignal<
+    Polled<StrategyRun[]> | undefined,
+    StrategyRun[] | undefined
+  >({
+    source: this.runs,
+    computation: (r, prev) => r?.data ?? prev?.value,
+  });
   private readonly strategies = signal<Strategy[]>([]);
   /** Trading symbols of the universe, by instrument id. */
   private readonly symbols = signal(new Map<number, string>());
@@ -43,11 +53,11 @@ export class StrategyRuns {
     'created',
     'actions',
   ];
-  protected readonly loaded = computed(() => this.runs() !== undefined);
+  protected readonly loaded = computed(() => this.list() !== undefined);
   /** Newest first until a header is clicked. */
   protected readonly sort = signal<Sort>({ active: '', direction: '' });
   protected readonly rows = computed(() => {
-    const rows = (this.runs() ?? []).map((r) => ({
+    const rows = (this.list() ?? []).map((r) => ({
       id: r.id,
       strategy: r.strategy,
       mode: r.mode,
@@ -60,24 +70,25 @@ export class StrategyRuns {
       // An instrument taken out of the universe since has no symbol here.
       instruments: r.instrument_ids.map((id) => this.symbols().get(id) ?? `#${id}`).join(', '),
       active: r.stopped_at === null,
+      status: r.status,
       stopped: r.stopped_at === null ? '' : formatDateTimeIST(r.stopped_at),
       created: formatDateTimeIST(r.created_at),
       createdAt: Date.parse(r.created_at),
     }));
     return sortRows(rows, this.sort(), (r, col) => {
       switch (col) {
-        case 'status':
-          return r.active ? 0 : 1;
         case 'created':
           return r.createdAt;
         default:
-          return r[col as 'id' | 'strategy' | 'mode' | 'instruments'];
+          return r[col as 'id' | 'strategy' | 'mode' | 'instruments' | 'status'];
       }
     });
   });
 
+  /** Keeps a row's buttons in place when a poll brings the same run again. */
+  protected readonly trackById = (_: number, r: { id: number }): number => r.id;
+
   constructor() {
-    this.load();
     inject(BacktestsService)
       .strategies()
       .subscribe({
@@ -110,20 +121,17 @@ export class StrategyRuns {
       next: () => {
         this.busy.set(false);
         this.feedback.success(`Stopped run ${id}.`);
-        this.load();
+        this.reload();
       },
       error: (err: unknown) => {
         this.busy.set(false);
         this.feedback.error(apiError(err, 'Failed to stop the run'));
-        this.load(); // it may have been stopped from another tab
+        this.reload(); // it may have been stopped from another tab
       },
     });
   }
 
-  private load(): void {
-    this.svc.list().subscribe({
-      next: (list) => this.runs.set(list),
-      error: (err: unknown) => this.error.set(apiError(err, 'Failed to load strategy runs')),
-    });
+  private reload(): void {
+    this.refresh.update((n) => n + 1);
   }
 }

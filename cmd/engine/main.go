@@ -127,13 +127,21 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 	}
 	defer stopCandles()
 
-	// 5. Background jobs (jobs.go).
+	// 5. Strategy runs: one goroutine each. The strategy-runs job starts the ones
+	// created later. Stop runs after the scheduler's, so that job is done by then.
+	runManager := runs.NewManager(queries, log.With("component", "strategy-runs"))
+	defer runManager.Stop()
+	for _, r := range activeRuns {
+		runManager.Start(r.Row)
+	}
+
+	// 6. Background jobs (jobs.go).
 	sched, err := scheduler.New(log)
 	if err != nil {
 		return err
 	}
 	defer sched.Stop()
-	if err := scheduleJobs(ctx, sched, queries, candlesCache, tfCandleCounts, instrumentIDs, log); err != nil {
+	if err := scheduleJobs(ctx, sched, queries, candlesCache, tfCandleCounts, instrumentIDs, runManager, log); err != nil {
 		return err
 	}
 	sched.Start()
@@ -142,7 +150,7 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 		return err
 	}
 
-	// 6. HTTP: health endpoints only (no UI, no API).
+	// 7. HTTP: health endpoints only (no UI, no API).
 	router := httpserver.New(log, cfg.IsProd(), nil,
 		httpserver.PostgresCheck(pool), httpserver.NATSCheck(nc))
 

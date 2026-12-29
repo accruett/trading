@@ -64,4 +64,4 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
   no signal until the next cross.
 - An instrument without a trade for a whole candle keeps its last closed candle as
   the newest, so an old cross is given again at the next close.
-- Only a backtest calls a strategy: engine has no runner yet.
+- Only a backtest calls a strategy: engine keeps the runs going but does not call them yet.

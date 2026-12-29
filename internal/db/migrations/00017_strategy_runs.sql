@@ -13,8 +13,10 @@ CREATE TABLE strategy_runs (
   -- How much worse than the market price each paper fill is, in basis points:
   -- 5 is 0.05%. NULL for live, where fills have real prices.
   slippage_bps           bigint,
-  created_at             timestamptz NOT NULL DEFAULT now(),
-  stopped_at             timestamptz            -- NULL while the engine should run it
+  stopped_at             timestamptz,           -- NULL while the engine should run it
+  -- Written by the run's own goroutine in engine; NULL until its first beat.
+  last_heartbeat_at      timestamptz,
+  created_at             timestamptz NOT NULL DEFAULT now()
 );
 
 -- +goose Down
