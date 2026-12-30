@@ -357,3 +357,63 @@ func TestFailedWrite(t *testing.T) {
 		t.Error("a failed exit did not mark the trades stale")
 	}
 }
+
+// TestSquareOff: an open short is bought back from 15:15 on, or the next
+// morning if it was still open, once there is a recent price. A long stays open.
+func TestSquareOff(t *testing.T) {
+	at := func(day, hour, minute, sec int) time.Time {
+		return time.Date(2026, 12, day, hour, minute, sec, 0, config.IST)
+	}
+	for _, tt := range []struct {
+		name       string
+		side       strategy.Side
+		now        time.Time
+		wantClosed bool
+	}{
+		{"short before the square-off", strategy.Short, at(30, 15, 14, 59), false},
+		{"short at the square-off", strategy.Short, at(30, 15, 15, 0), true},
+		{"short in the last second", strategy.Short, at(30, 15, 29, 59), true},
+		{"short the next morning", strategy.Short, at(31, 9, 15, 5), true},
+		{"long at the square-off", strategy.Long, at(30, 15, 15, 0), false},
+		{"long the next morning", strategy.Long, at(31, 9, 15, 5), false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tx, run, instrumentID := newTestRun(t)
+			log := slog.New(slog.DiscardHandler)
+
+			enteredAt := at(30, 10, 0, 0)
+			session, ok := calendar.SessionOn(enteredAt)
+			if !ok {
+				t.Fatal("no session on the test day")
+			}
+			cache := candle.NewCache()
+			addCandle := func(at time.Time) {
+				cache.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{
+					InstrumentID: instrumentID, StartAt: at.Truncate(time.Minute), ClosePaise: 100000,
+				}})
+			}
+			m := NewManager(db.New(tx), cache, log)
+			t.Cleanup(m.Stop)
+			r := &ActiveRun{Row: run, Strategy: &watchStrategy{}}
+
+			addCandle(enteredAt)
+			m.enter(r, strategy.Signal{InstrumentID: instrumentID, Side: tt.side}, session, enteredAt, log)
+
+			m.callStrategy(r, tt.now, log) // the only price is from the entry
+			if len(r.trades) != 1 || r.trades[0].ExitedAt != nil {
+				t.Fatalf("trades without a recent price = %+v, want one open", r.trades)
+			}
+
+			addCandle(tt.now)
+			m.callStrategy(r, tt.now, log)
+			got := r.trades[0]
+			if closed := got.ExitedAt != nil; closed != tt.wantClosed {
+				t.Fatalf("closed = %v, want %v", closed, tt.wantClosed)
+			}
+			// 5 bps of slippage above 100000: closing a short is a buy.
+			if tt.wantClosed && (*got.ExitPricePaise != 100050 || *got.ExitReason != "square-off") {
+				t.Errorf("trade = %+v, want it squared off at 100050", got)
+			}
+		})
+	}
+}

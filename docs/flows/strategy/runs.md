@@ -4,7 +4,7 @@
 `GET /api/v1/strategy-runs/:id`, `POST /api/v1/strategy-runs/:id/stop`.
 **Runs in:** trader, which saves the runs, and engine, which keeps a goroutine going
 for each active one, opens and closes paper trades by its strategy's signals, and
-closes those that reach their stop.
+closes those that reach their stop and the shorts still open at 15:15.
 
 A strategy run is a strategy name, its params, instruments from the
 [universe](../market/universe.md) (stocks only), an amount per trade, a slippage
@@ -62,6 +62,12 @@ short when it is at or above it. The trade fills at that close plus slippage, wh
 past the stop. The strategy then sees the trade as closed and decides whether to enter again.
 Without a recent price the stop is not checked.
 
+After the stops, still before the strategy, engine buys back the open shorts in the last 15
+minutes of the session (`strategy.SquareOffBefore`), with the reason `square-off`, at a price
+worked out the same way. A short without a recent price is tried again every second. One still
+open the next day, as engine was down or the stock did not trade, is bought back at the first
+price of that day.
+
 Stopping a run leaves its open trades as they are: no trade of a stopped run opens or
 closes, which the queries check, so it holds from the moment of the stop.
 
@@ -91,9 +97,9 @@ timed out only after the first load.
 4. `serve()` → `runs.Manager.Start` for each loaded run; `scheduleJobs()` →
    `runs.Schedule` starts the later ones, which it loads with `LoadActive` too.
    `Manager.run` loads the run's trades (`ListCurrentStrategyRunTrades`) and is its loop:
-   `beat` is its heartbeat, `callStrategy` runs `checkStops`,
-   then calls `Out` and `In`, every second during market hours. `exit` and `checkStops` close
-   a trade with `closeTrade` (`CloseStrategyRunTrade`), and `enter` opens one
+   `beat` is its heartbeat, `callStrategy` runs `checkStops`
+   and `squareOff`, then calls `Out` and `In`, every second during market hours. `exit`,
+   `checkStops` and `squareOff` close a trade with `closeTrade` (`CloseStrategyRunTrade`), and `enter` opens one
    (`CreateStrategyRunTrade`) and adds it to the run's. The strategy
    decides whether to act on a call. On shutdown `Manager.Stop` ends every run and waits
    for it.
@@ -109,7 +115,8 @@ Reads `instruments` and `universe_instruments`.
 
 ## Gaps
 
-- Engine does not square off shorts yet, so a short can stay open overnight.
+- A short that engine could not square off stays open overnight and closes at the next day's
+  price; a real one would have been closed by the broker the day before.
 - Stops look at the price once a second, so a move past the stop and back between two looks is
   missed. The backtest does not miss it, as it uses the candle's high and low, and it fills at
   the stop itself unless the candle opened past it.

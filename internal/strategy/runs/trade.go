@@ -142,6 +142,29 @@ func (m *Manager) checkStops(r *ActiveRun, now time.Time, log *slog.Logger) {
 	}
 }
 
+// squareOff buys back the open shorts of r from strategy.SquareOffBefore before
+// the close on, and at any time those left open on an earlier day.
+func (m *Manager) squareOff(r *ActiveRun, session calendar.Session, now time.Time, log *slog.Logger) {
+	squareOffAt := session.CloseAt.Add(-strategy.SquareOffBefore)
+	today := calendar.DayStart(now)
+
+	for _, t := range r.trades {
+		if t.ExitedAt != nil || t.Side != string(strategy.Short) {
+			continue
+		}
+		if now.Before(squareOffAt) && !t.EnteredAt.Before(today) {
+			continue
+		}
+
+		price, err := paperPrice(r.Row, m.lastCandle(t.InstrumentID), true, now)
+		if err != nil {
+			continue // no recent price: tried again on the next call
+		}
+
+		m.closeTrade(r, t, price, "square-off", now, log.With("instrument_id", t.InstrumentID))
+	}
+}
+
 // closeTrade saves that t, an open trade of r, closed at pricePaise, and
 // updates it in r's trades.
 func (m *Manager) closeTrade(r *ActiveRun, t db.StrategyRunTrade, pricePaise int64, reason string, now time.Time, log *slog.Logger) {

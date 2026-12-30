@@ -84,7 +84,8 @@ func (m *Manager) beat(id int64, log *slog.Logger) bool {
 }
 
 // callStrategy asks r's strategy for its signals at now, and closes and opens
-// trades by them, after closing those that reached their stop. It does nothing outside market hours.
+// trades by them, after closing those that reached their stop and the shorts due
+// for square-off. It does nothing outside market hours.
 func (m *Manager) callStrategy(r *ActiveRun, now time.Time, log *slog.Logger) {
 	session, ok := calendar.SessionOn(now)
 	if !ok || now.Before(session.OpenAt) || !now.Before(session.CloseAt) {
@@ -105,8 +106,9 @@ func (m *Manager) callStrategy(r *ActiveRun, now time.Time, log *slog.Logger) {
 		return t.ExitedAt != nil && t.ExitedAt.Before(today)
 	})
 
-	// Stops first, so the strategy sees a stopped trade as closed.
+	// Stops and the square-off first, so the strategy sees those trades as closed.
 	m.checkStops(r, now, log)
+	m.squareOff(r, session, now, log)
 
 	// Exits next, so an instrument can close a trade and open the next in one call.
 	for _, signal := range r.Strategy.Out(now, strategyTrades(r.trades)) {
