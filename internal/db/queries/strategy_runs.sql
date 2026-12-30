@@ -1,6 +1,7 @@
 -- name: CreateStrategyRun :one
-INSERT INTO strategy_runs (strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO strategy_runs (strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps,
+  max_trades_per_day, max_total_amount_paise)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
 
 -- name: ListStrategyRuns :many

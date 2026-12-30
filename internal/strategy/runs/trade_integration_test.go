@@ -50,6 +50,7 @@ func newTestRun(t *testing.T) (tx pgx.Tx, run db.StrategyRun, instrumentID int64
 	run, err = queries.CreateStrategyRun(ctx, db.CreateStrategyRunParams{
 		Strategy: "macross", Mode: modePaper, Params: json.RawMessage(`{}`),
 		InstrumentIds: []int64{instrumentID}, AmountPerTradePaise: 1000000, SlippageBps: &slippageBps,
+		MaxTradesPerDay: 10, MaxTotalAmountPaise: 10000000,
 	})
 	if err != nil {
 		t.Fatalf("create run: %v", err)
@@ -338,7 +339,11 @@ func TestFailedWrite(t *testing.T) {
 	// As if the answer of a saved entry got lost: the run does not have the trade.
 	r.stale = false
 	m.enter(r, signal, session, now, log)
-	r.trades, r.stale = nil, true
+	r.trades = nil
+	m.enter(r, signal, session, now, log)
+	if !r.stale {
+		t.Fatal("an open trade the run does not know did not mark the trades stale")
+	}
 	stopped.callStrategy(r, now, log)
 	if !r.stale {
 		t.Fatal("a failed load left the trades not stale")
@@ -415,5 +420,27 @@ func TestSquareOff(t *testing.T) {
 				t.Errorf("trade = %+v, want it squared off at 100050", got)
 			}
 		})
+	}
+}
+
+// TestEnterLimit: a run at its trades per day opens no other trade that day.
+func TestEnterLimit(t *testing.T) {
+	tx, run, instrumentID := newTestRun(t)
+	run.MaxTradesPerDay = 1
+	log := slog.New(slog.DiscardHandler)
+
+	now := time.Date(2026, 12, 30, 10, 5, 1, 0, config.IST)
+	cache := candle.NewCache()
+	cache.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{
+		InstrumentID: instrumentID, StartAt: now.Truncate(time.Minute), ClosePaise: 100000,
+	}})
+	m := NewManager(db.New(tx), cache, log)
+	t.Cleanup(m.Stop)
+	r := &ActiveRun{Row: run, Strategy: &swapStrategy{instrumentID: instrumentID}}
+
+	m.callStrategy(r, now, log)                  // opens the trade
+	m.callStrategy(r, now.Add(time.Second), log) // closes it and wants the next
+	if len(r.trades) != 1 || r.trades[0].ExitedAt == nil {
+		t.Errorf("trades = %+v, want only the closed one", r.trades)
 	}
 }

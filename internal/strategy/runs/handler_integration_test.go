@@ -79,7 +79,8 @@ func TestStrategyRuns(t *testing.T) {
 			t.Errorf("%s: params = %s, want those sent", name, got.Params)
 		}
 		if got.Strategy != "macross" || got.Mode != "paper" || !slices.Equal(got.InstrumentIDs, []int64{instrumentID}) ||
-			got.AmountPerTradePaise != 10000000 || got.SlippageBps == nil || *got.SlippageBps != 5 || got.CreatedAt.IsZero() {
+			got.AmountPerTradePaise != 10000000 || got.SlippageBps == nil || *got.SlippageBps != 5 ||
+			got.MaxTradesPerDay != 10 || got.MaxTotalAmountPaise != 50000000 || got.CreatedAt.IsZero() {
 			t.Errorf("%s = %+v, want what was sent", name, got)
 		}
 	}

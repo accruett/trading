@@ -97,7 +97,7 @@ erDiagram
 | `ai_conversations`, `ai_messages` | every Assistant conversation, one row per API message | `00014` |
 | `backtests` | backtests set up by the user: strategy name, params, instruments, dates, amount per trade and slippage; changing one deletes its trades | `00015` |
 | `backtest_trades` | the trades of each backtest's last finished run, one row from entry to exit; still open at the end: no exit | `00016` |
-| `strategy_runs` | paper and live runs of a strategy: name, mode, params, instruments, amount per trade and slippage, when each was stopped and its last heartbeat from engine; settings never change | `00017` |
+| `strategy_runs` | paper and live runs of a strategy: name, mode, params, instruments, amount per trade, slippage and limits (trades per day, total in open trades), when each was stopped and its last heartbeat from engine; settings never change | `00017`, `00019` |
 | `strategy_run_trades` | the trades of each strategy run, one row from entry to exit, with the signal's time and stop; no exit while open, at most one open per run and instrument | `00018` |
 
 ## NATS subjects and streams

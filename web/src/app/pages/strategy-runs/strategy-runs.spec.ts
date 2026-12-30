@@ -16,6 +16,8 @@ const ACTIVE: StrategyRun = {
   instrument_ids: [7, 8],
   amount_per_trade_paise: 10_000_000,
   slippage_bps: 5,
+  max_trades_per_day: 10,
+  max_total_amount_paise: 50_000_000,
   created_at: '2026-12-15T04:30:00Z',
   stopped_at: null,
   status: 'running',

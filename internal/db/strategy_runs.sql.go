@@ -68,9 +68,10 @@ func (q *Queries) CloseStrategyRunTrade(ctx context.Context, arg CloseStrategyRu
 }
 
 const createStrategyRun = `-- name: CreateStrategyRun :one
-INSERT INTO strategy_runs (strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at
+INSERT INTO strategy_runs (strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps,
+  max_trades_per_day, max_total_amount_paise)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at, max_trades_per_day, max_total_amount_paise
 `
 
 type CreateStrategyRunParams struct {
@@ -80,6 +81,8 @@ type CreateStrategyRunParams struct {
 	InstrumentIds       []int64
 	AmountPerTradePaise int64
 	SlippageBps         *int64
+	MaxTradesPerDay     int64
+	MaxTotalAmountPaise int64
 }
 
 func (q *Queries) CreateStrategyRun(ctx context.Context, arg CreateStrategyRunParams) (StrategyRun, error) {
@@ -90,6 +93,8 @@ func (q *Queries) CreateStrategyRun(ctx context.Context, arg CreateStrategyRunPa
 		arg.InstrumentIds,
 		arg.AmountPerTradePaise,
 		arg.SlippageBps,
+		arg.MaxTradesPerDay,
+		arg.MaxTotalAmountPaise,
 	)
 	var i StrategyRun
 	err := row.Scan(
@@ -103,6 +108,8 @@ func (q *Queries) CreateStrategyRun(ctx context.Context, arg CreateStrategyRunPa
 		&i.StoppedAt,
 		&i.LastHeartbeatAt,
 		&i.CreatedAt,
+		&i.MaxTradesPerDay,
+		&i.MaxTotalAmountPaise,
 	)
 	return i, err
 }
@@ -164,7 +171,7 @@ func (q *Queries) CreateStrategyRunTrade(ctx context.Context, arg CreateStrategy
 }
 
 const getStrategyRun = `-- name: GetStrategyRun :one
-SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at FROM strategy_runs WHERE id = $1
+SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at, max_trades_per_day, max_total_amount_paise FROM strategy_runs WHERE id = $1
 `
 
 func (q *Queries) GetStrategyRun(ctx context.Context, id int64) (StrategyRun, error) {
@@ -181,12 +188,14 @@ func (q *Queries) GetStrategyRun(ctx context.Context, id int64) (StrategyRun, er
 		&i.StoppedAt,
 		&i.LastHeartbeatAt,
 		&i.CreatedAt,
+		&i.MaxTradesPerDay,
+		&i.MaxTotalAmountPaise,
 	)
 	return i, err
 }
 
 const listActiveStrategyRuns = `-- name: ListActiveStrategyRuns :many
-SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at FROM strategy_runs WHERE stopped_at IS NULL ORDER BY id
+SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at, max_trades_per_day, max_total_amount_paise FROM strategy_runs WHERE stopped_at IS NULL ORDER BY id
 `
 
 // The runs the engine should be running, oldest first.
@@ -210,6 +219,8 @@ func (q *Queries) ListActiveStrategyRuns(ctx context.Context) ([]StrategyRun, er
 			&i.StoppedAt,
 			&i.LastHeartbeatAt,
 			&i.CreatedAt,
+			&i.MaxTradesPerDay,
+			&i.MaxTotalAmountPaise,
 		); err != nil {
 			return nil, err
 		}
@@ -270,7 +281,7 @@ func (q *Queries) ListCurrentStrategyRunTrades(ctx context.Context, arg ListCurr
 }
 
 const listStrategyRuns = `-- name: ListStrategyRuns :many
-SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at FROM strategy_runs ORDER BY id DESC
+SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at, max_trades_per_day, max_total_amount_paise FROM strategy_runs ORDER BY id DESC
 `
 
 // Newest first, for the UI.
@@ -294,6 +305,8 @@ func (q *Queries) ListStrategyRuns(ctx context.Context) ([]StrategyRun, error) {
 			&i.StoppedAt,
 			&i.LastHeartbeatAt,
 			&i.CreatedAt,
+			&i.MaxTradesPerDay,
+			&i.MaxTotalAmountPaise,
 		); err != nil {
 			return nil, err
 		}

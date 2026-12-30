@@ -16,6 +16,10 @@ export interface NewStrategyRun {
   amount_per_trade_paise: number;
   /** How much worse than the market price each paper fill is, in basis points; null for live. */
   slippage_bps: number | null;
+  /** Trades it may open in one day, those closed since included. */
+  max_trades_per_day: number;
+  /** Money it may have in open trades at once, in paise. */
+  max_total_amount_paise: number;
 }
 
 /** A strategy run, from GET /api/v1/strategy-runs. Its settings never change. */

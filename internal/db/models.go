@@ -162,6 +162,8 @@ type StrategyRun struct {
 	StoppedAt           *time.Time
 	LastHeartbeatAt     *time.Time
 	CreatedAt           time.Time
+	MaxTradesPerDay     int64
+	MaxTotalAmountPaise int64
 }
 
 type StrategyRunTrade struct {

@@ -18,7 +18,9 @@ const validBody = `{
 	"params": {"Timeframe": "5m", "Fast": 9, "Slow": 21, "Source": 3, "Direction": "long", "StopPercent": 2},
 	"instrument_ids": [1],
 	"amount_per_trade_paise": 10000000,
-	"slippage_bps": 5
+	"slippage_bps": 5,
+	"max_trades_per_day": 10,
+	"max_total_amount_paise": 50000000
 }`
 
 // newRegistry returns a registry holding only macross.
@@ -49,6 +51,9 @@ func TestCreateBadInput(t *testing.T) {
 		{"no amount", `"amount_per_trade_paise"`, `"other"`, "amount per trade"},
 		{"negative slippage", `"slippage_bps": 5`, `"slippage_bps": -1`, "slippage"},
 		{"slippage too large", `"slippage_bps": 5`, `"slippage_bps": 501`, "slippage"},
+		{"no max trades", `"max_trades_per_day"`, `"other"`, "max trades per day"},
+		{"no max total amount", `"max_total_amount_paise"`, `"other"`, "max total amount"},
+		{"max total below one trade", `50000000`, `9999999`, "max total amount"},
 		{"unknown strategy", `"macross"`, `"missing"`, "unknown strategy"},
 		{"params the strategy rejects", `"Slow": 21`, `"Slow": 5`, "slow length"},
 		{"unknown param", `"Fast"`, `"Extra": 1, "Fast"`, "unknown name"},

@@ -50,6 +50,8 @@ type runResponse struct {
 	InstrumentIDs       []int64         `json:"instrument_ids"`
 	AmountPerTradePaise int64           `json:"amount_per_trade_paise"`
 	SlippageBps         *int64          `json:"slippage_bps"` // 5 is 0.05%; null for live
+	MaxTradesPerDay     int64           `json:"max_trades_per_day"`
+	MaxTotalAmountPaise int64           `json:"max_total_amount_paise"`
 	CreatedAt           time.Time       `json:"created_at"`
 	StoppedAt           *time.Time      `json:"stopped_at"` // null while it is active
 	Status              string          `json:"status"`     // starting, running, not_responding or stopped
@@ -66,6 +68,8 @@ func newResponse(r db.StrategyRun) runResponse {
 		InstrumentIDs:       r.InstrumentIds,
 		AmountPerTradePaise: r.AmountPerTradePaise,
 		SlippageBps:         r.SlippageBps,
+		MaxTradesPerDay:     r.MaxTradesPerDay,
+		MaxTotalAmountPaise: r.MaxTotalAmountPaise,
 		CreatedAt:           r.CreatedAt,
 		StoppedAt:           r.StoppedAt,
 		Status:              status(r, time.Now()),
@@ -111,6 +115,8 @@ type createRequest struct {
 	InstrumentIDs       []int64         `json:"instrument_ids"`
 	AmountPerTradePaise int64           `json:"amount_per_trade_paise"` // buys as many whole shares as it pays for
 	SlippageBps         int64           `json:"slippage_bps"`           // how much worse each fill is; 5 is 0.05%
+	MaxTradesPerDay     int64           `json:"max_trades_per_day"`     // those closed since included
+	MaxTotalAmountPaise int64           `json:"max_total_amount_paise"` // in open trades at once
 }
 
 // create saves a strategy run, active from now on, and returns it.
@@ -165,6 +171,12 @@ func (h *handler) parseRequest(req createRequest) (row db.CreateStrategyRunParam
 	if req.SlippageBps < 0 || req.SlippageBps > maxSlippageBps {
 		return row, "slippage must be between 0 and 5 percent"
 	}
+	if req.MaxTradesPerDay <= 0 {
+		return row, "max trades per day must be more than 0"
+	}
+	if req.MaxTotalAmountPaise < req.AmountPerTradePaise {
+		return row, "max total amount must be at least the amount per trade"
+	}
 	slices.Sort(req.InstrumentIDs)
 	ids := slices.Compact(req.InstrumentIDs) // the same instrument twice would give every entry twice
 
@@ -179,6 +191,8 @@ func (h *handler) parseRequest(req createRequest) (row db.CreateStrategyRunParam
 		InstrumentIds:       ids,
 		AmountPerTradePaise: req.AmountPerTradePaise,
 		SlippageBps:         &req.SlippageBps,
+		MaxTradesPerDay:     req.MaxTradesPerDay,
+		MaxTotalAmountPaise: req.MaxTotalAmountPaise,
 	}, ""
 }
 

@@ -7,8 +7,8 @@ for each active one, opens and closes paper trades by its strategy's signals, an
 closes those that reach their stop and the shorts still open at 15:15.
 
 A strategy run is a strategy name, its params, instruments from the
-[universe](../market/universe.md) (stocks only), an amount per trade, a slippage
-and a mode: `paper` (simulated fills) or `live` (real orders). Only `paper` is
+[universe](../market/universe.md) (stocks only), an amount per trade, a slippage,
+two limits (see [Paper trades](#paper-trades)) and a mode: `paper` (simulated fills) or `live` (real orders). Only `paper` is
 accepted until order management is built.
 
 A run is active from the moment it is created until it is stopped, and its
@@ -46,6 +46,13 @@ its stop. An entry is refused, with the reason in the log:
 - in the last 15 minutes of the session, as in a [backtest](backtest.md)
 - when the newest 1m candle started 2 minutes ago or more, or there is none
 - when the amount does not buy one share
+- when the run already opened `max_trades_per_day` trades today, those closed since included
+- when the open trades, whatever their day, and the new one together cost more than
+  `max_total_amount_paise` at their entry prices; the trade is not made smaller to fit
+
+The last two are logged at debug level only, as a run at its limit can refuse the same
+signal every second. The strategy is not told, so its entry can still open later, once a
+closed trade has freed enough money.
 
 A run has at most one open trade per instrument. A unique index in Postgres
 makes sure of it, also after a restart; a signal for an instrument with an open
@@ -121,8 +128,9 @@ Reads `instruments` and `universe_instruments`.
   missed. The backtest does not miss it, as it uses the candle's high and low, and it fills at
   the stop itself unless the candle opened past it.
 - The trades are only in the table and the log: no API or page shows them.
-- A refused entry or exit is logged again on every call that returns its signal, so up to every
-  second.
+- A backtest has no such limits, so a run that reaches one differs from its backtest.
+- An entry refused for another reason than a limit, or a refused exit, is logged again on every
+  call that returns its signal, so up to every second.
 - A run created while engine is up starts without stored candles in the cache, and the
   morning refresh drops the live ones its strategy gathered, as it reloads only for the runs
   active when engine started. So it may never give a signal until engine is restarted.

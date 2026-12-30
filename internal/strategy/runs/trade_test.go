@@ -101,3 +101,50 @@ func TestStopHit(t *testing.T) {
 		})
 	}
 }
+
+// TestCheckLimits: the trades opened today count towards the trades per day,
+// closed or not, and the open ones, whatever their day, towards the amount.
+func TestCheckLimits(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, config.IST)
+	yesterday := now.AddDate(0, 0, -1)
+	open := func(enteredAt time.Time) db.StrategyRunTrade {
+		return db.StrategyRunTrade{EnteredAt: enteredAt, EntryPricePaise: 1000, Quantity: 10}
+	}
+	closed := func(enteredAt time.Time) db.StrategyRunTrade {
+		trade := open(enteredAt)
+		trade.ExitedAt = &now
+		return trade
+	}
+	const tooMany, tooMuch = "max trades per day reached", "max total amount reached"
+	tests := []struct {
+		name       string
+		maxTrades  int64
+		totalPaise int64
+		trades     []db.StrategyRunTrade
+		wantErr    string
+	}{
+		{"first trade, exactly the amount", 1, 10000, nil, ""},
+		{"first trade, a paisa over the amount", 1, 9999, nil, tooMuch},
+		{"last trade of the day", 2, 100000, []db.StrategyRunTrade{closed(now)}, ""},
+		{"closed trades count for the day", 1, 100000, []db.StrategyRunTrade{closed(now)}, tooMany},
+		{"open trades count for the day", 1, 100000, []db.StrategyRunTrade{open(now)}, tooMany},
+		{"yesterday's trades do not", 1, 100000, []db.StrategyRunTrade{open(yesterday), closed(yesterday)}, ""},
+		{"closed trades free their amount", 9, 10000, []db.StrategyRunTrade{closed(now)}, ""},
+		{"open trades fill the amount", 9, 20000, []db.StrategyRunTrade{open(now)}, ""},
+		{"open trades use up the amount", 9, 19999, []db.StrategyRunTrade{open(now)}, tooMuch},
+		{"yesterday's open trades too", 9, 19999, []db.StrategyRunTrade{open(yesterday)}, tooMuch},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			run := db.StrategyRun{MaxTradesPerDay: tt.maxTrades, MaxTotalAmountPaise: tt.totalPaise}
+			entry := db.CreateStrategyRunTradeParams{EnteredAt: now, EntryPricePaise: 1000, Quantity: 10}
+			got := ""
+			if err := checkLimits(run, tt.trades, entry); err != nil {
+				got = err.Error()
+			}
+			if got != tt.wantErr {
+				t.Errorf("error = %q, want %q", got, tt.wantErr)
+			}
+		})
+	}
+}

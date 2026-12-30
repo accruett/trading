@@ -77,6 +77,8 @@ describe('StrategyRunForm', () => {
     type('Fast', '12');
     type('amount', '1.15');
     type('slippage', '0.07');
+    type('maxTrades', '4');
+    type('maxTotal', '2.3');
     submit();
     const req = http.expectOne(url);
     expect(req.request.method).toBe('POST');
@@ -87,6 +89,8 @@ describe('StrategyRunForm', () => {
       instrument_ids: [7],
       amount_per_trade_paise: 115,
       slippage_bps: 7,
+      max_trades_per_day: 4,
+      max_total_amount_paise: 230,
     });
     req.flush({ id: 1 }, { status: 201, statusText: 'Created' });
     expect(navigate).toHaveBeenCalledWith('/trading/runs');
@@ -106,6 +110,20 @@ describe('StrategyRunForm', () => {
     http.expectNone(url);
   });
 
+  it('wants a whole number of trades and a total of at least one trade', async () => {
+    await open('/new');
+    pickInstruments([7]);
+    type('maxTrades', '1.5');
+    type('maxTotal', '99999');
+    submit();
+    const problems = [...el.querySelectorAll('.invalid mat-hint')].map((h) => h.textContent);
+    expect(problems).toEqual([
+      'Enter a whole number above 0',
+      'Enter at least the amount per trade',
+    ]);
+    http.expectNone(url);
+  });
+
   it('starts with the settings of the run to duplicate, without an index or unlisted stock', async () => {
     await open('/new?from=3', {
       id: 3,
@@ -115,6 +133,8 @@ describe('StrategyRunForm', () => {
       instrument_ids: [6, 7, 9],
       amount_per_trade_paise: 5_000_000,
       slippage_bps: 0,
+      max_trades_per_day: 3,
+      max_total_amount_paise: 6_000_000,
     });
     expect(el.textContent).toContain('2 instrument(s) left out');
     submit();
@@ -126,6 +146,8 @@ describe('StrategyRunForm', () => {
       instrument_ids: [7],
       amount_per_trade_paise: 5_000_000,
       slippage_bps: 0,
+      max_trades_per_day: 3,
+      max_total_amount_paise: 6_000_000,
     });
     req.flush({ error: 'slow length' }, { status: 400, statusText: 'Bad Request' });
     harness.detectChanges();

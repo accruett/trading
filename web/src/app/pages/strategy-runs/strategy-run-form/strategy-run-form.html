@@ -117,6 +117,44 @@
             <mat-hint>{{ p }}</mat-hint>
           }
         </mat-form-field>
+        <mat-form-field
+          [class.invalid]="shown()['maxTrades']"
+          appearance="outline"
+          subscriptSizing="dynamic"
+        >
+          <mat-label>Max trades per day</mat-label>
+          <input
+            matInput
+            type="number"
+            name="maxTrades"
+            min="1"
+            step="1"
+            [value]="startMaxTrades()"
+            (input)="maxTrades.set(number($event))"
+          />
+          @if (shown()['maxTrades']; as p) {
+            <mat-hint>{{ p }}</mat-hint>
+          }
+        </mat-form-field>
+        <mat-form-field
+          [class.invalid]="shown()['maxTotal']"
+          appearance="outline"
+          subscriptSizing="dynamic"
+        >
+          <mat-label>Max total in open trades (₹)</mat-label>
+          <input
+            matInput
+            type="number"
+            name="maxTotal"
+            min="1"
+            step="any"
+            [value]="startMaxTotal()"
+            (input)="maxTotal.set(number($event))"
+          />
+          @if (shown()['maxTotal']; as p) {
+            <mat-hint>{{ p }}</mat-hint>
+          }
+        </mat-form-field>
       </div>
 
       @if (error()) {

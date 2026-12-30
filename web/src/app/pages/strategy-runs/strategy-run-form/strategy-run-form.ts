@@ -93,6 +93,16 @@ export class StrategyRunForm {
   protected readonly startSlippage = computed(() => (this.source()?.slippage_bps ?? 5) / 100);
   /** Slippage in percent; NaN while the input is empty. */
   protected readonly slippage = linkedSignal(() => this.startSlippage());
+  /** Trades per day the form starts with: the saved limit or 10. */
+  protected readonly startMaxTrades = computed(() => this.source()?.max_trades_per_day ?? 10);
+  /** Trades the run may open in a day; NaN while the input is empty. */
+  protected readonly maxTrades = linkedSignal(() => this.startMaxTrades());
+  /** Rupees in open trades the form starts with: the saved limit or 5,00,000. */
+  protected readonly startMaxTotal = computed(
+    () => (this.source()?.max_total_amount_paise ?? 50_000_000) / 100,
+  );
+  /** Rupees the run may have in open trades at once; NaN while the input is empty. */
+  protected readonly maxTotal = linkedSignal(() => this.startMaxTotal());
 
   /** What to fix before creating, by field; the API checks whether the values make sense. */
   private readonly problems = computed(() => {
@@ -113,6 +123,14 @@ export class StrategyRunForm {
     }
     if (!(this.slippage() >= 0)) {
       p['slippage'] = 'Enter 0 or more';
+    }
+    if (!(Number.isInteger(this.maxTrades()) && this.maxTrades() > 0)) {
+      p['maxTrades'] = 'Enter a whole number above 0';
+    }
+    if (!(this.maxTotal() > 0)) {
+      p['maxTotal'] = 'Enter an amount above 0';
+    } else if (this.maxTotal() < this.amount()) {
+      p['maxTotal'] = 'Enter at least the amount per trade';
     }
     return p;
   });
@@ -171,6 +189,8 @@ export class StrategyRunForm {
         instrument_ids: this.instrumentIds(),
         amount_per_trade_paise: Math.round(this.amount() * 100),
         slippage_bps: Math.round(this.slippage() * 100),
+        max_trades_per_day: this.maxTrades(),
+        max_total_amount_paise: Math.round(this.maxTotal() * 100),
       })
       .subscribe({
         next: () => {

@@ -71,6 +71,30 @@ func paperEntry(run db.StrategyRun, signal strategy.Signal, last candle.Candle, 
 	return trade, nil
 }
 
+// checkLimits returns an error if entry would take run past its trades per day
+// or its total amount. trades are the run's open ones and those closed today.
+func checkLimits(run db.StrategyRun, trades []db.StrategyRunTrade, entry db.CreateStrategyRunTradeParams) error {
+	today := calendar.DayStart(entry.EnteredAt)
+	openedToday := int64(0)
+	totalPaise := entry.EntryPricePaise * entry.Quantity // in open trades, entry included
+	for _, t := range trades {
+		if !t.EnteredAt.Before(today) {
+			openedToday++
+		}
+		if t.ExitedAt == nil {
+			totalPaise += t.EntryPricePaise * t.Quantity
+		}
+	}
+
+	if openedToday >= run.MaxTradesPerDay {
+		return errors.New("max trades per day reached")
+	}
+	if totalPaise > run.MaxTotalAmountPaise {
+		return errors.New("max total amount reached")
+	}
+	return nil
+}
+
 // enter takes signal as a paper trade of r and adds it to r's trades, unless
 // it is refused, the run is stopped or the instrument already has an open trade.
 func (m *Manager) enter(r *ActiveRun, signal strategy.Signal, session calendar.Session, now time.Time, log *slog.Logger) {
@@ -83,13 +107,23 @@ func (m *Manager) enter(r *ActiveRun, signal strategy.Signal, session calendar.S
 		log.Info("entry refused", "err", err)
 		return
 	}
+	if err := checkLimits(r.Row, r.trades, entry); err != nil {
+		// Debug: a full run may refuse the same signal every second, for hours.
+		log.Debug("entry refused", "err", err)
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(m.ctx, dbTimeout)
 	defer cancel()
 
 	trade, err := m.queries.CreateStrategyRunTrade(ctx, entry)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return // the run is stopped, or the instrument already has an open trade
+		// The run is stopped, or the instrument already has an open trade. If r
+		// does not know that trade, its limits are wrong too: load the trades again.
+		r.stale = !slices.ContainsFunc(r.trades, func(t db.StrategyRunTrade) bool {
+			return t.ExitedAt == nil && t.InstrumentID == signal.InstrumentID
+		})
+		return
 	}
 	if err != nil {
 		r.stale = true
