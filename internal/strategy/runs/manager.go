@@ -4,10 +4,14 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/market/candle"
 )
+
+// dbTimeout limits each query of a run, so a hung Postgres cannot block its loop.
+const dbTimeout = 2 * time.Second
 
 // Manager keeps one goroutine per active strategy run.
 type Manager struct {

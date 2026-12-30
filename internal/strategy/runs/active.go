@@ -17,6 +17,9 @@ type ActiveRun struct {
 	// trades are the open ones and those closed today, oldest first. The run's
 	// own goroutine loads them and keeps them current.
 	trades []db.StrategyRunTrade
+	// stale means trades may differ from the saved ones, as after a failed
+	// write: they must be loaded again before the run trades on.
+	stale bool
 }
 
 // LoadActive returns every active run, oldest first, its strategy reading

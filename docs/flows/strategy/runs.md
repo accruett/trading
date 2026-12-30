@@ -3,7 +3,8 @@
 **Trigger:** the Strategy runs pages: `GET`, `POST /api/v1/strategy-runs`,
 `GET /api/v1/strategy-runs/:id`, `POST /api/v1/strategy-runs/:id/stop`.
 **Runs in:** trader, which saves the runs, and engine, which keeps a goroutine going
-for each active one and opens and closes paper trades by its strategy's signals.
+for each active one, opens and closes paper trades by its strategy's signals, and
+closes those that reach their stop.
 
 A strategy run is a strategy name, its params, instruments from the
 [universe](../market/universe.md) (stocks only), an amount per trade, a slippage
@@ -55,12 +56,24 @@ the same way, in the last 15 minutes too. Without a recent price it is refused, 
 reason in the log, and the trade stays open until the strategy gives the signal again.
 Each second the exits go before the entries, so one call can close a trade and open the next.
 
+Before it calls the strategy, engine closes each open trade whose stop is reached, with the
+reason `stop loss`: a long when the close of the newest 1m candle is at or below its stop, a
+short when it is at or above it. The trade fills at that close plus slippage, which may be
+past the stop. The strategy then sees the trade as closed and decides whether to enter again.
+Without a recent price the stop is not checked.
+
 Stopping a run leaves its open trades as they are: no trade of a stopped run opens or
 closes, which the queries check, so it holds from the moment of the stop.
 
 The run keeps its open trades and those closed today in memory and passes them to the
 strategy on each call. It loads them from Postgres when it starts, so they survive a
 restart of engine; if that fails, the run ends and the `strategy-runs` job starts it again.
+
+Each query of a run gets 2 seconds, so a Postgres that hangs cannot block the loop. A trade
+write that fails may still have been saved, so the run does nothing more in that call and
+loads its trades again at the start of the next one. Until that works it does not trade or
+check stops. It also loads them again after each heartbeat, as Postgres may save a write that
+timed out only after the first load.
 
 ## Code path
 
@@ -78,8 +91,9 @@ restart of engine; if that fails, the run ends and the `strategy-runs` job start
 4. `serve()` → `runs.Manager.Start` for each loaded run; `scheduleJobs()` →
    `runs.Schedule` starts the later ones, which it loads with `LoadActive` too.
    `Manager.run` loads the run's trades (`ListCurrentStrategyRunTrades`) and is its loop:
-   `beat` is its heartbeat, `callStrategy` calls `Out`, then `In`, every second during market hours.
-   `exit` closes a trade (`CloseStrategyRunTrade`), and `enter` opens one
+   `beat` is its heartbeat, `callStrategy` runs `checkStops`,
+   then calls `Out` and `In`, every second during market hours. `exit` and `checkStops` close
+   a trade with `closeTrade` (`CloseStrategyRunTrade`), and `enter` opens one
    (`CreateStrategyRunTrade`) and adds it to the run's. The strategy
    decides whether to act on a call. On shutdown `Manager.Stop` ends every run and waits
    for it.
@@ -95,10 +109,10 @@ Reads `instruments` and `universe_instruments`.
 
 ## Gaps
 
-- Engine does not check stops or square off shorts yet, so a trade closes only on an exit signal
-  and a short can stay open overnight.
-- If Postgres saves a new trade but its answer is lost, the strategy is not given that trade
-  until the run loads its trades again, normally when it starts.
+- Engine does not square off shorts yet, so a short can stay open overnight.
+- Stops look at the price once a second, so a move past the stop and back between two looks is
+  missed. The backtest does not miss it, as it uses the candle's high and low, and it fills at
+  the stop itself unless the candle opened past it.
 - The trades are only in the table and the log: no API or page shows them.
 - A refused entry or exit is logged again on every call that returns its signal, so up to every
   second.

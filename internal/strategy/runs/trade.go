@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"slices"
@@ -25,6 +26,18 @@ func paperPrice(run db.StrategyRun, last candle.Candle, buy bool, now time.Time)
 		return 0, errors.New("no recent price")
 	}
 	return strategy.FillPaise(last.ClosePaise, *run.SlippageBps, buy), nil
+}
+
+// stopHit reports whether pricePaise has reached t's stop: at or below it for a
+// long, at or above it for a short. A stop of 0 means none.
+func stopHit(t db.StrategyRunTrade, pricePaise int64) bool {
+	if t.StopPaise == 0 {
+		return false
+	}
+	if t.Side == string(strategy.Short) {
+		return pricePaise >= t.StopPaise
+	}
+	return pricePaise <= t.StopPaise
 }
 
 // paperEntry returns the trade that signal opens in run at now, filled at
@@ -61,17 +74,25 @@ func paperEntry(run db.StrategyRun, signal strategy.Signal, last candle.Candle, 
 // enter takes signal as a paper trade of r and adds it to r's trades, unless
 // it is refused, the run is stopped or the instrument already has an open trade.
 func (m *Manager) enter(r *ActiveRun, signal strategy.Signal, session calendar.Session, now time.Time, log *slog.Logger) {
+	if r.stale {
+		return // a write failed earlier in this call
+	}
+
 	entry, err := paperEntry(r.Row, signal, m.lastCandle(signal.InstrumentID), session, now)
 	if err != nil {
 		log.Info("entry refused", "err", err)
 		return
 	}
 
-	trade, err := m.queries.CreateStrategyRunTrade(m.ctx, entry)
+	ctx, cancel := context.WithTimeout(m.ctx, dbTimeout)
+	defer cancel()
+
+	trade, err := m.queries.CreateStrategyRunTrade(ctx, entry)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return // the run is stopped, or the instrument already has an open trade
 	}
 	if err != nil {
+		r.stale = true
 		log.Error("save entry failed", "err", err)
 		return
 	}
@@ -99,34 +120,75 @@ func (m *Manager) exit(r *ActiveRun, signal strategy.Signal, now time.Time, log 
 		return
 	}
 
-	trade, err := m.queries.CloseStrategyRunTrade(m.ctx, db.CloseStrategyRunTradeParams{
-		ID:             r.trades[i].ID,
+	m.closeTrade(r, r.trades[i], price, signal.Reason, now, log)
+}
+
+// checkStops closes the open trades of r whose price has reached their stop.
+// They fill at that price, which may be past the stop.
+func (m *Manager) checkStops(r *ActiveRun, now time.Time, log *slog.Logger) {
+	for _, t := range r.trades {
+		if t.ExitedAt != nil {
+			continue
+		}
+
+		last := m.lastCandle(t.InstrumentID)
+		// Closing a short is a buy.
+		price, err := paperPrice(r.Row, last, t.Side == string(strategy.Short), now)
+		if err != nil || !stopHit(t, last.ClosePaise) {
+			continue
+		}
+
+		m.closeTrade(r, t, price, "stop loss", now, log.With("instrument_id", t.InstrumentID))
+	}
+}
+
+// closeTrade saves that t, an open trade of r, closed at pricePaise, and
+// updates it in r's trades.
+func (m *Manager) closeTrade(r *ActiveRun, t db.StrategyRunTrade, pricePaise int64, reason string, now time.Time, log *slog.Logger) {
+	if r.stale {
+		return // a write failed earlier in this call
+	}
+
+	ctx, cancel := context.WithTimeout(m.ctx, dbTimeout)
+	defer cancel()
+
+	closed, err := m.queries.CloseStrategyRunTrade(ctx, db.CloseStrategyRunTradeParams{
+		ID:             t.ID,
 		ExitedAt:       now, // a paper order fills at once
-		ExitPricePaise: price,
-		ExitReason:     signal.Reason,
+		ExitPricePaise: pricePaise,
+		ExitReason:     reason,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// The run is stopped, or an earlier exit was saved but its answer got lost.
 		if err := m.loadTrades(r, now); err != nil {
+			r.stale = true
 			log.Error("load trades failed", "err", err)
 		}
 		return
 	}
 	if err != nil {
+		r.stale = true
 		log.Error("save exit failed", "err", err)
 		return
 	}
 
-	r.trades[i] = trade
+	for i := range r.trades {
+		if r.trades[i].ID == closed.ID {
+			r.trades[i] = closed
+		}
+	}
 
-	log.Info("trade closed", "trade_id", trade.ID, "side", trade.Side, "quantity", trade.Quantity,
-		"price_paise", price, "reason", signal.Reason)
+	log.Info("trade closed", "trade_id", closed.ID, "side", closed.Side, "quantity", closed.Quantity,
+		"price_paise", pricePaise, "reason", reason)
 }
 
 // loadTrades replaces r's trades with the saved ones: the open ones and those
 // closed on now's day.
 func (m *Manager) loadTrades(r *ActiveRun, now time.Time) error {
-	trades, err := m.queries.ListCurrentStrategyRunTrades(m.ctx, db.ListCurrentStrategyRunTradesParams{
+	ctx, cancel := context.WithTimeout(m.ctx, dbTimeout)
+	defer cancel()
+
+	trades, err := m.queries.ListCurrentStrategyRunTrades(ctx, db.ListCurrentStrategyRunTradesParams{
 		StrategyRunID: r.Row.ID,
 		ClosedSince:   calendar.DayStart(now),
 	})
@@ -134,6 +196,7 @@ func (m *Manager) loadTrades(r *ActiveRun, now time.Time) error {
 		return err
 	}
 	r.trades = trades
+	r.stale = false
 	return nil
 }
 

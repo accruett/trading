@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"context"
 	"log/slog"
 	"runtime/debug"
 	"slices"
@@ -58,6 +59,8 @@ func (m *Manager) run(r ActiveRun) {
 			if !m.beat(row.ID, log) {
 				return
 			}
+			// A write that timed out may be saved later than the load after it.
+			r.stale = true
 		case <-callTicker.C:
 			// Not the ticker's own time: that is old if the loop was blocked.
 			m.callStrategy(&r, time.Now(), log)
@@ -69,7 +72,10 @@ func (m *Manager) run(r ActiveRun) {
 // false once it is stopped. A failed write is only logged, as the database
 // may be back by the next beat.
 func (m *Manager) beat(id int64, log *slog.Logger) bool {
-	n, err := m.queries.BeatStrategyRun(m.ctx, id)
+	ctx, cancel := context.WithTimeout(m.ctx, dbTimeout)
+	defer cancel()
+
+	n, err := m.queries.BeatStrategyRun(ctx, id)
 	if err != nil {
 		log.Warn("strategy run heartbeat failed", "err", err)
 		return true
@@ -78,11 +84,19 @@ func (m *Manager) beat(id int64, log *slog.Logger) bool {
 }
 
 // callStrategy asks r's strategy for its signals at now, and closes and opens
-// trades by them. It does nothing outside market hours.
+// trades by them, after closing those that reached their stop. It does nothing outside market hours.
 func (m *Manager) callStrategy(r *ActiveRun, now time.Time, log *slog.Logger) {
 	session, ok := calendar.SessionOn(now)
 	if !ok || now.Before(session.OpenAt) || !now.Before(session.CloseAt) {
 		return
+	}
+
+	// After a failed write, and after each heartbeat: see what Postgres has first.
+	if r.stale {
+		if err := m.loadTrades(r, now); err != nil {
+			log.Error("load trades failed", "err", err)
+			return
+		}
 	}
 
 	// A run goes on for days: forget the trades closed before today.
@@ -91,7 +105,10 @@ func (m *Manager) callStrategy(r *ActiveRun, now time.Time, log *slog.Logger) {
 		return t.ExitedAt != nil && t.ExitedAt.Before(today)
 	})
 
-	// Exits first, so an instrument can close a trade and open the next in one call.
+	// Stops first, so the strategy sees a stopped trade as closed.
+	m.checkStops(r, now, log)
+
+	// Exits next, so an instrument can close a trade and open the next in one call.
 	for _, signal := range r.Strategy.Out(now, strategyTrades(r.trades)) {
 		m.exit(r, signal, now, log.With("instrument_id", signal.InstrumentID))
 	}

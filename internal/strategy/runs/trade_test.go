@@ -73,3 +73,31 @@ func TestPaperEntry(t *testing.T) {
 		})
 	}
 }
+
+// TestStopHit: a long's stop is hit at or below it, a short's at or above it.
+func TestStopHit(t *testing.T) {
+	tests := []struct {
+		name  string
+		side  strategy.Side
+		stop  int64
+		price int64
+		want  bool
+	}{
+		{"long above its stop", strategy.Long, 98000, 98001, false},
+		{"long at its stop", strategy.Long, 98000, 98000, true},
+		{"long below its stop", strategy.Long, 98000, 97000, true},
+		{"short below its stop", strategy.Short, 102000, 101999, false},
+		{"short at its stop", strategy.Short, 102000, 102000, true},
+		{"short above its stop", strategy.Short, 102000, 103000, true},
+		{"long without a stop", strategy.Long, 0, 1, false},
+		{"short without a stop", strategy.Short, 0, 1, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			trade := db.StrategyRunTrade{Side: string(tt.side), StopPaise: tt.stop}
+			if got := stopHit(trade, tt.price); got != tt.want {
+				t.Errorf("stopHit = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

@@ -234,3 +234,126 @@ func TestExit(t *testing.T) {
 		t.Errorf("a stopped run opened %+v", r.trades)
 	}
 }
+
+// watchStrategy gives no signals and records the trades Out was given.
+type watchStrategy struct{ outTrades []strategy.Trade }
+
+func (*watchStrategy) In(time.Time, []strategy.Trade) []strategy.Signal { return nil }
+
+func (s *watchStrategy) Out(_ time.Time, trades []strategy.Trade) []strategy.Signal {
+	s.outTrades = trades
+	return nil
+}
+func (*watchStrategy) GetBackdatedCandleCount() map[candle.TimeFrame]int { return nil }
+
+// TestStopLoss: a trade closes once the price reaches its stop, at that price
+// and not at the stop, before the strategy is called. It needs a recent price.
+func TestStopLoss(t *testing.T) {
+	for _, tt := range []struct {
+		side                         strategy.Side
+		stop, before, past, wantExit int64
+	}{
+		// 5 bps of slippage: 48.5 paise, rounded up, below 97000.
+		{strategy.Long, 98000, 98001, 97000, 96951},
+		// 51.5 paise, rounded up, above 103000.
+		{strategy.Short, 102000, 101999, 103000, 103052},
+	} {
+		t.Run(string(tt.side), func(t *testing.T) {
+			tx, run, instrumentID := newTestRun(t)
+			log := slog.New(slog.DiscardHandler)
+
+			now := time.Date(2026, 12, 30, 10, 5, 1, 0, config.IST)
+			session, ok := calendar.SessionOn(now)
+			if !ok {
+				t.Fatal("no session on the test day")
+			}
+			cache := candle.NewCache()
+			setPrice := func(paise int64) {
+				cache.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{
+					InstrumentID: instrumentID, StartAt: now.Truncate(time.Minute), ClosePaise: paise,
+				}})
+			}
+			m := NewManager(db.New(tx), cache, log)
+			t.Cleanup(m.Stop)
+			s := &watchStrategy{}
+			r := &ActiveRun{Row: run, Strategy: s}
+
+			setPrice(100000)
+			m.enter(r, strategy.Signal{InstrumentID: instrumentID, Side: tt.side, StopPaise: tt.stop}, session, now, log)
+
+			setPrice(tt.before)
+			m.callStrategy(r, now.Add(time.Second), log)
+			setPrice(tt.past)
+			m.callStrategy(r, now.Add(5*time.Minute), log) // the price is too old
+			if len(r.trades) != 1 || r.trades[0].ExitedAt != nil {
+				t.Fatalf("trades = %+v, want one still open", r.trades)
+			}
+
+			hitAt := now.Add(2 * time.Second)
+			m.callStrategy(r, hitAt, log)
+			got := r.trades[0]
+			if got.ExitedAt == nil || !got.ExitedAt.Equal(hitAt) || *got.ExitPricePaise != tt.wantExit || *got.ExitReason != "stop loss" {
+				t.Errorf("trade = %+v, want it closed at %d", got, tt.wantExit)
+			}
+			if len(s.outTrades) != 1 || s.outTrades[0].IsOpen() {
+				t.Errorf("Out got %+v, want the stopped trade as closed", s.outTrades)
+			}
+		})
+	}
+}
+
+// TestFailedWrite: after a failed trade write the run does nothing more in that
+// call, and loads its trades again in the next one, so a trade that was saved
+// after all is still checked against its stop.
+func TestFailedWrite(t *testing.T) {
+	tx, run, instrumentID := newTestRun(t)
+	queries := db.New(tx)
+	log := slog.New(slog.DiscardHandler)
+
+	now := time.Date(2026, 12, 30, 10, 5, 1, 0, config.IST)
+	session, ok := calendar.SessionOn(now)
+	if !ok {
+		t.Fatal("no session on the test day")
+	}
+	cache := candle.NewCache()
+	cache.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{
+		InstrumentID: instrumentID, StartAt: now.Truncate(time.Minute), ClosePaise: 100000,
+	}})
+	m := NewManager(queries, cache, log)
+	t.Cleanup(m.Stop)
+	stopped := NewManager(queries, cache, log) // every query of it fails
+	stopped.Stop()
+	r := &ActiveRun{Row: run, Strategy: &watchStrategy{}}
+	signal := strategy.Signal{InstrumentID: instrumentID, Side: strategy.Long, StopPaise: 98000}
+
+	stopped.enter(r, signal, session, now, log)
+	if !r.stale {
+		t.Fatal("a failed entry did not mark the trades stale")
+	}
+	m.enter(r, signal, session, now, log)
+	if len(r.trades) != 0 {
+		t.Fatalf("a stale run opened %+v", r.trades)
+	}
+
+	// As if the answer of a saved entry got lost: the run does not have the trade.
+	r.stale = false
+	m.enter(r, signal, session, now, log)
+	r.trades, r.stale = nil, true
+	stopped.callStrategy(r, now, log)
+	if !r.stale {
+		t.Fatal("a failed load left the trades not stale")
+	}
+	cache.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{
+		InstrumentID: instrumentID, StartAt: now.Truncate(time.Minute), ClosePaise: 97000,
+	}})
+	m.callStrategy(r, now, log)
+	if r.stale || len(r.trades) != 1 || r.trades[0].ExitedAt == nil {
+		t.Fatalf("trades = %+v, stale %v, want the lost trade stopped out", r.trades, r.stale)
+	}
+
+	r.trades[0].ExitedAt = nil
+	stopped.closeTrade(r, r.trades[0], 97000, "test exit", now, log)
+	if !r.stale {
+		t.Error("a failed exit did not mark the trades stale")
+	}
+}
