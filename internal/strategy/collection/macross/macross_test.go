@@ -34,8 +34,8 @@ func cacheWith(closes ...int64) *candle.Cache {
 	return c
 }
 
-// TestInOut: a cross in the run's direction enters, the opposite one exits
-// that same side. An entry carries its stop, 10% from the newest close.
+// TestInOut: a cross in the run's direction enters, SMAs on the
+// other side exit that same side. An entry carries its stop, 10% from the newest close.
 func TestInOut(t *testing.T) {
 	// With fast 2 and slow 3, on the 10:04 candle:
 	// up:   fast 90 < slow 93.3 on 10:03, then fast 110 > slow 103.3.
@@ -47,7 +47,7 @@ func TestInOut(t *testing.T) {
 		return []strategy.Signal{{InstrumentID: id, Action: strategy.Enter, Side: side, StopPaise: stop, Reason: "SMA cross"}}
 	}
 	exit := func(side strategy.Side) []strategy.Signal {
-		return []strategy.Signal{{InstrumentID: id, Action: strategy.Exit, Side: side, Reason: "opposite SMA cross"}}
+		return []strategy.Signal{{InstrumentID: id, Action: strategy.Exit, Side: side, Reason: "SMAs on the wrong side"}}
 	}
 
 	tests := []struct {
@@ -63,9 +63,10 @@ func TestInOut(t *testing.T) {
 		{"long exits on cross below", down, strategy.Long, closed, nil, exit(strategy.Long)},
 		{"short exits on cross above", up, strategy.Short, closed, nil, exit(strategy.Short)},
 		{"no cross", []int64{100, 100, 100, 100, 100}, strategy.Long, closed, nil, nil},
-		{"entry cross on forming candle ignored", up, strategy.Long, at(4, 30), nil, nil},
+		{"entry cross on forming candle ignored", up, strategy.Long, at(4, 30), nil, exit(strategy.Long)},
 		{"exit cross on forming candle ignored", down, strategy.Long, at(4, 30), nil, nil},
 		{"closed newest candle with no newer tick", up, strategy.Long, at(30, 0), enter(strategy.Long, 117), nil},
+		{"exit goes on after the cross", append(slices.Clone(down), 70), strategy.Long, at(6, 0), nil, exit(strategy.Long)},
 		{"too few candles", up[2:], strategy.Long, closed, nil, nil},
 		{"no candles", nil, strategy.Long, closed, nil, nil},
 	}
@@ -113,8 +114,9 @@ func TestStopFromClose(t *testing.T) {
 	}
 }
 
-// TestOncePerCandle: called every minute, a 5m run gives a cross only when its
-// candle closes: not again until the next close, nor the next morning.
+// TestOncePerCandle: called every minute, a 5m run enters on a cross only when
+// its candle closes: not again until the next close, nor the next morning. The
+// exit is given on every call, so a missed one comes again.
 func TestOncePerCandle(t *testing.T) {
 	cache := candle.NewCache()
 	first := time.Date(2026, 11, 25, 15, 5, 0, 0, config.IST)
@@ -130,18 +132,18 @@ func TestOncePerCandle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	params.Direction = strategy.Short // exits on the same cross
+	params.Direction = strategy.Short // exits on the same SMAs
 	short, err := macross.NewStrategy(params, []int64{id}, cache)
 	if err != nil {
 		t.Fatal(err)
 	}
-	check := func(now time.Time, want int) {
+	check := func(now time.Time, wantIn int) {
 		t.Helper()
-		if got := len(long.In(now, nil)); got != want {
-			t.Errorf("In(%s) gave %d signals, want %d", now.Format(time.DateTime), got, want)
+		if got := len(long.In(now, nil)); got != wantIn {
+			t.Errorf("In(%s) gave %d signals, want %d", now.Format(time.DateTime), got, wantIn)
 		}
-		if got := len(short.Out(now, []strategy.Trade{{InstrumentID: id}})); got != want {
-			t.Errorf("Out(%s) gave %d signals, want %d", now.Format(time.DateTime), got, want)
+		if got := len(short.Out(now, []strategy.Trade{{InstrumentID: id}})); got != 1 {
+			t.Errorf("Out(%s) gave %d signals, want 1", now.Format(time.DateTime), got)
 		}
 	}
 

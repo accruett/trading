@@ -33,16 +33,11 @@ func (m *Manager) run(r ActiveRun) {
 		return
 	}
 
-	trades, err := m.queries.ListCurrentStrategyRunTrades(m.ctx, db.ListCurrentStrategyRunTradesParams{
-		StrategyRunID: row.ID,
-		ClosedSince:   calendar.DayStart(time.Now()),
-	})
-	if err != nil {
+	if err := m.loadTrades(&r, time.Now()); err != nil {
 		// The strategy-runs job starts the run again.
 		log.Error("load trades failed", "err", err)
 		return
 	}
-	r.trades = trades
 
 	log.Info("strategy run started")
 	defer log.Info("strategy run ended")
@@ -82,8 +77,8 @@ func (m *Manager) beat(id int64, log *slog.Logger) bool {
 	return n > 0
 }
 
-// callStrategy asks r's strategy for entry signals at now and takes them as
-// trades. It does nothing outside market hours.
+// callStrategy asks r's strategy for its signals at now, and closes and opens
+// trades by them. It does nothing outside market hours.
 func (m *Manager) callStrategy(r *ActiveRun, now time.Time, log *slog.Logger) {
 	session, ok := calendar.SessionOn(now)
 	if !ok || now.Before(session.OpenAt) || !now.Before(session.CloseAt) {
@@ -95,6 +90,11 @@ func (m *Manager) callStrategy(r *ActiveRun, now time.Time, log *slog.Logger) {
 	r.trades = slices.DeleteFunc(r.trades, func(t db.StrategyRunTrade) bool {
 		return t.ExitedAt != nil && t.ExitedAt.Before(today)
 	})
+
+	// Exits first, so an instrument can close a trade and open the next in one call.
+	for _, signal := range r.Strategy.Out(now, strategyTrades(r.trades)) {
+		m.exit(r, signal, now, log.With("instrument_id", signal.InstrumentID))
+	}
 
 	for _, signal := range r.Strategy.In(now, strategyTrades(r.trades)) {
 		m.enter(r, signal, session, now, log.With("instrument_id", signal.InstrumentID))

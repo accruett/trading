@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/market/calendar"
@@ -17,11 +19,10 @@ import (
 	"github.com/accruett/trading/internal/strategy"
 )
 
-// TestEnter: a signal is saved as a trade, a repeated one is ignored while that
-// trade is open, and once it is closed the next signal opens another. The run
-// keeps each trade it opens, and after a restart loads the open ones and those
-// closed today. It works in a transaction that is rolled back.
-func TestEnter(t *testing.T) {
+// newTestRun saves a paper run with one instrument, in a transaction that is
+// rolled back when the test ends.
+func newTestRun(t *testing.T) (tx pgx.Tx, run db.StrategyRun, instrumentID int64) {
+	t.Helper()
 	dbURL := os.Getenv("DB_URL")
 	if dbURL == "" {
 		t.Skip("DB_URL not set")
@@ -32,7 +33,7 @@ func TestEnter(t *testing.T) {
 		t.Fatalf("Connect: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	tx, err := pool.Begin(ctx)
+	tx, err = pool.Begin(ctx)
 	if err != nil {
 		t.Fatalf("Begin: %v", err)
 	}
@@ -40,20 +41,30 @@ func TestEnter(t *testing.T) {
 	queries := db.New(tx)
 
 	// The test instrument uses an exchange token no real contract has.
-	var instrumentID int64
 	if err := tx.QueryRow(ctx, `INSERT INTO instruments
 		(segment, exchange_token, tradingsymbol, instrument_type, tick_size_paise, lot_size)
 		VALUES ('NSE_EQ', 900000402, 'ZZRUNTRADE', 'EQ', 5, 1) RETURNING id`).Scan(&instrumentID); err != nil {
 		t.Fatalf("insert instrument: %v", err)
 	}
 	slippageBps := int64(5)
-	run, err := queries.CreateStrategyRun(ctx, db.CreateStrategyRunParams{
+	run, err = queries.CreateStrategyRun(ctx, db.CreateStrategyRunParams{
 		Strategy: "macross", Mode: modePaper, Params: json.RawMessage(`{}`),
 		InstrumentIds: []int64{instrumentID}, AmountPerTradePaise: 1000000, SlippageBps: &slippageBps,
 	})
 	if err != nil {
 		t.Fatalf("create run: %v", err)
 	}
+	return tx, run, instrumentID
+}
+
+// TestEnter: a signal is saved as a trade, a repeated one is ignored while that
+// trade is open, and once it is closed the next signal opens another. The run
+// keeps each trade it opens, and after a restart loads the open ones and those
+// closed today. It works in a transaction that is rolled back.
+func TestEnter(t *testing.T) {
+	ctx := context.Background()
+	tx, run, instrumentID := newTestRun(t)
+	queries := db.New(tx)
 
 	now := time.Date(2026, 12, 30, 10, 5, 1, 0, config.IST)
 	session, ok := calendar.SessionOn(now)
@@ -135,5 +146,91 @@ func TestEnter(t *testing.T) {
 		if len(loaded) != tt.want || loaded[len(loaded)-1].ExitedAt != nil {
 			t.Errorf("%s: loaded %+v, want %d with the open one last", tt.name, loaded, tt.want)
 		}
+	}
+}
+
+// swapStrategy exits its long and enters it again on every call, and records
+// the trades In was given.
+type swapStrategy struct {
+	instrumentID int64
+	inTrades     []strategy.Trade
+}
+
+func (s *swapStrategy) In(_ time.Time, trades []strategy.Trade) []strategy.Signal {
+	s.inTrades = trades
+	return []strategy.Signal{{InstrumentID: s.instrumentID, Action: strategy.Enter, Side: strategy.Long, Reason: "test entry"}}
+}
+
+func (s *swapStrategy) Out(time.Time, []strategy.Trade) []strategy.Signal {
+	return []strategy.Signal{{InstrumentID: s.instrumentID, Action: strategy.Exit, Side: strategy.Long, Reason: "test exit"}}
+}
+func (*swapStrategy) GetBackdatedCandleCount() map[candle.TimeFrame]int { return nil }
+
+// TestExit: an exit signal closes the open trade before the entries of the same
+// call, but not without a recent price or for the other side. Once the run is
+// stopped, no trade closes or opens.
+func TestExit(t *testing.T) {
+	ctx := context.Background()
+	tx, run, instrumentID := newTestRun(t)
+	queries := db.New(tx)
+	log := slog.New(slog.DiscardHandler)
+
+	now := time.Date(2026, 12, 30, 10, 5, 1, 0, config.IST)
+	cache := candle.NewCache()
+	cache.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{
+		InstrumentID: instrumentID, StartAt: now.Truncate(time.Minute), ClosePaise: 100000,
+	}})
+	m := NewManager(queries, cache, log)
+	t.Cleanup(m.Stop)
+	s := &swapStrategy{instrumentID: instrumentID}
+	r := &ActiveRun{Row: run, Strategy: s}
+
+	m.callStrategy(r, now, log) // nothing to exit yet
+	if len(r.trades) != 1 || r.trades[0].ExitedAt != nil {
+		t.Fatalf("trades after the first call = %+v, want one open", r.trades)
+	}
+
+	m.exit(r, strategy.Signal{InstrumentID: instrumentID, Side: strategy.Short}, now, log)
+	m.exit(r, strategy.Signal{InstrumentID: instrumentID, Side: strategy.Long}, now.Add(5*time.Minute), log)
+	if r.trades[0].ExitedAt != nil {
+		t.Fatal("an exit for the other side, or without a recent price, closed the trade")
+	}
+
+	later := now.Add(time.Second)
+	m.callStrategy(r, later, log)
+	if len(r.trades) != 2 || r.trades[1].ExitedAt != nil {
+		t.Fatalf("trades after the second call = %+v, want a closed and an open one", r.trades)
+	}
+	// 5 bps of slippage below 100000.
+	if got := r.trades[0]; got.ExitedAt == nil || !got.ExitedAt.Equal(later) || *got.ExitPricePaise != 99950 || *got.ExitReason != "test exit" {
+		t.Errorf("closed trade = %+v, want it closed at 99950", got)
+	}
+	if len(s.inTrades) != 1 || s.inTrades[0].IsOpen() {
+		t.Errorf("In got %+v, want the trade that Out just closed", s.inTrades)
+	}
+
+	// As if the answer of the first exit got lost: the run still has the trade
+	// open. Its saved exit stays, and the run gets it.
+	r.trades[0].ExitedAt = nil
+	m.exit(r, strategy.Signal{InstrumentID: instrumentID, Side: strategy.Long, Reason: "again"}, later.Add(time.Second), log)
+	if got := r.trades[0]; got.ExitedAt == nil || !got.ExitedAt.Equal(later) || *got.ExitReason != "test exit" {
+		t.Errorf("trade after exiting it twice = %+v, want the first exit", got)
+	}
+
+	if _, err := queries.StopStrategyRun(ctx, run.ID); err != nil {
+		t.Fatalf("stop the run: %v", err)
+	}
+	m.callStrategy(r, later.Add(time.Second), log)
+	if len(r.trades) != 2 || r.trades[1].ExitedAt != nil {
+		t.Errorf("trades after the stop = %+v, want the open one unchanged", r.trades)
+	}
+
+	r.trades = nil
+	if _, err := tx.Exec(ctx, `UPDATE strategy_run_trades SET exited_at = $2 WHERE strategy_run_id = $1`, run.ID, later); err != nil {
+		t.Fatalf("close the trades: %v", err)
+	}
+	m.callStrategy(r, later.Add(2*time.Second), log)
+	if len(r.trades) != 0 {
+		t.Errorf("a stopped run opened %+v", r.trades)
 	}
 }

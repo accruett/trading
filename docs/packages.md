@@ -119,7 +119,7 @@ feature may use: `config`, `crypt`, `db`, `httpserver`, `logger`, `messaging`, `
 | **strategy** | |
 | `strategy/backtest` | Serves the API for backtests: it lists the strategies one can use, saves a backtest's settings (strategy, params, instruments and days) and runs it, which replays the stored 1m candles to the strategy minute by minute and saves its trades. |
 | `strategy/catalog` | Lists the strategies a user can pick. |
-| `strategy/collection/macross` | The sample strategy: it enters when a fast simple moving average crosses a slow one and exits on the opposite cross. |
+| `strategy/collection/macross` | The sample strategy: it enters when a fast simple moving average crosses a slow one and exits when it is on the other side again. |
 | `strategy/indicator` | Computes technical indicators from candles. |
 | `strategy/runs` | Serves the API for strategy runs, a strategy with its settings that trades live market data on paper or with real orders, and keeps the active ones going in engine. |
 | **system** | |

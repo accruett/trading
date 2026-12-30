@@ -2,7 +2,7 @@
 
 **Trigger:** running a [backtest](backtest.md) or an active [run](runs.md). **Runs in:** trader, which also
 lists the strategies and checks their params. Engine builds the strategies of
-the active runs and calls `In` every second, taking its signals as paper trades.
+the active runs and calls `In` and `Out` every second, opening and closing paper trades by their signals.
 
 Package `strategy` defines what a strategy is and what it can say. A strategy
 says only when to enter and when to exit an instrument: a `Signal` with an
@@ -55,8 +55,9 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
    slow one in `Params.Direction` on the newest closed candle, with a stop
    `Params.StopPercent` away from the newest close, a forming candle's too. It leaves out a cross that one of
    its trades, open or closed, already came from (`entered`). `Out` returns an `Exit`
-   signal for each open trade whose instrument crossed the other way. Both use `crossed`, which finds a cross only in
-   the minute a candle of the run's timeframe closes (`candle.ClosesAt`). It reads
+   signal for each open trade whose instrument's fast SMA is on the wrong side of the
+   slow one on the newest closed candle, on every call. `crossed` finds the cross for `In`, only in
+   the minute a candle of the run's timeframe closes (`candle.ClosesAt`). Both use `smas`, which reads
    `max(Fast, Slow)+2` candles from the cache in one call and skips a forming
    newest one.
 
@@ -64,13 +65,12 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
 
 - The stop of `macross` is measured from the close at the signal, not from the price
   the entry fills at, and is not rounded to the tick size. It takes whole percents only.
-- Within the minute the candle closes, `Out` returns the same cross on every call, and
-  `In` does until a trade comes from it.
+- Within the minute the candle closes, `In` returns the same cross on every call until
+  a trade comes from it.
 - Called in the first 2 seconds after a close, `macross` may act on a candle that late
   ticks still change, as marketd closes it only then.
-- `In` and `Out` give a cross only in that minute. A caller that misses it gets
-  no signal until the next cross.
+- `In` gives a cross only in that minute. A caller that misses it gets
+  no entry until the next cross.
 - An instrument without a trade for a whole candle keeps its last closed candle as
-  the newest, so an old cross is given again at the next close, by `In` only if no
+  the newest, so `In` gives an old cross again at the next close if no
   trade came from it.
-- Only a backtest calls `Out`: engine calls only `In`, so its trades stay open.

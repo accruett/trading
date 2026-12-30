@@ -3,7 +3,7 @@
 **Trigger:** the Strategy runs pages: `GET`, `POST /api/v1/strategy-runs`,
 `GET /api/v1/strategy-runs/:id`, `POST /api/v1/strategy-runs/:id/stop`.
 **Runs in:** trader, which saves the runs, and engine, which keeps a goroutine going
-for each active one and takes its strategy's entry signals as paper trades. It does not close them yet.
+for each active one and opens and closes paper trades by its strategy's signals.
 
 A strategy run is a strategy name, its params, instruments from the
 [universe](../market/universe.md) (stocks only), an amount per trade, a slippage
@@ -50,6 +50,14 @@ A run has at most one open trade per instrument. A unique index in Postgres
 makes sure of it, also after a restart; a signal for an instrument with an open
 trade is ignored without a log line.
 
+An exit signal closes the instrument's open trade on that side, at a price worked out
+the same way, in the last 15 minutes too. Without a recent price it is refused, with the
+reason in the log, and the trade stays open until the strategy gives the signal again.
+Each second the exits go before the entries, so one call can close a trade and open the next.
+
+Stopping a run leaves its open trades as they are: no trade of a stopped run opens or
+closes, which the queries check, so it holds from the moment of the stop.
+
 The run keeps its open trades and those closed today in memory and passes them to the
 strategy on each call. It loads them from Postgres when it starts, so they survive a
 restart of engine; if that fails, the run ends and the `strategy-runs` job starts it again.
@@ -70,8 +78,9 @@ restart of engine; if that fails, the run ends and the `strategy-runs` job start
 4. `serve()` → `runs.Manager.Start` for each loaded run; `scheduleJobs()` →
    `runs.Schedule` starts the later ones, which it loads with `LoadActive` too.
    `Manager.run` loads the run's trades (`ListCurrentStrategyRunTrades`) and is its loop:
-   `beat` is its heartbeat, `callStrategy` calls `In` every second during market hours,
-   and `enter` takes each signal and adds the trade it opens to the run's. The strategy
+   `beat` is its heartbeat, `callStrategy` calls `Out`, then `In`, every second during market hours.
+   `exit` closes a trade (`CloseStrategyRunTrade`), and `enter` opens one
+   (`CreateStrategyRunTrade`) and adds it to the run's. The strategy
    decides whether to act on a call. On shutdown `Manager.Stop` ends every run and waits
    for it.
 5. UI `pages/strategy-runs`: the list, polled for the status, with Stop and Duplicate;
@@ -86,19 +95,18 @@ Reads `instruments` and `universe_instruments`.
 
 ## Gaps
 
-- Trades never close: engine does not call `Out`, check stops or square off shorts yet.
-- A stopped run keeps its open trades, and may open one more in the up to 15 seconds until
-  engine notices the stop.
-- If Postgres saves a trade but its answer is lost, the strategy is not given that trade
-  until the run starts again.
+- Engine does not check stops or square off shorts yet, so a trade closes only on an exit signal
+  and a short can stay open overnight.
+- If Postgres saves a new trade but its answer is lost, the strategy is not given that trade
+  until the run loads its trades again, normally when it starts.
 - The trades are only in the table and the log: no API or page shows them.
-- A refused entry is logged again on every call that returns its signal, so up to every
+- A refused entry or exit is logged again on every call that returns its signal, so up to every
   second.
 - A run created while engine is up starts without stored candles in the cache, and the
   morning refresh drops the live ones its strategy gathered, as it reloads only for the runs
   active when engine started. So it may never give a signal until engine is restarted.
 - The last call is just before the close, so a strategy that acts when a candle closes does
-  not act on the session's last one: `macross` gives no signal on 1d candles.
+  not act on the session's last one: `macross` never enters on 1d candles.
 - A run whose strategy panics on every call shows as running, as each new start writes a
   heartbeat first; only the log shows the panics.
 - One active run whose strategy cannot be built keeps the `strategy-runs` job from starting

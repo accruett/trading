@@ -3,6 +3,7 @@ package runs
 import (
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,20 +18,27 @@ import (
 // trade at: its own minute and the next one, in which no trade may have come yet.
 const maxPriceAge = 2 * time.Minute
 
-// paperEntry returns the trade that signal opens in run at now, filled at the
-// close of last, the instrument's newest 1m candle, plus slippage. An error
-// says why the trade is refused.
+// paperPrice is what a paper order of run fills at now: the close of last, the
+// instrument's newest 1m candle, plus slippage. It fails when last is too old.
+func paperPrice(run db.StrategyRun, last candle.Candle, buy bool, now time.Time) (int64, error) {
+	if last.ClosePaise <= 0 || now.Sub(last.StartAt) >= maxPriceAge {
+		return 0, errors.New("no recent price")
+	}
+	return strategy.FillPaise(last.ClosePaise, *run.SlippageBps, buy), nil
+}
+
+// paperEntry returns the trade that signal opens in run at now, filled at
+// paperPrice. An error says why the trade is refused.
 func paperEntry(run db.StrategyRun, signal strategy.Signal, last candle.Candle, session calendar.Session, now time.Time) (db.CreateStrategyRunTradeParams, error) {
 	var trade db.CreateStrategyRunTradeParams
 
 	if !now.Before(session.CloseAt.Add(-strategy.SquareOffBefore)) {
 		return trade, errors.New("too close to the market close")
 	}
-	if last.ClosePaise <= 0 || now.Sub(last.StartAt) >= maxPriceAge {
-		return trade, errors.New("no recent price")
+	price, err := paperPrice(run, last, signal.Side == strategy.Long, now)
+	if err != nil {
+		return trade, err
 	}
-
-	price := strategy.FillPaise(last.ClosePaise, *run.SlippageBps, signal.Side == strategy.Long)
 	quantity := run.AmountPerTradePaise / price
 	if quantity == 0 {
 		return trade, errors.New("amount per trade does not buy one share")
@@ -51,14 +59,9 @@ func paperEntry(run db.StrategyRun, signal strategy.Signal, last candle.Candle, 
 }
 
 // enter takes signal as a paper trade of r and adds it to r's trades, unless
-// it is refused or the instrument already has an open trade.
+// it is refused, the run is stopped or the instrument already has an open trade.
 func (m *Manager) enter(r *ActiveRun, signal strategy.Signal, session calendar.Session, now time.Time, log *slog.Logger) {
-	var last candle.Candle
-	if candles := m.cache.Last(candle.TF1m, signal.InstrumentID, 1); len(candles) > 0 {
-		last = candles[0]
-	}
-
-	entry, err := paperEntry(r.Row, signal, last, session, now)
+	entry, err := paperEntry(r.Row, signal, m.lastCandle(signal.InstrumentID), session, now)
 	if err != nil {
 		log.Info("entry refused", "err", err)
 		return
@@ -66,7 +69,7 @@ func (m *Manager) enter(r *ActiveRun, signal strategy.Signal, session calendar.S
 
 	trade, err := m.queries.CreateStrategyRunTrade(m.ctx, entry)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return // the instrument already has an open trade
+		return // the run is stopped, or the instrument already has an open trade
 	}
 	if err != nil {
 		log.Error("save entry failed", "err", err)
@@ -77,6 +80,70 @@ func (m *Manager) enter(r *ActiveRun, signal strategy.Signal, session calendar.S
 
 	log.Info("trade opened", "trade_id", trade.ID, "side", trade.Side, "quantity", trade.Quantity,
 		"price_paise", trade.EntryPricePaise, "stop_paise", trade.StopPaise, "reason", trade.EntryReason)
+}
+
+// exit closes the open trade of r that signal names. If it cannot, the trade
+// stays open, and closes when the strategy gives the signal again.
+func (m *Manager) exit(r *ActiveRun, signal strategy.Signal, now time.Time, log *slog.Logger) {
+	i := slices.IndexFunc(r.trades, func(t db.StrategyRunTrade) bool {
+		return t.ExitedAt == nil && t.InstrumentID == signal.InstrumentID && t.Side == string(signal.Side)
+	})
+	if i < 0 {
+		return // no open trade on that side
+	}
+
+	// Closing a short is a buy.
+	price, err := paperPrice(r.Row, m.lastCandle(signal.InstrumentID), signal.Side == strategy.Short, now)
+	if err != nil {
+		log.Info("exit refused", "err", err)
+		return
+	}
+
+	trade, err := m.queries.CloseStrategyRunTrade(m.ctx, db.CloseStrategyRunTradeParams{
+		ID:             r.trades[i].ID,
+		ExitedAt:       now, // a paper order fills at once
+		ExitPricePaise: price,
+		ExitReason:     signal.Reason,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// The run is stopped, or an earlier exit was saved but its answer got lost.
+		if err := m.loadTrades(r, now); err != nil {
+			log.Error("load trades failed", "err", err)
+		}
+		return
+	}
+	if err != nil {
+		log.Error("save exit failed", "err", err)
+		return
+	}
+
+	r.trades[i] = trade
+
+	log.Info("trade closed", "trade_id", trade.ID, "side", trade.Side, "quantity", trade.Quantity,
+		"price_paise", price, "reason", signal.Reason)
+}
+
+// loadTrades replaces r's trades with the saved ones: the open ones and those
+// closed on now's day.
+func (m *Manager) loadTrades(r *ActiveRun, now time.Time) error {
+	trades, err := m.queries.ListCurrentStrategyRunTrades(m.ctx, db.ListCurrentStrategyRunTradesParams{
+		StrategyRunID: r.Row.ID,
+		ClosedSince:   calendar.DayStart(now),
+	})
+	if err != nil {
+		return err
+	}
+	r.trades = trades
+	return nil
+}
+
+// lastCandle returns the instrument's newest 1m candle, a zero one if the
+// cache has none.
+func (m *Manager) lastCandle(instrumentID int64) candle.Candle {
+	if candles := m.cache.Last(candle.TF1m, instrumentID, 1); len(candles) > 0 {
+		return candles[0]
+	}
+	return candle.Candle{}
 }
 
 // strategyTrades returns rows as a strategy sees them.

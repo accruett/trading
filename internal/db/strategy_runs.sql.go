@@ -23,6 +23,50 @@ func (q *Queries) BeatStrategyRun(ctx context.Context, id int64) (int64, error) 
 	return result.RowsAffected(), nil
 }
 
+const closeStrategyRunTrade = `-- name: CloseStrategyRunTrade :one
+UPDATE strategy_run_trades t
+SET exited_at = $1::timestamptz, exit_price_paise = $2::bigint,
+  exit_reason = $3::text
+FROM strategy_runs r
+WHERE t.id = $4 AND t.exited_at IS NULL AND r.id = t.strategy_run_id AND r.stopped_at IS NULL
+RETURNING t.id, t.strategy_run_id, t.instrument_id, t.side, t.quantity, t.signal_at, t.entered_at, t.entry_price_paise, t.entry_reason, t.stop_paise, t.exited_at, t.exit_price_paise, t.exit_reason
+`
+
+type CloseStrategyRunTradeParams struct {
+	ExitedAt       time.Time
+	ExitPricePaise int64
+	ExitReason     string
+	ID             int64
+}
+
+// Closes a trade. No row comes back if it is closed already, or its run is
+// stopped: the open trades of a stopped run stay open.
+func (q *Queries) CloseStrategyRunTrade(ctx context.Context, arg CloseStrategyRunTradeParams) (StrategyRunTrade, error) {
+	row := q.db.QueryRow(ctx, closeStrategyRunTrade,
+		arg.ExitedAt,
+		arg.ExitPricePaise,
+		arg.ExitReason,
+		arg.ID,
+	)
+	var i StrategyRunTrade
+	err := row.Scan(
+		&i.ID,
+		&i.StrategyRunID,
+		&i.InstrumentID,
+		&i.Side,
+		&i.Quantity,
+		&i.SignalAt,
+		&i.EnteredAt,
+		&i.EntryPricePaise,
+		&i.EntryReason,
+		&i.StopPaise,
+		&i.ExitedAt,
+		&i.ExitPricePaise,
+		&i.ExitReason,
+	)
+	return i, err
+}
+
 const createStrategyRun = `-- name: CreateStrategyRun :one
 INSERT INTO strategy_runs (strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -66,13 +110,15 @@ func (q *Queries) CreateStrategyRun(ctx context.Context, arg CreateStrategyRunPa
 const createStrategyRunTrade = `-- name: CreateStrategyRunTrade :one
 INSERT INTO strategy_run_trades (strategy_run_id, instrument_id, side, quantity, signal_at,
   entered_at, entry_price_paise, entry_reason, stop_paise)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+SELECT r.id, $1::bigint, $2::text, $3::bigint, $4::timestamptz,
+  $5::timestamptz, $6::bigint, $7::text, $8::bigint
+FROM strategy_runs r
+WHERE r.id = $9 AND r.stopped_at IS NULL
 ON CONFLICT (strategy_run_id, instrument_id) WHERE exited_at IS NULL DO NOTHING
 RETURNING id, strategy_run_id, instrument_id, side, quantity, signal_at, entered_at, entry_price_paise, entry_reason, stop_paise, exited_at, exit_price_paise, exit_reason
 `
 
 type CreateStrategyRunTradeParams struct {
-	StrategyRunID   int64
 	InstrumentID    int64
 	Side            string
 	Quantity        int64
@@ -81,12 +127,13 @@ type CreateStrategyRunTradeParams struct {
 	EntryPricePaise int64
 	EntryReason     string
 	StopPaise       int64
+	StrategyRunID   int64
 }
 
-// Opens a trade. No row comes back if the run already has an open one for the instrument.
+// Opens a trade. No row comes back if the run is stopped, or already has an
+// open one for the instrument.
 func (q *Queries) CreateStrategyRunTrade(ctx context.Context, arg CreateStrategyRunTradeParams) (StrategyRunTrade, error) {
 	row := q.db.QueryRow(ctx, createStrategyRunTrade,
-		arg.StrategyRunID,
 		arg.InstrumentID,
 		arg.Side,
 		arg.Quantity,
@@ -95,6 +142,7 @@ func (q *Queries) CreateStrategyRunTrade(ctx context.Context, arg CreateStrategy
 		arg.EntryPricePaise,
 		arg.EntryReason,
 		arg.StopPaise,
+		arg.StrategyRunID,
 	)
 	var i StrategyRunTrade
 	err := row.Scan(

@@ -23,12 +23,26 @@ UPDATE strategy_runs SET stopped_at = now() WHERE id = $1 AND stopped_at IS NULL
 UPDATE strategy_runs SET last_heartbeat_at = now() WHERE id = $1 AND stopped_at IS NULL;
 
 -- name: CreateStrategyRunTrade :one
--- Opens a trade. No row comes back if the run already has an open one for the instrument.
+-- Opens a trade. No row comes back if the run is stopped, or already has an
+-- open one for the instrument.
 INSERT INTO strategy_run_trades (strategy_run_id, instrument_id, side, quantity, signal_at,
   entered_at, entry_price_paise, entry_reason, stop_paise)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+SELECT r.id, @instrument_id::bigint, @side::text, @quantity::bigint, @signal_at::timestamptz,
+  @entered_at::timestamptz, @entry_price_paise::bigint, @entry_reason::text, @stop_paise::bigint
+FROM strategy_runs r
+WHERE r.id = @strategy_run_id AND r.stopped_at IS NULL
 ON CONFLICT (strategy_run_id, instrument_id) WHERE exited_at IS NULL DO NOTHING
 RETURNING *;
+
+-- name: CloseStrategyRunTrade :one
+-- Closes a trade. No row comes back if it is closed already, or its run is
+-- stopped: the open trades of a stopped run stay open.
+UPDATE strategy_run_trades t
+SET exited_at = @exited_at::timestamptz, exit_price_paise = @exit_price_paise::bigint,
+  exit_reason = @exit_reason::text
+FROM strategy_runs r
+WHERE t.id = @id AND t.exited_at IS NULL AND r.id = t.strategy_run_id AND r.stopped_at IS NULL
+RETURNING t.*;
 
 -- name: ListCurrentStrategyRunTrades :many
 -- The trades a run's strategy gets to see, oldest first: the open ones, and

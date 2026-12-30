@@ -1,5 +1,5 @@
 // Package macross is the sample strategy: it enters when a fast simple moving
-// average crosses a slow one and exits on the opposite cross.
+// average crosses a slow one and exits when it is on the other side again.
 package macross
 
 import (

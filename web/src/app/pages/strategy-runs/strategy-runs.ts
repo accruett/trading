@@ -108,7 +108,7 @@ export class StrategyRuns {
     this.feedback
       .confirm({
         title: `Stop run ${id}?`,
-        text: 'A stopped run cannot be started again. Duplicate it to run the same settings.',
+        text: 'Its open trades stay open. A stopped run cannot be started again; duplicate it to run the same settings.',
         action: 'Stop',
         danger: true,
       })
