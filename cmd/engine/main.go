@@ -129,7 +129,7 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 
 	// 5. Strategy runs: one goroutine each. The strategy-runs job starts the ones
 	// created later. Stop runs after the scheduler's, so that job is done by then.
-	runManager := runs.NewManager(queries, log.With("component", "strategy-runs"))
+	runManager := runs.NewManager(queries, candlesCache, log.With("component", "strategy-runs"))
 	defer runManager.Stop()
 	for _, r := range activeRuns {
 		runManager.Start(r)

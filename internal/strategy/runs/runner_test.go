@@ -40,7 +40,7 @@ func TestStatus(t *testing.T) {
 // TestRunPanic: a panic ends only its own run, which can then start again.
 // The nil queries make the first heartbeat panic.
 func TestRunPanic(t *testing.T) {
-	m := NewManager(nil, slog.New(slog.DiscardHandler))
+	m := NewManager(nil, candle.NewCache(), slog.New(slog.DiscardHandler))
 	defer m.Stop()
 
 	m.Start(ActiveRun{Row: db.StrategyRun{ID: 1}})
@@ -62,7 +62,8 @@ func (*signalStrategy) GetBackdatedCandleCount() map[candle.TimeFrame]int { retu
 
 // TestCallStrategy: the strategy is called with the exact time, mid-minute
 // too, from the open until just before the close and only on trading days;
-// its signals are logged.
+// its signals are taken as entries. The empty cache has no price, so each is
+// refused before it reaches the nil queries.
 func TestCallStrategy(t *testing.T) {
 	at := func(day, hour, minute, sec int) time.Time {
 		return time.Date(2026, 12, day, hour, minute, sec, 0, config.IST)
@@ -84,7 +85,9 @@ func TestCallStrategy(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := &signalStrategy{}
 			var logged bytes.Buffer
-			callStrategy(ActiveRun{Strategy: s}, tt.now, slog.New(slog.NewTextHandler(&logged, nil)))
+			m := NewManager(nil, candle.NewCache(), slog.New(slog.DiscardHandler))
+			defer m.Stop()
+			m.callStrategy(ActiveRun{Strategy: s}, tt.now, slog.New(slog.NewTextHandler(&logged, nil)))
 
 			if !tt.want {
 				if len(s.calls) != 0 || logged.Len() != 0 {
@@ -95,10 +98,8 @@ func TestCallStrategy(t *testing.T) {
 			if len(s.calls) != 1 || !s.calls[0].Equal(tt.now) {
 				t.Errorf("calls = %v, want one at %v", s.calls, tt.now)
 			}
-			for _, want := range []string{"entry signal", "instrument_id=7", "side=long", "stop_paise=9800", `reason="test entry"`} {
-				if !strings.Contains(logged.String(), want) {
-					t.Errorf("log = %q, want %s in it", logged.String(), want)
-				}
+			if !strings.Contains(logged.String(), "entry refused") || !strings.Contains(logged.String(), "instrument_id=7") {
+				t.Errorf("log = %q, want the entry of instrument 7 refused", logged.String())
 			}
 		})
 	}

@@ -75,6 +75,8 @@ erDiagram
   instruments ||--o{ candle_syncs : "one per timeframe"
   instruments ||--o{ backtest_trades : "traded in"
   backtests ||--o{ backtest_trades : "last run's"
+  instruments ||--o{ strategy_run_trades : "traded in"
+  strategy_runs ||--o{ strategy_run_trades : "made"
   users ||--o{ ai_conversations : "asked"
   ai_conversations ||--o{ ai_messages : "in seq order"
 ```
@@ -96,6 +98,7 @@ erDiagram
 | `backtests` | backtests set up by the user: strategy name, params, instruments, dates, amount per trade and slippage; changing one deletes its trades | `00015` |
 | `backtest_trades` | the trades of each backtest's last finished run, one row from entry to exit; still open at the end: no exit | `00016` |
 | `strategy_runs` | paper and live runs of a strategy: name, mode, params, instruments, amount per trade and slippage, when each was stopped and its last heartbeat from engine; settings never change | `00017` |
+| `strategy_run_trades` | the trades of each strategy run, one row from entry to exit, with the signal's time and stop; no exit while open, at most one open per run and instrument | `00018` |
 
 ## NATS subjects and streams
 

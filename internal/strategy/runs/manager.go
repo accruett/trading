@@ -6,11 +6,13 @@ import (
 	"sync"
 
 	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/candle"
 )
 
 // Manager keeps one goroutine per active strategy run.
 type Manager struct {
 	queries *db.Queries
+	cache   *candle.Cache // gives paper trades their prices
 	log     *slog.Logger
 	ctx     context.Context // ends every run's goroutine
 	cancel  context.CancelFunc
@@ -19,10 +21,11 @@ type Manager struct {
 	running map[int64]bool // by run id
 }
 
-// NewManager returns a Manager with no runs. The caller defers its Stop.
-func NewManager(queries *db.Queries, log *slog.Logger) *Manager {
+// NewManager returns a Manager with no runs, whose paper trades fill at the
+// prices in cache. The caller defers its Stop.
+func NewManager(queries *db.Queries, cache *candle.Cache, log *slog.Logger) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Manager{queries: queries, log: log, ctx: ctx, cancel: cancel, running: make(map[int64]bool)}
+	return &Manager{queries: queries, cache: cache, log: log, ctx: ctx, cancel: cancel, running: make(map[int64]bool)}
 }
 
 // Start starts r's goroutine, unless it is already running.

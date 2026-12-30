@@ -26,11 +26,6 @@ import (
 // sends its text to the page.
 var errCannotRun = errors.New("this backtest cannot run")
 
-// squareOffBefore is how long before the close open shorts are bought back and
-// new trades stop: 15:15 on a normal day. A cash short must end the same day,
-// and Zerodha closes the ones still open at 15:25.
-const squareOffBefore = 15 * time.Minute
-
 // trade is one position of a run, from its entry to its exit. A trade still
 // open when the run ends has a zero exitAt.
 type trade struct {
@@ -41,20 +36,6 @@ type trade struct {
 	exit            strategy.Signal
 	exitAt          time.Time
 	exitPricePaise  int64
-}
-
-// fillPaise is the price an order really gets when the market is at
-// pricePaise: worse by slippageBps, rounded up to a whole paisa. A buy pays
-// more, a sell gets less.
-func fillPaise(pricePaise, slippageBps int64, buy bool) int64 {
-	// 10000 basis points are 100%, so the slippage is price * bps / 10000. Go drops
-	// the fraction when it divides; adding 9999 first rounds up instead.
-	// Example: 100100 paise at 5 bps is 50.05, so (500500 + 9999) / 10000 = 51.
-	slippage := (pricePaise*slippageBps + 9999) / 10000
-	if buy {
-		return pricePaise + slippage
-	}
-	return max(1, pricePaise-slippage) // never free
 }
 
 // stopHit reports whether the 1m candle row reached t's stop: a long's when
@@ -155,7 +136,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 			return fmt.Errorf("%w: %w", errCannotRun, err)
 		}
 
-		squareOffAt := session.CloseAt.Add(-squareOffBefore)
+		squareOffAt := session.CloseAt.Add(-strategy.SquareOffBefore)
 		lastPrice := make(map[int64]int64) // newest 1m close of the day, by instrument
 
 		// Go through the session minute by minute, as it happened live.
@@ -177,7 +158,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 				// the next. Closing a short is a buy.
 				if signal, ok := exiting[row.InstrumentID]; ok {
 					t := open[row.InstrumentID]
-					t.exit, t.exitAt, t.exitPricePaise = signal, row.StartAt, fillPaise(row.OpenPaise, b.SlippageBps, t.entry.Side == strategy.Short)
+					t.exit, t.exitAt, t.exitPricePaise = signal, row.StartAt, strategy.FillPaise(row.OpenPaise, b.SlippageBps, t.entry.Side == strategy.Short)
 					delete(open, row.InstrumentID)
 					delete(exiting, row.InstrumentID)
 				}
@@ -186,7 +167,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 				// many shares as the amount buys. Skip it if that is not even one.
 				if signal, ok := entering[row.InstrumentID]; ok {
 					delete(entering, row.InstrumentID)
-					price := fillPaise(row.OpenPaise, b.SlippageBps, signal.Side == strategy.Long)
+					price := strategy.FillPaise(row.OpenPaise, b.SlippageBps, signal.Side == strategy.Long)
 					if quantity := b.AmountPerTradePaise / price; quantity > 0 {
 						t := &trade{entry: signal, entryAt: row.StartAt, entryPricePaise: price, quantity: quantity}
 						trades = append(trades, t)
@@ -203,7 +184,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 						Side:         t.entry.Side,
 						Reason:       "stop loss",
 					}
-					t.exitAt, t.exitPricePaise = row.StartAt, fillPaise(stopFillPaise(t, row), b.SlippageBps, t.entry.Side == strategy.Short)
+					t.exitAt, t.exitPricePaise = row.StartAt, strategy.FillPaise(stopFillPaise(t, row), b.SlippageBps, t.entry.Side == strategy.Short)
 					delete(open, row.InstrumentID)
 				}
 
@@ -226,7 +207,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 						continue
 					}
 					t.exit = strategy.Signal{InstrumentID: id, Action: strategy.Exit, Side: strategy.Short, Reason: "square-off"}
-					t.exitAt, t.exitPricePaise = now, fillPaise(lastPrice[id], b.SlippageBps, true)
+					t.exitAt, t.exitPricePaise = now, strategy.FillPaise(lastPrice[id], b.SlippageBps, true)
 					delete(open, id)
 					delete(exiting, id)
 				}

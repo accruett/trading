@@ -1,0 +1,75 @@
+package runs
+
+import (
+	"testing"
+	"time"
+
+	"github.com/accruett/trading/internal/config"
+	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/calendar"
+	"github.com/accruett/trading/internal/market/candle"
+	"github.com/accruett/trading/internal/strategy"
+)
+
+// TestPaperEntry: a trade fills at the newest price plus slippage, for as many
+// whole shares as the amount buys, and is refused late in the day, without a
+// recent price, or when the amount does not buy one share.
+func TestPaperEntry(t *testing.T) {
+	at := func(hour, minute, sec int) time.Time {
+		return time.Date(2026, 12, 30, hour, minute, sec, 0, config.IST)
+	}
+	session, ok := calendar.SessionOn(at(12, 0, 0))
+	if !ok {
+		t.Fatal("no session on the test day")
+	}
+	last := func(startAt time.Time, closePaise int64) candle.Candle {
+		return candle.Candle{InstrumentID: 7, StartAt: startAt, ClosePaise: closePaise}
+	}
+	tests := []struct {
+		name         string
+		side         strategy.Side
+		amountPaise  int64
+		last         candle.Candle
+		now          time.Time
+		wantPrice    int64
+		wantQuantity int64
+		wantErr      string
+	}{
+		{"long pays more", strategy.Long, 1000000, last(at(10, 5, 0), 100000), at(10, 5, 1), 100050, 9, ""},
+		{"short gets less", strategy.Short, 1000000, last(at(10, 5, 0), 100000), at(10, 5, 1), 99950, 10, ""},
+		{"exactly one share", strategy.Long, 100050, last(at(10, 5, 0), 100000), at(10, 5, 1), 100050, 1, ""},
+		{"one paisa short of a share", strategy.Long, 100049, last(at(10, 5, 0), 100000), at(10, 5, 1), 0, 0, "amount per trade does not buy one share"},
+		{"price of the previous minute", strategy.Long, 1000000, last(at(10, 4, 0), 100000), at(10, 5, 59), 100050, 9, ""},
+		{"price too old", strategy.Long, 1000000, last(at(10, 4, 0), 100000), at(10, 6, 0), 0, 0, "no recent price"},
+		{"no candle at all", strategy.Long, 1000000, candle.Candle{}, at(10, 5, 1), 0, 0, "no recent price"},
+		{"candle without a price", strategy.Long, 1000000, last(at(10, 5, 0), 0), at(10, 5, 1), 0, 0, "no recent price"},
+		{"last second for an entry", strategy.Long, 1000000, last(at(15, 14, 0), 100000), at(15, 14, 59), 100050, 9, ""},
+		{"square-off time", strategy.Long, 1000000, last(at(15, 15, 0), 100000), at(15, 15, 0), 0, 0, "too close to the market close"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			slippageBps := int64(5)
+			run := db.StrategyRun{ID: 3, AmountPerTradePaise: tt.amountPaise, SlippageBps: &slippageBps}
+			signal := strategy.Signal{InstrumentID: 7, Action: strategy.Enter, Side: tt.side, StopPaise: 98000, Reason: "test entry"}
+
+			got, err := paperEntry(run, signal, tt.last, session, tt.now)
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr {
+					t.Errorf("error = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("error = %v, want none", err)
+			}
+			want := db.CreateStrategyRunTradeParams{
+				StrategyRunID: 3, InstrumentID: 7, Side: string(tt.side), Quantity: tt.wantQuantity,
+				SignalAt: tt.now, EnteredAt: tt.now, EntryPricePaise: tt.wantPrice,
+				EntryReason: "test entry", StopPaise: 98000,
+			}
+			if got != want {
+				t.Errorf("trade = %+v, want %+v", got, want)
+			}
+		})
+	}
+}

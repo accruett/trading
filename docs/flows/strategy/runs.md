@@ -3,7 +3,7 @@
 **Trigger:** the Strategy runs pages: `GET`, `POST /api/v1/strategy-runs`,
 `GET /api/v1/strategy-runs/:id`, `POST /api/v1/strategy-runs/:id/stop`.
 **Runs in:** trader, which saves the runs, and engine, which keeps a goroutine going
-for each active one and logs its strategy's entry signals, but does not trade them yet.
+for each active one and takes its strategy's entry signals as paper trades. It does not close them yet.
 
 A strategy run is a strategy name, its params, instruments from the
 [universe](../market/universe.md) (stocks only), an amount per trade, a slippage
@@ -35,6 +35,21 @@ The `strategy-runs` job looks for active runs without a goroutine every 15 secon
 and starts them: new runs, and runs whose goroutine panicked. A panic is logged
 and ends only its own run.
 
+## Paper trades
+
+An entry signal opens a trade at once, at the close of the instrument's newest 1m
+candle in engine's cache, made worse by the run's slippage, for as many whole
+shares as the amount per trade buys. The trade keeps the time of the signal and
+its stop. An entry is refused, with the reason in the log:
+
+- in the last 15 minutes of the session, as in a [backtest](backtest.md)
+- when the newest 1m candle started 2 minutes ago or more, or there is none
+- when the amount does not buy one share
+
+A run has at most one open trade per instrument. A unique index in Postgres
+makes sure of it, also after a restart; a signal for an instrument with an open
+trade is ignored without a log line.
+
 ## Code path
 
 1. `cmd/trader`: `registerRoutes()` → `runs.RegisterRoutes`, with the same
@@ -51,7 +66,9 @@ and ends only its own run.
 4. `serve()` → `runs.Manager.Start` for each loaded run; `scheduleJobs()` →
    `runs.Schedule` starts the later ones, which it loads with `LoadActive` too.
    `Manager.run` is the loop of one run: `beat` is its heartbeat, `callStrategy` calls
-   `In` every second during market hours. The strategy decides whether to act on a call. On shutdown `Manager.Stop` ends every run and waits for it.
+   `In` every second during market hours, and `enter` takes each signal. The strategy
+   decides whether to act on a call. On shutdown `Manager.Stop` ends every run and waits
+   for it.
 5. UI `pages/strategy-runs`: the list, polled for the status, with Stop and Duplicate;
    `strategy-run-form` creates a run. Both take the strategies and their fields
    from `GET /api/v1/strategies`.
@@ -59,12 +76,17 @@ and ends only its own run.
 ## Data
 
 Reads and writes `strategy_runs`; an active run is a row without `stopped_at`.
+Writes `strategy_run_trades`; an open trade is a row without `exited_at`.
 Reads `instruments` and `universe_instruments`.
 
 ## Gaps
 
-- Entry signals are only logged, once for every call that returns them, so runs make no
-  trades. Engine does not call `Out` yet.
+- Trades never close: engine does not call `Out`, check stops or square off shorts yet.
+- A stopped run keeps its open trades, and may open one more in the up to 15 seconds until
+  engine notices the stop.
+- The trades are only in the table and the log: no API or page shows them.
+- A refused entry is logged again on every call that returns its signal, so up to every
+  second.
 - A run created while engine is up starts without stored candles in the cache, and the
   morning refresh drops the live ones its strategy gathered, as it reloads only for the runs
   active when engine started. So it may never give a signal until engine is restarted.

@@ -35,6 +35,9 @@ func TestLoadActive(t *testing.T) {
 		t.Fatalf("Begin: %v", err)
 	}
 	t.Cleanup(func() { _ = tx.Rollback(ctx) })
+	if _, err := tx.Exec(ctx, `DELETE FROM strategy_run_trades`); err != nil {
+		t.Fatalf("hide the existing trades: %v", err)
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM strategy_runs`); err != nil {
 		t.Fatalf("hide the existing runs: %v", err)
 	}

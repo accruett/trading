@@ -32,7 +32,7 @@ How each feature works: [flows/](flows/README.md).
 |---|---|---|
 | `natsd` | NATS server with JetStream (`:4222`, health `:8222`). No app logic. | Rarely, outside market hours: a restart drops every client for a moment (they reconnect). |
 | `marketd` | All market data: broker ticker, instruments, candles. The only binary that creates JetStream streams, so it needs natsd up to boot. | Outside market hours, so a trader deploy never interrupts the feed. |
-| `engine` | Will run strategies, orders, risk and reconciliation. So far it keeps the live candle cache and a goroutine for each active strategy run, which logs its entry signals. Needs natsd and the `SNAPSHOT` stream. | Outside market hours. |
+| `engine` | Will run strategies, orders, risk and reconciliation. So far it keeps the live candle cache and a goroutine for each active strategy run, which opens paper trades on its entry signals. Needs natsd and the `SNAPSHOT` stream. | Outside market hours. |
 | `trader` | Everything users touch: `/api/v1`, the embedded UI, the AI layer, migrations, backtests. Starts without natsd and reconnects (`/readyz` is 503 meanwhile). | Any time, if the release has no migration. |
 | `guardian` | Planned: kill switch and emergency exits. | |
 

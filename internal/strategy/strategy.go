@@ -51,3 +51,8 @@ type Signal struct {
 	StopPaise    int64 // protective stop, required on Enter
 	Reason       string
 }
+
+// SquareOffBefore is how long before the close open shorts are bought back and
+// new trades stop: 15:15 on a normal day. A cash short must end the same day,
+// and Zerodha closes the ones still open at 15:25.
+const SquareOffBefore = 15 * time.Minute

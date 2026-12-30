@@ -21,3 +21,11 @@ UPDATE strategy_runs SET stopped_at = now() WHERE id = $1 AND stopped_at IS NULL
 -- name: BeatStrategyRun :execrows
 -- Says the run is alive. 0 rows means it was stopped, so it must end.
 UPDATE strategy_runs SET last_heartbeat_at = now() WHERE id = $1 AND stopped_at IS NULL;
+
+-- name: CreateStrategyRunTrade :one
+-- Opens a trade. No row comes back if the run already has an open one for the instrument.
+INSERT INTO strategy_run_trades (strategy_run_id, instrument_id, side, quantity, signal_at,
+  entered_at, entry_price_paise, entry_reason, stop_paise)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (strategy_run_id, instrument_id) WHERE exited_at IS NULL DO NOTHING
+RETURNING *;

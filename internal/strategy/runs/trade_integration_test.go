@@ -1,0 +1,111 @@
+//go:build integration
+
+package runs
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/accruett/trading/internal/config"
+	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/calendar"
+	"github.com/accruett/trading/internal/market/candle"
+	"github.com/accruett/trading/internal/strategy"
+)
+
+// TestEnter: a signal is saved as a trade, a repeated one is ignored while that
+// trade is open, and once it is closed the next signal opens another. It works
+// in a transaction that is rolled back.
+func TestEnter(t *testing.T) {
+	dbURL := os.Getenv("DB_URL")
+	if dbURL == "" {
+		t.Skip("DB_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := db.Connect(ctx, config.DB{URL: dbURL, MaxConns: 2}, "integration-test")
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("Begin: %v", err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(ctx) })
+	queries := db.New(tx)
+
+	// The test instrument uses an exchange token no real contract has.
+	var instrumentID int64
+	if err := tx.QueryRow(ctx, `INSERT INTO instruments
+		(segment, exchange_token, tradingsymbol, instrument_type, tick_size_paise, lot_size)
+		VALUES ('NSE_EQ', 900000402, 'ZZRUNTRADE', 'EQ', 5, 1) RETURNING id`).Scan(&instrumentID); err != nil {
+		t.Fatalf("insert instrument: %v", err)
+	}
+	slippageBps := int64(5)
+	run, err := queries.CreateStrategyRun(ctx, db.CreateStrategyRunParams{
+		Strategy: "macross", Mode: modePaper, Params: json.RawMessage(`{}`),
+		InstrumentIds: []int64{instrumentID}, AmountPerTradePaise: 1000000, SlippageBps: &slippageBps,
+	})
+	if err != nil {
+		t.Fatalf("create run: %v", err)
+	}
+
+	now := time.Date(2026, 12, 30, 10, 5, 1, 0, config.IST)
+	session, ok := calendar.SessionOn(now)
+	if !ok {
+		t.Fatal("no session on the test day")
+	}
+	// The older candle has another price: the newest one counts.
+	cache := candle.NewCache()
+	for i, price := range []int64{90000, 100000} {
+		cache.Set(candle.Message{TimeFrame: candle.TF1m, Candle: candle.Candle{
+			InstrumentID: instrumentID, StartAt: now.Truncate(time.Minute).Add(time.Duration(i-1) * time.Minute), ClosePaise: price,
+		}})
+	}
+	m := NewManager(queries, cache, slog.New(slog.DiscardHandler))
+	t.Cleanup(m.Stop)
+	enter := func(at time.Time) {
+		signal := strategy.Signal{InstrumentID: instrumentID, Action: strategy.Enter, Side: strategy.Long, StopPaise: 98000, Reason: "test entry"}
+		m.enter(run, signal, session, at, slog.New(slog.DiscardHandler))
+	}
+	trades := func() (n int) {
+		t.Helper()
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM strategy_run_trades WHERE strategy_run_id = $1`, run.ID).Scan(&n); err != nil {
+			t.Fatalf("count trades: %v", err)
+		}
+		return n
+	}
+
+	enter(now)
+	var side, reason string
+	var quantity, price, stop int64
+	var signalAt, enteredAt time.Time
+	var exitedAt *time.Time
+	if err := tx.QueryRow(ctx, `SELECT side, quantity, signal_at, entered_at, entry_price_paise, entry_reason, stop_paise, exited_at
+		FROM strategy_run_trades WHERE strategy_run_id = $1 AND instrument_id = $2`, run.ID, instrumentID).
+		Scan(&side, &quantity, &signalAt, &enteredAt, &price, &reason, &stop, &exitedAt); err != nil {
+		t.Fatalf("read the trade: %v", err)
+	}
+	if side != "long" || quantity != 9 || price != 100050 || reason != "test entry" || stop != 98000 ||
+		!signalAt.Equal(now) || !enteredAt.Equal(now) || exitedAt != nil {
+		t.Errorf("trade = %s %d at %d, %q, stop %d, signal %v, entered %v, exited %v",
+			side, quantity, price, reason, stop, signalAt, enteredAt, exitedAt)
+	}
+
+	enter(now.Add(time.Second))
+	if n := trades(); n != 1 {
+		t.Errorf("%d trades after a repeated signal, want 1", n)
+	}
+
+	if _, err := tx.Exec(ctx, `UPDATE strategy_run_trades SET exited_at = $2 WHERE strategy_run_id = $1`, run.ID, now.Add(2*time.Second)); err != nil {
+		t.Fatalf("close the trade: %v", err)
+	}
+	enter(now.Add(3 * time.Second))
+	if n := trades(); n != 2 {
+		t.Errorf("%d trades after the first one closed, want 2", n)
+	}
+}

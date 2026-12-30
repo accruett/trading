@@ -164,6 +164,22 @@ type StrategyRun struct {
 	CreatedAt           time.Time
 }
 
+type StrategyRunTrade struct {
+	ID              int64
+	StrategyRunID   int64
+	InstrumentID    int64
+	Side            string
+	Quantity        int64
+	SignalAt        time.Time
+	EnteredAt       time.Time
+	EntryPricePaise int64
+	EntryReason     string
+	StopPaise       int64
+	ExitedAt        *time.Time
+	ExitPricePaise  *int64
+	ExitReason      *string
+}
+
 type TickerStatus struct {
 	Instance      string
 	State         string

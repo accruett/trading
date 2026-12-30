@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 )
 
 const beatStrategyRun = `-- name: BeatStrategyRun :execrows
@@ -58,6 +59,58 @@ func (q *Queries) CreateStrategyRun(ctx context.Context, arg CreateStrategyRunPa
 		&i.StoppedAt,
 		&i.LastHeartbeatAt,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createStrategyRunTrade = `-- name: CreateStrategyRunTrade :one
+INSERT INTO strategy_run_trades (strategy_run_id, instrument_id, side, quantity, signal_at,
+  entered_at, entry_price_paise, entry_reason, stop_paise)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (strategy_run_id, instrument_id) WHERE exited_at IS NULL DO NOTHING
+RETURNING id, strategy_run_id, instrument_id, side, quantity, signal_at, entered_at, entry_price_paise, entry_reason, stop_paise, exited_at, exit_price_paise, exit_reason
+`
+
+type CreateStrategyRunTradeParams struct {
+	StrategyRunID   int64
+	InstrumentID    int64
+	Side            string
+	Quantity        int64
+	SignalAt        time.Time
+	EnteredAt       time.Time
+	EntryPricePaise int64
+	EntryReason     string
+	StopPaise       int64
+}
+
+// Opens a trade. No row comes back if the run already has an open one for the instrument.
+func (q *Queries) CreateStrategyRunTrade(ctx context.Context, arg CreateStrategyRunTradeParams) (StrategyRunTrade, error) {
+	row := q.db.QueryRow(ctx, createStrategyRunTrade,
+		arg.StrategyRunID,
+		arg.InstrumentID,
+		arg.Side,
+		arg.Quantity,
+		arg.SignalAt,
+		arg.EnteredAt,
+		arg.EntryPricePaise,
+		arg.EntryReason,
+		arg.StopPaise,
+	)
+	var i StrategyRunTrade
+	err := row.Scan(
+		&i.ID,
+		&i.StrategyRunID,
+		&i.InstrumentID,
+		&i.Side,
+		&i.Quantity,
+		&i.SignalAt,
+		&i.EnteredAt,
+		&i.EntryPricePaise,
+		&i.EntryReason,
+		&i.StopPaise,
+		&i.ExitedAt,
+		&i.ExitPricePaise,
+		&i.ExitReason,
 	)
 	return i, err
 }

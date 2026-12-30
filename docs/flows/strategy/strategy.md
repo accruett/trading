@@ -2,7 +2,7 @@
 
 **Trigger:** running a [backtest](backtest.md) or an active [run](runs.md). **Runs in:** trader, which also
 lists the strategies and checks their params. Engine builds the strategies of
-the active runs and calls `In` every second, but only logs its signals.
+the active runs and calls `In` every second, taking its signals as paper trades.
 
 Package `strategy` defines what a strategy is and what it can say. A strategy
 says only when to enter and when to exit an instrument: a `Signal` with an
@@ -66,4 +66,4 @@ fill the cache first. It depends on the params, so it is not in the `Definition`
   no signal until the next cross.
 - An instrument without a trade for a whole candle keeps its last closed candle as
   the newest, so an old cross is given again at the next close.
-- Only a backtest calls `Out` and trades the signals: engine calls `In` and logs what it returns.
+- Only a backtest calls `Out`: engine calls only `In`, so its trades stay open.

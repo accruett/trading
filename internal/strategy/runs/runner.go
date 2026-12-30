@@ -49,8 +49,9 @@ func (m *Manager) run(r ActiveRun) {
 			if !m.beat(row.ID, log) {
 				return
 			}
-		case now := <-callTicker.C:
-			callStrategy(r, now, log)
+		case <-callTicker.C:
+			// Not the ticker's own time: that is old if the loop was blocked.
+			m.callStrategy(r, time.Now(), log)
 		}
 	}
 }
@@ -67,16 +68,15 @@ func (m *Manager) beat(id int64, log *slog.Logger) bool {
 	return n > 0
 }
 
-// callStrategy asks r's strategy for entry signals at now and logs them. It
-// does nothing outside market hours.
-func callStrategy(r ActiveRun, now time.Time, log *slog.Logger) {
+// callStrategy asks r's strategy for entry signals at now and takes them as
+// trades. It does nothing outside market hours.
+func (m *Manager) callStrategy(r ActiveRun, now time.Time, log *slog.Logger) {
 	session, ok := calendar.SessionOn(now)
 	if !ok || now.Before(session.OpenAt) || !now.Before(session.CloseAt) {
 		return
 	}
 
 	for _, signal := range r.Strategy.In(now) {
-		log.Info("entry signal", "instrument_id", signal.InstrumentID,
-			"side", signal.Side, "stop_paise", signal.StopPaise, "reason", signal.Reason)
+		m.enter(r.Row, signal, session, now, log.With("instrument_id", signal.InstrumentID))
 	}
 }

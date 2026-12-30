@@ -61,7 +61,7 @@ sequenceDiagram
    slippage: a buy pays more, a sell gets less. A signal
    for an instrument that is not trading waits for that candle; an exit waits over days if
    need be, an entry only within its day.
-   No trade opens in the last 15 minutes of a session (`squareOffBefore`): entry signals
+   No trade opens in the last 15 minutes of a session (`strategy.SquareOffBefore`): entry signals
    given then are dropped, and so are those still waiting. Shorts still open then are bought back at their last price, as NSE
    and BSE allow a cash short only within the day.
    An instrument has at most one open trade, and a long stays open overnight: an entry

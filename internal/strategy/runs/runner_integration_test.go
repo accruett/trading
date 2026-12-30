@@ -12,6 +12,7 @@ import (
 
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
+	"github.com/accruett/trading/internal/market/candle"
 )
 
 // TestManager runs a strategy run against Postgres: it beats as soon as it
@@ -50,7 +51,7 @@ func TestManager(t *testing.T) {
 		return r.LastHeartbeatAt
 	}
 
-	m := NewManager(queries, slog.New(slog.DiscardHandler))
+	m := NewManager(queries, candle.NewCache(), slog.New(slog.DiscardHandler))
 	t.Cleanup(m.Stop)
 	m.Start(ActiveRun{Row: row, Strategy: &signalStrategy{}})
 	m.Start(ActiveRun{Row: row, Strategy: &signalStrategy{}})
@@ -73,7 +74,7 @@ func TestManager(t *testing.T) {
 		t.Fatalf("stop run: %v", err)
 	}
 	last := heartbeat()
-	m = NewManager(queries, slog.New(slog.DiscardHandler))
+	m = NewManager(queries, candle.NewCache(), slog.New(slog.DiscardHandler))
 	t.Cleanup(m.Stop)
 	m.Start(ActiveRun{Row: row, Strategy: &signalStrategy{}}) // row still says active, as when the job read it just before the stop
 	ended := make(chan struct{})
