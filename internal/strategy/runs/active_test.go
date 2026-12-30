@@ -14,8 +14,8 @@ import (
 // needsStrategy only says how many candles it needs.
 type needsStrategy map[candle.TimeFrame]int
 
-func (needsStrategy) In(time.Time) []strategy.Signal                      { return nil }
-func (needsStrategy) Out(time.Time, []int64) []strategy.Signal            { return nil }
+func (needsStrategy) In(time.Time, []strategy.Trade) []strategy.Signal    { return nil }
+func (needsStrategy) Out(time.Time, []strategy.Trade) []strategy.Signal   { return nil }
 func (s needsStrategy) GetBackdatedCandleCount() map[candle.TimeFrame]int { return s }
 
 // TestCandlesNeeded: the largest count of each timeframe wins, whichever run

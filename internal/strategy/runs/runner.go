@@ -3,8 +3,10 @@ package runs
 import (
 	"log/slog"
 	"runtime/debug"
+	"slices"
 	"time"
 
+	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/market/calendar"
 )
 
@@ -30,6 +32,18 @@ func (m *Manager) run(r ActiveRun) {
 	if !m.beat(row.ID, log) {
 		return
 	}
+
+	trades, err := m.queries.ListCurrentStrategyRunTrades(m.ctx, db.ListCurrentStrategyRunTradesParams{
+		StrategyRunID: row.ID,
+		ClosedSince:   calendar.DayStart(time.Now()),
+	})
+	if err != nil {
+		// The strategy-runs job starts the run again.
+		log.Error("load trades failed", "err", err)
+		return
+	}
+	r.trades = trades
+
 	log.Info("strategy run started")
 	defer log.Info("strategy run ended")
 
@@ -51,7 +65,7 @@ func (m *Manager) run(r ActiveRun) {
 			}
 		case <-callTicker.C:
 			// Not the ticker's own time: that is old if the loop was blocked.
-			m.callStrategy(r, time.Now(), log)
+			m.callStrategy(&r, time.Now(), log)
 		}
 	}
 }
@@ -70,13 +84,19 @@ func (m *Manager) beat(id int64, log *slog.Logger) bool {
 
 // callStrategy asks r's strategy for entry signals at now and takes them as
 // trades. It does nothing outside market hours.
-func (m *Manager) callStrategy(r ActiveRun, now time.Time, log *slog.Logger) {
+func (m *Manager) callStrategy(r *ActiveRun, now time.Time, log *slog.Logger) {
 	session, ok := calendar.SessionOn(now)
 	if !ok || now.Before(session.OpenAt) || !now.Before(session.CloseAt) {
 		return
 	}
 
-	for _, signal := range r.Strategy.In(now) {
-		m.enter(r.Row, signal, session, now, log.With("instrument_id", signal.InstrumentID))
+	// A run goes on for days: forget the trades closed before today.
+	today := calendar.DayStart(now)
+	r.trades = slices.DeleteFunc(r.trades, func(t db.StrategyRunTrade) bool {
+		return t.ExitedAt != nil && t.ExitedAt.Before(today)
+	})
+
+	for _, signal := range r.Strategy.In(now, strategyTrades(r.trades)) {
+		m.enter(r, signal, session, now, log.With("instrument_id", signal.InstrumentID))
 	}
 }

@@ -48,9 +48,8 @@ sequenceDiagram
 4. For each trading day in `market/calendar`,
    `execute` loads the 1m candles of every instrument (`ListCandlesBetween`).
    Each minute it adds that minute's candles to the timeframes the strategy
-   asked for (`candle.Cache.AddMinute`), then calls `Out`, for the instruments with an
-   open trade, and `In` with the minute's end
-   as the time, so a bigger candle forms as it does live and nothing later is
+   asked for (`candle.Cache.AddMinute`), then calls `Out` and `In` with the minute's end
+   as the time and the [trades](strategy.md) that are open or closed that day, so a bigger candle forms as it does live and nothing later is
    visible. A trading day on which an instrument has no 1m candle or which the
    [history sync](../market/candles.md) has not reached for it (`checkDay`), a 1m candle without an open
    price, or a year without a holiday list, stops the run with an error.
@@ -68,8 +67,8 @@ sequenceDiagram
    while one is open and not exiting, and an exit for the other side, are ignored.
    A trade also closes in the first 1m candle whose low (long) or high (short)
    reaches the stop its entry carried, the candle it entered on included: at the stop,
-   or at the candle's open if the price had already jumped past it. The strategy is
-   not told, only no longer asked about that trade. After the last day, `saveTrades` replaces
+   or at the candle's open if the price had already jumped past it. The strategy
+   sees the trade as closed from its next call on. After the last day, `saveTrades` replaces
    the backtest's saved trades in one transaction, those still open without an exit, so a run that fails or is
    cancelled leaves the previous ones.
 6. After the day's last minute, `setOfficialDay` replaces the built 1d candle
@@ -104,7 +103,7 @@ deletes its trades. Reads `instruments`, `universe_instruments`, `candles` and `
   at once and loses only the slippage.
 - An entry without a stop runs unprotected, without a warning.
 - A waiting entry is not cancelled when the strategy's reason for it is gone, as
-  `Out` is asked only about open trades. It matters for instruments that trade rarely, and only within the day.
+  it is not among the trades the strategy is given. It matters for instruments that trade rarely, and only within the day.
 - An exit signal at the end of the last day has no candle to fill at, so its trade
   shows as open.
 - `macross` never enters on 1d candles: it acts only when a candle closes, and a day

@@ -83,10 +83,10 @@ func TestInOut(t *testing.T) {
 				t.Fatalf("NewStrategy() error = %v", err)
 			}
 
-			if got := s.In(tt.now); !slices.Equal(got, tt.wantIn) {
+			if got := s.In(tt.now, nil); !slices.Equal(got, tt.wantIn) {
 				t.Errorf("In() = %v; want %v", got, tt.wantIn)
 			}
-			if got := s.Out(tt.now, []int64{id}); !slices.Equal(got, tt.wantOut) {
+			if got := s.Out(tt.now, []strategy.Trade{{InstrumentID: id}}); !slices.Equal(got, tt.wantOut) {
 				t.Errorf("Out() = %v; want %v", got, tt.wantOut)
 			}
 		})
@@ -108,7 +108,7 @@ func TestStopFromClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.In(at(5, 0)); len(got) != 1 || got[0].StopPaise != 980 {
+	if got := s.In(at(5, 0), nil); len(got) != 1 || got[0].StopPaise != 980 {
 		t.Errorf("In() = %v; want one signal with a stop of 980", got)
 	}
 }
@@ -137,10 +137,10 @@ func TestOncePerCandle(t *testing.T) {
 	}
 	check := func(now time.Time, want int) {
 		t.Helper()
-		if got := len(long.In(now)); got != want {
+		if got := len(long.In(now, nil)); got != want {
 			t.Errorf("In(%s) gave %d signals, want %d", now.Format(time.DateTime), got, want)
 		}
-		if got := len(short.Out(now, []int64{id})); got != want {
+		if got := len(short.Out(now, []strategy.Trade{{InstrumentID: id}})); got != want {
 			t.Errorf("Out(%s) gave %d signals, want %d", now.Format(time.DateTime), got, want)
 		}
 	}
@@ -151,6 +151,52 @@ func TestOncePerCandle(t *testing.T) {
 	cache.Set(candle.Message{TimeFrame: candle.TF5m, Candle: candle.Candle{InstrumentID: id, StartAt: open, ClosePaise: 130}})
 	for m := 1; m <= 5; m++ {
 		check(open.Add(time.Duration(m)*time.Minute), 0)
+	}
+}
+
+// TestStopFromNewestPrice: the stop is measured from the newest price, where
+// the entry fills, not from the close of the candle that crossed.
+func TestStopFromNewestPrice(t *testing.T) {
+	cache := cacheWith(10000, 10000, 9000, 9000, 13000, 12000) // crosses above on 10:04; 10:05 is forming
+	s, err := macross.NewStrategy(macross.Params{
+		Timeframe: candle.TF1m, Fast: 2, Slow: 3, Source: indicator.Close, Direction: strategy.Long, StopPercent: 2,
+	}, []int64{id}, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.In(at(5, 10), nil); len(got) != 1 || got[0].StopPaise != 11760 {
+		t.Errorf("In() = %v; want one signal with a stop of 11760, 2%% below 12000", got)
+	}
+}
+
+// TestOncePerCross: a trade that came from the cross, open or closed, stops In
+// from entering on it again; other trades do not.
+func TestOncePerCross(t *testing.T) {
+	crossAbove := cacheWith(100, 100, 90, 90, 130) // on the 10:04 candle
+	s, err := macross.NewStrategy(macross.Params{
+		Timeframe: candle.TF1m, Fast: 2, Slow: 3, Source: indicator.Close, Direction: strategy.Long, StopPercent: 2,
+	}, []int64{id}, crossAbove)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name   string
+		trades []strategy.Trade
+		want   int
+	}{
+		{"no trades", nil, 1},
+		{"open, from this cross", []strategy.Trade{{InstrumentID: id, SignalAt: at(5, 1)}}, 0},
+		{"open, signal at the close", []strategy.Trade{{InstrumentID: id, SignalAt: at(5, 0)}}, 0},
+		{"closed, from this cross", []strategy.Trade{{InstrumentID: id, SignalAt: at(5, 1), ExitedAt: at(5, 20)}}, 0},
+		{"from the candle before", []strategy.Trade{{InstrumentID: id, SignalAt: at(4, 59), ExitedAt: at(4, 59)}}, 1},
+		{"from an earlier day", []strategy.Trade{{InstrumentID: id, SignalAt: at(5, 1).AddDate(0, 0, -2), ExitedAt: at(1, 0)}}, 1}, // the 24th is a holiday
+		{"of another instrument", []strategy.Trade{{InstrumentID: id + 1, SignalAt: at(5, 1)}}, 1},
+	}
+	for _, tt := range tests {
+		if got := s.In(at(5, 30), tt.trades); len(got) != tt.want {
+			t.Errorf("%s: In() = %v, want %d signals", tt.name, got, tt.want)
+		}
 	}
 }
 
@@ -228,9 +274,8 @@ func TestFactory(t *testing.T) {
 	}
 }
 
-// TestOutInstruments: Out checks the instruments it is asked about, not all of
-// the strategy's.
-func TestOutInstruments(t *testing.T) {
+// TestOutTrades: Out exits only the open trades it is given.
+func TestOutTrades(t *testing.T) {
 	params := macross.Params{Timeframe: candle.TF1m, Fast: 2, Slow: 3, Source: indicator.Close, Direction: strategy.Long, StopPercent: 2}
 	crossBelow := cacheWith(100, 100, 110, 110, 70)
 	s, err := macross.NewStrategy(params, []int64{id}, crossBelow)
@@ -238,9 +283,13 @@ func TestOutInstruments(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := s.Out(at(5, 0), nil); got != nil {
-		t.Errorf("Out(no instruments) = %v; want none", got)
+		t.Errorf("Out(no trades) = %v; want none", got)
 	}
-	if got := s.Out(at(5, 0), []int64{id + 1, id}); len(got) != 1 || got[0].InstrumentID != id {
+	closed := strategy.Trade{InstrumentID: id, ExitedAt: at(4, 0)}
+	if got := s.Out(at(5, 0), []strategy.Trade{closed}); got != nil {
+		t.Errorf("Out(closed trade) = %v; want none", got)
+	}
+	if got := s.Out(at(5, 0), []strategy.Trade{closed, {InstrumentID: id + 1}, {InstrumentID: id}}); len(got) != 1 || got[0].InstrumentID != id {
 		t.Errorf("Out() = %v; want one signal, for instrument %d", got, id)
 	}
 }
@@ -263,7 +312,7 @@ func TestFactoryInstruments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Factory() error = %v", err)
 	}
-	if got := s.In(at(5, 0)); len(got) != 1 || got[0].InstrumentID != id {
+	if got := s.In(at(5, 0), nil); len(got) != 1 || got[0].InstrumentID != id {
 		t.Errorf("In() = %v; want one signal, for instrument %d", got, id)
 	}
 }

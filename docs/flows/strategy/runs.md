@@ -50,6 +50,10 @@ A run has at most one open trade per instrument. A unique index in Postgres
 makes sure of it, also after a restart; a signal for an instrument with an open
 trade is ignored without a log line.
 
+The run keeps its open trades and those closed today in memory and passes them to the
+strategy on each call. It loads them from Postgres when it starts, so they survive a
+restart of engine; if that fails, the run ends and the `strategy-runs` job starts it again.
+
 ## Code path
 
 1. `cmd/trader`: `registerRoutes()` → `runs.RegisterRoutes`, with the same
@@ -65,8 +69,9 @@ trade is ignored without a log line.
    which fill the [cache](../market/candles.md#engine-cache) before live candles do.
 4. `serve()` → `runs.Manager.Start` for each loaded run; `scheduleJobs()` →
    `runs.Schedule` starts the later ones, which it loads with `LoadActive` too.
-   `Manager.run` is the loop of one run: `beat` is its heartbeat, `callStrategy` calls
-   `In` every second during market hours, and `enter` takes each signal. The strategy
+   `Manager.run` loads the run's trades (`ListCurrentStrategyRunTrades`) and is its loop:
+   `beat` is its heartbeat, `callStrategy` calls `In` every second during market hours,
+   and `enter` takes each signal and adds the trade it opens to the run's. The strategy
    decides whether to act on a call. On shutdown `Manager.Stop` ends every run and waits
    for it.
 5. UI `pages/strategy-runs`: the list, polled for the status, with Stop and Duplicate;
@@ -84,6 +89,8 @@ Reads `instruments` and `universe_instruments`.
 - Trades never close: engine does not call `Out`, check stops or square off shorts yet.
 - A stopped run keeps its open trades, and may open one more in the up to 15 seconds until
   engine notices the stop.
+- If Postgres saves a trade but its answer is lost, the strategy is not given that trade
+  until the run starts again.
 - The trades are only in the table and the log: no API or page shows them.
 - A refused entry is logged again on every call that returns its signal, so up to every
   second.

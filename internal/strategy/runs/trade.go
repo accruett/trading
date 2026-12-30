@@ -50,15 +50,15 @@ func paperEntry(run db.StrategyRun, signal strategy.Signal, last candle.Candle, 
 	return trade, nil
 }
 
-// enter takes signal as a paper trade of run, unless it is refused or the
-// instrument already has an open trade.
-func (m *Manager) enter(run db.StrategyRun, signal strategy.Signal, session calendar.Session, now time.Time, log *slog.Logger) {
+// enter takes signal as a paper trade of r and adds it to r's trades, unless
+// it is refused or the instrument already has an open trade.
+func (m *Manager) enter(r *ActiveRun, signal strategy.Signal, session calendar.Session, now time.Time, log *slog.Logger) {
 	var last candle.Candle
 	if candles := m.cache.Last(candle.TF1m, signal.InstrumentID, 1); len(candles) > 0 {
 		last = candles[0]
 	}
 
-	entry, err := paperEntry(run, signal, last, session, now)
+	entry, err := paperEntry(r.Row, signal, last, session, now)
 	if err != nil {
 		log.Info("entry refused", "err", err)
 		return
@@ -72,6 +72,31 @@ func (m *Manager) enter(run db.StrategyRun, signal strategy.Signal, session cale
 		log.Error("save entry failed", "err", err)
 		return
 	}
+
+	r.trades = append(r.trades, trade)
+
 	log.Info("trade opened", "trade_id", trade.ID, "side", trade.Side, "quantity", trade.Quantity,
 		"price_paise", trade.EntryPricePaise, "stop_paise", trade.StopPaise, "reason", trade.EntryReason)
+}
+
+// strategyTrades returns rows as a strategy sees them.
+func strategyTrades(rows []db.StrategyRunTrade) []strategy.Trade {
+	trades := make([]strategy.Trade, 0, len(rows))
+	for _, row := range rows {
+		t := strategy.Trade{
+			InstrumentID:    row.InstrumentID,
+			Side:            strategy.Side(row.Side),
+			SignalAt:        row.SignalAt,
+			EntryPricePaise: row.EntryPricePaise,
+		}
+		// The exit columns are NULL while the trade is open.
+		if row.ExitedAt != nil {
+			t.ExitedAt = *row.ExitedAt
+		}
+		if row.ExitPricePaise != nil {
+			t.ExitPricePaise = *row.ExitPricePaise
+		}
+		trades = append(trades, t)
+	}
+	return trades
 }

@@ -1,32 +1,48 @@
 package macross
 
 import (
+	"slices"
 	"time"
 
+	"github.com/accruett/trading/internal/market/candle"
 	"github.com/accruett/trading/internal/strategy"
 )
 
 // In returns an entry signal for each instrument whose SMAs crossed in
-// Params.Direction on the newest closed candle at now.
-func (s *Strategy) In(now time.Time) (result []strategy.Signal) {
+// Params.Direction on the newest closed candle at now, unless one of trades
+// already came from that cross.
+func (s *Strategy) In(now time.Time, trades []strategy.Trade) (result []strategy.Signal) {
 	for _, id := range s.instrumentIDs {
-		if !s.crossed(id, s.params.Direction, now) {
+		last, ok := s.crossed(id, s.params.Direction, now)
+		if !ok || s.entered(trades, last) {
 			continue
 		}
 
-		// A cross needs candles, so there is always a newest one.
-		last := s.cache.Last(s.params.Timeframe, id, 1)[0]
+		// The entry fills near the newest price. The candle of the cross can be
+		// much older, if the instrument has not traded since.
+		price := last.ClosePaise
+		if newest := s.cache.Last(s.params.Timeframe, id, 1); len(newest) > 0 {
+			price = newest[0].ClosePaise
+		}
 
 		result = append(result, strategy.Signal{
 			InstrumentID: id,
 			Action:       strategy.Enter,
 			Side:         s.params.Direction,
-			StopPaise:    s.stopPaise(last.ClosePaise),
+			StopPaise:    s.stopPaise(price),
 			Reason:       "SMA cross",
 		})
 	}
 
 	return result
+}
+
+// entered reports whether one of trades came from the cross on c, the newest
+// closed candle: its signal was given after c closed.
+func (s *Strategy) entered(trades []strategy.Trade, c candle.Candle) bool {
+	return slices.ContainsFunc(trades, func(t strategy.Trade) bool {
+		return t.InstrumentID == c.InstrumentID && !candle.Forming(c.StartAt, s.params.Timeframe, t.SignalAt)
+	})
 }
 
 // stopPaise is the protective stop of an entry at pricePaise: StopPercent

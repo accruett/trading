@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -30,6 +29,7 @@ var errCannotRun = errors.New("this backtest cannot run")
 // open when the run ends has a zero exitAt.
 type trade struct {
 	entry           strategy.Signal
+	signalAt        time.Time // when the strategy gave entry
 	entryAt         time.Time
 	entryPricePaise int64
 	quantity        int64 // whole shares
@@ -58,6 +58,22 @@ func stopFillPaise(t *trade, row db.Candle) int64 {
 		return max(t.entry.StopPaise, row.OpenPaise)
 	}
 	return min(t.entry.StopPaise, row.OpenPaise)
+}
+
+// strategyTrades returns trades as a strategy sees them.
+func strategyTrades(trades []*trade) []strategy.Trade {
+	result := make([]strategy.Trade, 0, len(trades))
+	for _, t := range trades {
+		result = append(result, strategy.Trade{
+			InstrumentID:    t.entry.InstrumentID,
+			Side:            t.entry.Side,
+			SignalAt:        t.signalAt,
+			EntryPricePaise: t.entryPricePaise,
+			ExitedAt:        t.exitAt,
+			ExitPricePaise:  t.exitPricePaise,
+		})
+	}
+	return result
 }
 
 // execute runs the saved backtest b and returns when it has finished. ctx
@@ -95,9 +111,10 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 	var trades []*trade
 	// All three are by instrument. Open trades and exits carry over to the next
 	// day, entries do not.
-	open := make(map[int64]*trade)              // trades entered and not exited yet
-	entering := make(map[int64]strategy.Signal) // entries waiting for the instrument's next 1m candle
-	exiting := make(map[int64]strategy.Signal)  // exits waiting the same way
+	open := make(map[int64]*trade)             // trades entered and not exited yet
+	entering := make(map[int64]*trade)         // trades waiting for the instrument's next 1m candle to enter at
+	exiting := make(map[int64]strategy.Signal) // exits waiting the same way
+	var current []*trade                       // what the strategy sees: the open trades and those closed today
 
 	// Go through every calendar day of the backtest, the last one included.
 	lastDay := calendar.DayStart(b.ToDate)
@@ -136,6 +153,8 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 			return fmt.Errorf("%w: %w", errCannotRun, err)
 		}
 
+		// A new day: forget the trades closed before it.
+		current = slices.DeleteFunc(current, func(t *trade) bool { return !t.exitAt.IsZero() })
 		squareOffAt := session.CloseAt.Add(-strategy.SquareOffBefore)
 		lastPrice := make(map[int64]int64) // newest 1m close of the day, by instrument
 
@@ -165,12 +184,13 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 
 				// An entry was waiting for this candle: open a trade at its open, for as
 				// many shares as the amount buys. Skip it if that is not even one.
-				if signal, ok := entering[row.InstrumentID]; ok {
+				if t, ok := entering[row.InstrumentID]; ok {
 					delete(entering, row.InstrumentID)
-					price := strategy.FillPaise(row.OpenPaise, b.SlippageBps, signal.Side == strategy.Long)
-					if quantity := b.AmountPerTradePaise / price; quantity > 0 {
-						t := &trade{entry: signal, entryAt: row.StartAt, entryPricePaise: price, quantity: quantity}
+					t.entryAt, t.entryPricePaise = row.StartAt, strategy.FillPaise(row.OpenPaise, b.SlippageBps, t.entry.Side == strategy.Long)
+					t.quantity = b.AmountPerTradePaise / t.entryPricePaise
+					if t.quantity > 0 {
 						trades = append(trades, t)
+						current = append(current, t)
 						open[row.InstrumentID] = t
 					}
 				}
@@ -214,7 +234,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 			}
 
 			// Ask which open trades to exit. The exits wait for the next candle.
-			for _, signal := range s.Out(now, slices.Sorted(maps.Keys(open))) {
+			for _, signal := range s.Out(now, strategyTrades(current)) {
 				// Ignore an exit without an open trade, or for the other side.
 				t, isOpen := open[signal.InstrumentID]
 				if !isOpen || signal.Side != t.entry.Side {
@@ -224,7 +244,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 			}
 
 			// Ask what to enter. The entries wait for the next candle too.
-			for _, signal := range s.In(now) {
+			for _, signal := range s.In(now, strategyTrades(current)) {
 				// Too late in the day for a new trade: drop the signal.
 				if !now.Before(squareOffAt) {
 					continue
@@ -236,7 +256,7 @@ func (h *handler) execute(ctx context.Context, b db.Backtest) error {
 				if isOpen && !isExiting {
 					continue
 				}
-				entering[signal.InstrumentID] = signal
+				entering[signal.InstrumentID] = &trade{entry: signal, signalAt: now}
 			}
 		}
 

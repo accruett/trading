@@ -14,6 +14,9 @@ import (
 type ActiveRun struct {
 	Row      db.StrategyRun
 	Strategy strategy.Strategy
+	// trades are the open ones and those closed today, oldest first. The run's
+	// own goroutine loads them and keeps them current.
+	trades []db.StrategyRunTrade
 }
 
 // LoadActive returns every active run, oldest first, its strategy reading

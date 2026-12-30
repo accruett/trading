@@ -14,11 +14,12 @@ import (
 
 // Strategy is one trading strategy.
 type Strategy interface {
-	// In returns the entry signals at now.
-	In(now time.Time) []Signal
-	// Out returns the exit signals at now for instrumentIDs, the instruments
-	// with an open position.
-	Out(now time.Time, instrumentIDs []int64) []Signal
+	// In returns the entry signals at now. trades are the strategy's own
+	// trades, oldest first: the open ones and those closed today.
+	In(now time.Time, trades []Trade) []Signal
+	// Out returns the exit signals at now. trades are the same as In's; only
+	// the open ones can be exited.
+	Out(now time.Time, trades []Trade) []Signal
 	// GetBackdatedCandleCount returns how many closed candles the strategy
 	// needs, per timeframe, before it can give its first signal.
 	GetBackdatedCandleCount() map[candle.TimeFrame]int
@@ -51,6 +52,20 @@ type Signal struct {
 	StopPaise    int64 // protective stop, required on Enter
 	Reason       string
 }
+
+// Trade is a position that came from one of the strategy's entry signals, as
+// the strategy sees it.
+type Trade struct {
+	InstrumentID    int64
+	Side            Side
+	SignalAt        time.Time // when the strategy gave the entry signal; the fill may come later
+	EntryPricePaise int64     // slippage included
+	ExitedAt        time.Time // zero while the trade is open
+	ExitPricePaise  int64     // slippage included; 0 while the trade is open
+}
+
+// IsOpen reports whether t has not been closed yet.
+func (t Trade) IsOpen() bool { return t.ExitedAt.IsZero() }
 
 // SquareOffBefore is how long before the close open shorts are bought back and
 // new trades stop: 15:15 on a normal day. A cash short must end the same day,

@@ -29,3 +29,11 @@ INSERT INTO strategy_run_trades (strategy_run_id, instrument_id, side, quantity,
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (strategy_run_id, instrument_id) WHERE exited_at IS NULL DO NOTHING
 RETURNING *;
+
+-- name: ListCurrentStrategyRunTrades :many
+-- The trades a run's strategy gets to see, oldest first: the open ones, and
+-- those closed since the given time.
+SELECT * FROM strategy_run_trades
+WHERE strategy_run_id = @strategy_run_id
+  AND (exited_at IS NULL OR exited_at >= @closed_since::timestamptz)
+ORDER BY id;

@@ -33,14 +33,16 @@ type spyStrategy struct {
 	enter map[time.Time][]int64                   // instruments to enter, by now in UTC
 	stop  map[time.Time]int64                     // stop of the entries at now in UTC; none if missing
 	exit  map[time.Time][]int64                   // instruments to exit, the same way
-	asked map[time.Time][]int64                   // instruments Out was asked about, by now in UTC, sorted
+	asked map[time.Time][]int64                   // instruments whose open trades Out was given, by now in UTC, sorted
+	given map[time.Time][]strategy.Trade          // trades In was given, by now in UTC
 }
 
 func (s *spyStrategy) GetBackdatedCandleCount() map[candle.TimeFrame]int {
 	return map[candle.TimeFrame]int{candle.TF15m: 1, candle.TF1d: 1}
 }
 
-func (s *spyStrategy) In(now time.Time) []strategy.Signal {
+func (s *spyStrategy) In(now time.Time, trades []strategy.Trade) []strategy.Signal {
+	s.given[now.UTC()] = trades
 	seen, days := make(map[int64][]candle.Candle), make(map[int64][]candle.Candle)
 	for _, id := range s.ids {
 		seen[id] = s.cache.Last(candle.TF15m, id, 100)
@@ -55,8 +57,15 @@ func (s *spyStrategy) In(now time.Time) []strategy.Signal {
 	return signals
 }
 
-func (s *spyStrategy) Out(now time.Time, instrumentIDs []int64) []strategy.Signal {
-	s.asked[now.UTC()] = slices.Sorted(slices.Values(instrumentIDs))
+func (s *spyStrategy) Out(now time.Time, trades []strategy.Trade) []strategy.Signal {
+	var open []int64
+	for _, t := range trades {
+		if t.IsOpen() {
+			open = append(open, t.InstrumentID)
+		}
+	}
+	slices.Sort(open)
+	s.asked[now.UTC()] = open
 
 	var signals []strategy.Signal
 	other := strategy.Long
@@ -79,8 +88,8 @@ func (s *spyStrategy) Out(now time.Time, instrumentIDs []int64) []strategy.Signa
 // each at the open of the instrument's next 1m candle, the next session's if
 // need be; without one it is dropped. A trade also closes when a candle hits its
 // stop, the one it entered on included. No trade opens from 15:15 on, when open
-// shorts are bought back. Running again replaces the trades. Out is
-// asked only about instruments with an open trade. A day without 1m
+// shorts are bought back. Running again replaces the trades. In and
+// Out are given the open trades and those closed that day. A day without 1m
 // candles or in a year without a holiday list is an error and keeps them.
 func TestExecute(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -158,6 +167,7 @@ func TestExecute(t *testing.T) {
 			at(7, 15, 20).UTC(): {ids[1]},         // too late: dropped
 		},
 		asked: make(map[time.Time][]int64),
+		given: make(map[time.Time][]strategy.Trade),
 		exit: map[time.Time][]int64{
 			at(4, 9, 16).UTC():  {ids[0]}, // nothing open: ignored
 			at(4, 15, 30).UTC(): {ids[1]}, // waits for Monday
@@ -219,6 +229,20 @@ func TestExecute(t *testing.T) {
 			t.Errorf("%s: trades = %q, want %q", when, got, want)
 		}
 	}
+	checkGiven := func(now time.Time, want ...string) {
+		t.Helper()
+		var got []string
+		for _, tr := range spy.given[now.UTC()] {
+			line := fmt.Sprint(slices.Index(ids, tr.InstrumentID), " ", tr.Side, " ", tr.SignalAt.In(config.IST).Format("02 15:04"), " ", tr.EntryPricePaise)
+			if !tr.IsOpen() {
+				line += fmt.Sprint(" -> ", tr.ExitedAt.In(config.IST).Format("02 15:04"), " ", tr.ExitPricePaise)
+			}
+			got = append(got, line)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("In at %s was given %q, want %q", now, got, want)
+		}
+	}
 	longs := []string{
 		"ZZEXECUTE0 long 04 09:17 2x1002 in -> 07 09:16 1001 out",
 		"ZZEXECUTE1 long 04 09:17 2x1002 in -> 07 09:17 1002 out",
@@ -259,9 +283,15 @@ func TestExecute(t *testing.T) {
 		at(7, 10, 1): {ids[0]},
 	} {
 		if got := spy.asked[now.UTC()]; !slices.Equal(got, want) {
-			t.Errorf("Out at %s asked about %v, want %v", now, got, want)
+			t.Errorf("Out at %s was given open trades of %v, want %v", now, got, want)
 		}
 	}
+
+	checkGiven(at(4, 9, 17)) // the entries fill in the next minute
+	checkGiven(at(4, 9, 18), "0 long 04 09:17 1002", "1 long 04 09:17 1002")
+	checkGiven(at(7, 9, 16), "0 long 04 09:17 1002", "1 long 04 09:17 1002") // open since Friday
+	checkGiven(at(7, 9, 18), "0 long 04 09:17 1002 -> 07 09:16 1001", "1 long 04 09:17 1002 -> 07 09:17 1002",
+		"0 long 07 09:16 1001", "1 long 07 09:16 1002")
 
 	if len(spy.seen) != 2*375 {
 		t.Errorf("In called at %d different times, want %d", len(spy.seen), 2*375)
@@ -365,9 +395,12 @@ func TestExecute(t *testing.T) {
 		at(7, 13, 1):  nil, // and again, in the candle it entered on
 	} {
 		if got := spy.asked[now.UTC()]; !slices.Equal(got, want) {
-			t.Errorf("shorts: Out at %s asked about %v, want %v", now, got, want)
+			t.Errorf("shorts: Out at %s was given open trades of %v, want %v", now, got, want)
 		}
 	}
+
+	checkGiven(at(4, 15, 30), "0 short 04 10:00 1045 -> 04 15:15 359", "1 short 04 15:14 1359 -> 04 15:15 359")
+	checkGiven(at(7, 9, 16)) // Friday's are closed
 
 	// With 1% slippage every fill is worse: a short sells for less and is bought
 	// back for more, on a square-off, an exit and a stop.

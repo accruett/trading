@@ -173,6 +173,54 @@ func (q *Queries) ListActiveStrategyRuns(ctx context.Context) ([]StrategyRun, er
 	return items, nil
 }
 
+const listCurrentStrategyRunTrades = `-- name: ListCurrentStrategyRunTrades :many
+SELECT id, strategy_run_id, instrument_id, side, quantity, signal_at, entered_at, entry_price_paise, entry_reason, stop_paise, exited_at, exit_price_paise, exit_reason FROM strategy_run_trades
+WHERE strategy_run_id = $1
+  AND (exited_at IS NULL OR exited_at >= $2::timestamptz)
+ORDER BY id
+`
+
+type ListCurrentStrategyRunTradesParams struct {
+	StrategyRunID int64
+	ClosedSince   time.Time
+}
+
+// The trades a run's strategy gets to see, oldest first: the open ones, and
+// those closed since the given time.
+func (q *Queries) ListCurrentStrategyRunTrades(ctx context.Context, arg ListCurrentStrategyRunTradesParams) ([]StrategyRunTrade, error) {
+	rows, err := q.db.Query(ctx, listCurrentStrategyRunTrades, arg.StrategyRunID, arg.ClosedSince)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StrategyRunTrade{}
+	for rows.Next() {
+		var i StrategyRunTrade
+		if err := rows.Scan(
+			&i.ID,
+			&i.StrategyRunID,
+			&i.InstrumentID,
+			&i.Side,
+			&i.Quantity,
+			&i.SignalAt,
+			&i.EnteredAt,
+			&i.EntryPricePaise,
+			&i.EntryReason,
+			&i.StopPaise,
+			&i.ExitedAt,
+			&i.ExitPricePaise,
+			&i.ExitReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStrategyRuns = `-- name: ListStrategyRuns :many
 SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at FROM strategy_runs ORDER BY id DESC
 `

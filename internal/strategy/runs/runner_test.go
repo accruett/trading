@@ -3,6 +3,7 @@ package runs
 import (
 	"bytes"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,14 +51,19 @@ func TestRunPanic(t *testing.T) {
 	}
 }
 
-// signalStrategy gives one entry signal on every call and records the calls.
-type signalStrategy struct{ calls []time.Time }
+// signalStrategy gives one entry signal on every call and records the calls,
+// with the trades of the last one.
+type signalStrategy struct {
+	calls  []time.Time
+	trades []strategy.Trade
+}
 
-func (s *signalStrategy) In(now time.Time) []strategy.Signal {
+func (s *signalStrategy) In(now time.Time, trades []strategy.Trade) []strategy.Signal {
 	s.calls = append(s.calls, now)
+	s.trades = trades
 	return []strategy.Signal{{InstrumentID: 7, Action: strategy.Enter, Side: strategy.Long, StopPaise: 9800, Reason: "test entry"}}
 }
-func (*signalStrategy) Out(time.Time, []int64) []strategy.Signal          { return nil }
+func (*signalStrategy) Out(time.Time, []strategy.Trade) []strategy.Signal { return nil }
 func (*signalStrategy) GetBackdatedCandleCount() map[candle.TimeFrame]int { return nil }
 
 // TestCallStrategy: the strategy is called with the exact time, mid-minute
@@ -87,7 +93,7 @@ func TestCallStrategy(t *testing.T) {
 			var logged bytes.Buffer
 			m := NewManager(nil, candle.NewCache(), slog.New(slog.DiscardHandler))
 			defer m.Stop()
-			m.callStrategy(ActiveRun{Strategy: s}, tt.now, slog.New(slog.NewTextHandler(&logged, nil)))
+			m.callStrategy(&ActiveRun{Strategy: s}, tt.now, slog.New(slog.NewTextHandler(&logged, nil)))
 
 			if !tt.want {
 				if len(s.calls) != 0 || logged.Len() != 0 {
@@ -102,5 +108,39 @@ func TestCallStrategy(t *testing.T) {
 				t.Errorf("log = %q, want the entry of instrument 7 refused", logged.String())
 			}
 		})
+	}
+}
+
+// TestCallStrategyTrades: the strategy gets the run's open trades, whatever
+// their day, and those closed today.
+func TestCallStrategyTrades(t *testing.T) {
+	now := time.Date(2026, 12, 30, 10, 0, 0, 0, config.IST)
+	yesterday := now.AddDate(0, 0, -1)
+	price := int64(10100)
+	row := func(id int64, exitedAt *time.Time) db.StrategyRunTrade {
+		trade := db.StrategyRunTrade{InstrumentID: id, Side: "short", SignalAt: yesterday, EnteredAt: yesterday.Add(time.Second), EntryPricePaise: 10000}
+		if exitedAt != nil {
+			trade.ExitedAt, trade.ExitPricePaise = exitedAt, &price
+		}
+		return trade
+	}
+	s := &signalStrategy{}
+	m := NewManager(nil, candle.NewCache(), slog.New(slog.DiscardHandler))
+	defer m.Stop()
+	m.callStrategy(&ActiveRun{Strategy: s, trades: []db.StrategyRunTrade{
+		row(1, &yesterday), row(2, &now), row(3, nil),
+	}}, now, slog.New(slog.DiscardHandler))
+
+	want := []strategy.Trade{
+		{InstrumentID: 2, Side: strategy.Short, SignalAt: yesterday, EntryPricePaise: 10000, ExitedAt: now, ExitPricePaise: price},
+		{InstrumentID: 3, Side: strategy.Short, SignalAt: yesterday, EntryPricePaise: 10000},
+	}
+	if !slices.Equal(s.trades, want) {
+		t.Errorf("trades = %+v, want %+v", s.trades, want)
+	}
+	for i, open := range []bool{false, true} {
+		if len(s.trades) == 2 && s.trades[i].IsOpen() != open {
+			t.Errorf("trade %d: IsOpen() = %v, want %v", i, !open, open)
+		}
 	}
 }

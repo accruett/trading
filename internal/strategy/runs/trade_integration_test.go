@@ -18,8 +18,9 @@ import (
 )
 
 // TestEnter: a signal is saved as a trade, a repeated one is ignored while that
-// trade is open, and once it is closed the next signal opens another. It works
-// in a transaction that is rolled back.
+// trade is open, and once it is closed the next signal opens another. The run
+// keeps each trade it opens, and after a restart loads the open ones and those
+// closed today. It works in a transaction that is rolled back.
 func TestEnter(t *testing.T) {
 	dbURL := os.Getenv("DB_URL")
 	if dbURL == "" {
@@ -68,9 +69,10 @@ func TestEnter(t *testing.T) {
 	}
 	m := NewManager(queries, cache, slog.New(slog.DiscardHandler))
 	t.Cleanup(m.Stop)
+	r := &ActiveRun{Row: run}
 	enter := func(at time.Time) {
 		signal := strategy.Signal{InstrumentID: instrumentID, Action: strategy.Enter, Side: strategy.Long, StopPaise: 98000, Reason: "test entry"}
-		m.enter(run, signal, session, at, slog.New(slog.DiscardHandler))
+		m.enter(r, signal, session, at, slog.New(slog.DiscardHandler))
 	}
 	trades := func() (n int) {
 		t.Helper()
@@ -100,6 +102,9 @@ func TestEnter(t *testing.T) {
 	if n := trades(); n != 1 {
 		t.Errorf("%d trades after a repeated signal, want 1", n)
 	}
+	if len(r.trades) != 1 || r.trades[0].InstrumentID != instrumentID || !r.trades[0].SignalAt.Equal(now) {
+		t.Errorf("the run keeps %+v, want the one trade", r.trades)
+	}
 
 	if _, err := tx.Exec(ctx, `UPDATE strategy_run_trades SET exited_at = $2 WHERE strategy_run_id = $1`, run.ID, now.Add(2*time.Second)); err != nil {
 		t.Fatalf("close the trade: %v", err)
@@ -107,5 +112,28 @@ func TestEnter(t *testing.T) {
 	enter(now.Add(3 * time.Second))
 	if n := trades(); n != 2 {
 		t.Errorf("%d trades after the first one closed, want 2", n)
+	}
+	if len(r.trades) != 2 {
+		t.Errorf("the run keeps %d trades, want 2", len(r.trades))
+	}
+
+	// The first trade is closed, the second one open.
+	for _, tt := range []struct {
+		name string
+		day  time.Time
+		want int
+	}{
+		{"the same day", now, 2},
+		{"the next day", now.AddDate(0, 0, 1), 1},
+	} {
+		loaded, err := queries.ListCurrentStrategyRunTrades(ctx, db.ListCurrentStrategyRunTradesParams{
+			StrategyRunID: run.ID, ClosedSince: calendar.DayStart(tt.day),
+		})
+		if err != nil {
+			t.Fatalf("%s: list trades: %v", tt.name, err)
+		}
+		if len(loaded) != tt.want || loaded[len(loaded)-1].ExitedAt != nil {
+			t.Errorf("%s: loaded %+v, want %d with the open one last", tt.name, loaded, tt.want)
+		}
 	}
 }
