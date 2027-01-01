@@ -21,9 +21,9 @@ The page can also set the day an instrument's candles go back to (`history_from`
 [`candle-history` job](../system/jobs.md), which fetches the older candles.
 Beside it the page shows the first stored 1m candle, which is later for a stock listed since.
 
-A [backtest](../strategy/backtest.md) can only be saved with stocks from the universe.
-Direction: running strategies will choose only from it too, and live
-subscriptions will follow what they need, within it.
+A [backtest](../strategy/backtest.md) or a [strategy run](../strategy/runs.md) can only
+be saved with stocks from the universe.
+Direction: live subscriptions will follow what the running strategies need, within it.
 
 ```mermaid
 sequenceDiagram

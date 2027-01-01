@@ -12,7 +12,7 @@ Angular UI. What each binary owns and the rules between them:
 `docs/architecture.md`; every package: `docs/packages.md` (generated).
 
 - `cmd/<binary>`: `natsd` (NATS server, no app logic), `marketd` (market
-  data), `engine` (strategies, orders, risk; so far its candle cache),
+  data), `engine` (strategies, orders, risk; so far paper trading),
   `trader` (API + UI on `:8080`, AI layer, migrations). Planned: `guardian`.
   Trading logic goes into engine and guardian, never into trader, so trader
   deploys never interrupt live trading.

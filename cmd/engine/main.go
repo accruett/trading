@@ -1,4 +1,5 @@
-// Command engine will run strategies, orders, risk and reconciliation.
+// Command engine runs the active strategy runs and their paper trades. It will
+// also handle real orders, risk and reconciliation.
 //
 //	engine           start the service
 //	engine version   print build info

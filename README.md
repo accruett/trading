@@ -7,8 +7,9 @@ options later; paper and live trading; backtesting on historical candles.
 Four Go binaries, Postgres with TimescaleDB, NATS JetStream, an Angular UI,
 and read-only AI tools that Claude reaches over MCP.
 
-**Status:** live ticks, candles, broker login, backtesting and the AI layer
-(MCP + Assistant) are built. Strategies and paper trading are in progress.
+**Status:** live ticks, candles, broker login, backtesting, paper trading and the
+AI layer (MCP + Assistant) are built. Strategies are in progress; real orders are
+not built yet.
 
 **Development phase:** until order management is built, the app runs only
 locally and on a test server. Migrations, NATS subjects and APIs may change in
@@ -25,7 +26,7 @@ planned. It is updated at milestones ([source](docs/flow-map/flow-map.html)).
 |---|---|
 | `natsd` | NATS server with JetStream; the bus every other binary connects to |
 | `marketd` | Market data: broker ticker, instruments, candles |
-| `engine` | Strategies, orders and risk (so far its live candle cache) |
+| `engine` | Strategies, orders and risk (so far paper trading) |
 | `trader` | API, embedded UI, AI layer, migrations |
 
 They talk only through NATS and Postgres, so a trader deploy never interrupts

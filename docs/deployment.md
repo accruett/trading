@@ -163,9 +163,9 @@ are restored from Postgres).
 
 A release that adds, removes or renames a strategy, or changes its params, must
 install engine and trader together, outside market hours. Both hold the list of
-strategies, and engine refuses to start while an active run does not fit its
-own. If that happens, the engine log names the run: stop it in the UI, or
-install the matching engine.
+strategies, and engine leaves out an active run that does not fit its own: its
+open trades get no stop checks, exits or square-off meanwhile. If that happens,
+the engine log names the run: stop it in the UI, or install the matching engine.
 
 ## Start candle building
 

@@ -124,7 +124,7 @@ timed out only after the first load.
 
 Reads and writes `strategy_runs`; an active run is a row without `stopped_at`.
 Writes `strategy_run_trades`; an open trade is a row without `exited_at`.
-Reads `instruments` and `universe_instruments`.
+Reads `instruments`, `universe_instruments` and `candles`.
 
 ## Gaps
 
