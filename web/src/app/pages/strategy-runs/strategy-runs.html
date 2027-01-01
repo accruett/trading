@@ -27,7 +27,9 @@
       >
         <ng-container matColumnDef="id">
           <th mat-header-cell *matHeaderCellDef mat-sort-header>#</th>
-          <td mat-cell *matCellDef="let r" class="mono">{{ r.id }}</td>
+          <td mat-cell *matCellDef="let r" class="mono">
+            <a [routerLink]="['/trading/runs', r.id]">{{ r.id }}</a>
+          </td>
         </ng-container>
         <ng-container matColumnDef="strategy">
           <th mat-header-cell *matHeaderCellDef mat-sort-header>Strategy</th>

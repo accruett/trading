@@ -1,7 +1,8 @@
 # Strategy runs
 
 **Trigger:** the Strategy runs pages: `GET`, `POST /api/v1/strategy-runs`,
-`GET /api/v1/strategy-runs/:id`, `POST /api/v1/strategy-runs/:id/stop`.
+`GET /api/v1/strategy-runs/:id`, `POST /api/v1/strategy-runs/:id/stop`,
+`GET /api/v1/strategy-runs/:id/trades`.
 **Runs in:** trader, which saves the runs, and engine, which keeps a goroutine going
 for each active one, opens and closes paper trades by its strategy's signals, and
 closes those that reach their stop and the shorts still open at 15:15.
@@ -98,7 +99,9 @@ timed out only after the first load.
 
 1. `cmd/trader`: `registerRoutes()` → `runs.RegisterRoutes`, with the same
    [strategy registry](strategy.md) as backtests.
-2. `runs` handler `list`, `create`, `get`, `stop`. `parseRequest` holds the checks
+2. `runs` handler `list`, `create`, `get`, `stop`, `listTrades`, which adds each
+   closed trade's charges and P&L (`strategy.PnLPaise`, the same as in a [backtest](backtest.md)) and their
+   totals (`newTotals`). `parseRequest` holds the checks
    of `create` that need no database; it builds the strategy once and drops it, so
    the strategy's own checks refuse bad params.
 3. `cmd/engine`: `serve()` → `runs.LoadActive` builds the strategy of every active
@@ -117,7 +120,8 @@ timed out only after the first load.
    decides whether to act on a call. On shutdown `Manager.Stop` ends every run and waits
    for it.
 5. UI `pages/strategy-runs`: the list, polled for the status, with Stop and Duplicate;
-   `strategy-run-form` creates a run. Both take the strategies and their fields
+   `strategy-run-detail` shows one run's settings, status, totals and trades, newest first, and
+   polls them; `strategy-run-form` creates a run. All three take the strategies and their fields
    from `GET /api/v1/strategies`.
 
 ## Data
@@ -133,7 +137,8 @@ Reads `instruments`, `universe_instruments` and `candles`.
 - Stops look at the price once a second, so a move past the stop and back between two looks is
   missed. The backtest does not miss it, as it uses the candle's high and low, and it fills at
   the stop itself unless the candle opened past it.
-- The trades are only in the table and the log: no API or page shows them.
+- The page of a run shows no P&L for its open trades.
+- It loads every trade at once, without paging.
 - A backtest has no such limits, so a run that reaches one differs from its backtest.
 - An entry refused for another reason than a limit, or a refused exit, is logged again on every
   call that returns its signal, so up to every second.

@@ -100,8 +100,9 @@ describe('StrategyRuns', () => {
     expect(stopButtons().length).toBe(2);
   });
 
-  it('links Duplicate to the form with the run', () => {
+  it('links a run to its page, and Duplicate to the form with the run', () => {
     open([STOPPED]);
+    expect(el.querySelector('td.mat-column-id a')?.getAttribute('href')).toBe('/trading/runs/2');
     expect(el.querySelector('td.mat-column-actions a')?.getAttribute('href')).toBe('/new?from=2');
   });
 

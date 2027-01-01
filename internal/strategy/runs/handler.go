@@ -39,6 +39,7 @@ func RegisterRoutes(authed *gin.RouterGroup, queries *db.Queries, strategyRegist
 	authed.POST("/strategy-runs", h.create)
 	authed.GET("/strategy-runs/:id", h.get)
 	authed.POST("/strategy-runs/:id/stop", h.stop)
+	authed.GET("/strategy-runs/:id/trades", h.listTrades)
 }
 
 // runResponse is the API shape of a strategy run.
@@ -232,6 +233,97 @@ func (h *handler) stop(c *gin.Context) {
 	default:
 		c.Status(http.StatusNoContent)
 	}
+}
+
+// tradeResponse is the API shape of one trade. The exit fields, the charges
+// and the P&L are null while it is open.
+type tradeResponse struct {
+	ID              int64      `json:"id"`
+	Segment         string     `json:"segment"` // the same symbol can be in two, e.g. NSE_EQ and BSE_EQ
+	Tradingsymbol   string     `json:"tradingsymbol"`
+	Side            string     `json:"side"`     // long or short
+	Quantity        int64      `json:"quantity"` // whole shares
+	SignalAt        time.Time  `json:"signal_at"`
+	EnteredAt       time.Time  `json:"entered_at"`
+	EntryPricePaise int64      `json:"entry_price_paise"`
+	EntryReason     string     `json:"entry_reason"`
+	StopPaise       int64      `json:"stop_paise"` // 0 means none
+	ExitedAt        *time.Time `json:"exited_at"`
+	ExitPricePaise  *int64     `json:"exit_price_paise"`
+	ExitReason      *string    `json:"exit_reason"`
+	ChargesPaise    *int64     `json:"charges_paise"` // brokerage, taxes and fees
+	PnLPaise        *int64     `json:"pnl_paise"`     // of all its shares, after charges
+	PnLPercent      *float64   `json:"pnl_percent"`   // pnl_paise as a part of the entry value
+}
+
+// totalsResponse is the API shape of how a run has done so far: its closed
+// trades, after charges.
+type totalsResponse struct {
+	ClosedTrades int64 `json:"closed_trades"`
+	OpenTrades   int64 `json:"open_trades"` // in none of the other numbers
+	PnLPaise     int64 `json:"pnl_paise"`
+	ChargesPaise int64 `json:"charges_paise"`
+}
+
+// newTotals sums up trades.
+func newTotals(trades []tradeResponse) totalsResponse {
+	var out totalsResponse
+	for _, t := range trades {
+		if t.PnLPaise == nil || t.ChargesPaise == nil {
+			out.OpenTrades++
+			continue
+		}
+		out.ClosedTrades++
+		out.PnLPaise += *t.PnLPaise
+		out.ChargesPaise += *t.ChargesPaise
+	}
+	return out
+}
+
+// newTradeResponse maps a trade's row to its API shape.
+func newTradeResponse(r db.ListStrategyRunTradesRow) tradeResponse {
+	out := tradeResponse{
+		ID:              r.ID,
+		Segment:         r.Segment,
+		Tradingsymbol:   r.Tradingsymbol,
+		Side:            r.Side,
+		Quantity:        r.Quantity,
+		SignalAt:        r.SignalAt,
+		EnteredAt:       r.EnteredAt,
+		EntryPricePaise: r.EntryPricePaise,
+		EntryReason:     r.EntryReason,
+		StopPaise:       r.StopPaise,
+		ExitedAt:        r.ExitedAt,
+		ExitPricePaise:  r.ExitPricePaise,
+		ExitReason:      r.ExitReason,
+	}
+	if r.ExitPricePaise != nil && r.ExitedAt != nil {
+		pnl, charges := strategy.PnLPaise(strategy.Side(r.Side), r.Quantity, r.EntryPricePaise, *r.ExitPricePaise, r.EnteredAt, *r.ExitedAt)
+		percent := float64(pnl) / float64(r.Quantity*r.EntryPricePaise) * 100
+		out.ChargesPaise, out.PnLPaise, out.PnLPercent = &charges, &pnl, &percent
+	}
+	return out
+}
+
+// listTrades returns every trade of a strategy run, newest first, and their
+// totals; no trades if the run does not exist.
+// GET /api/v1/strategy-runs/:id/trades
+func (h *handler) listTrades(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	rows, err := h.queries.ListStrategyRunTrades(c.Request.Context(), id)
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list the trades"})
+		return
+	}
+	out := make([]tradeResponse, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, newTradeResponse(r))
+	}
+	c.JSON(http.StatusOK, gin.H{"trades": out, "totals": newTotals(out)})
 }
 
 // idParam parses the :id path parameter, answering 400 when it is not a

@@ -5,11 +5,15 @@ package runs
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/accruett/trading/internal/config"
@@ -442,5 +446,74 @@ func TestEnterLimit(t *testing.T) {
 	m.callStrategy(r, now.Add(time.Second), log) // closes it and wants the next
 	if len(r.trades) != 1 || r.trades[0].ExitedAt == nil {
 		t.Errorf("trades = %+v, want only the closed one", r.trades)
+	}
+}
+
+// TestListTrades: the endpoint returns a run's closed and open trades, newest
+// first, with the P&L of the closed one and the totals, and an empty list for a
+// run that does not exist.
+func TestListTrades(t *testing.T) {
+	ctx := context.Background()
+	tx, run, instrumentID := newTestRun(t)
+	entered := time.Date(2026, 12, 30, 10, 5, 1, 0, config.IST)
+	if _, err := tx.Exec(ctx, `INSERT INTO strategy_run_trades (strategy_run_id, instrument_id, side, quantity,
+		signal_at, entered_at, entry_price_paise, entry_reason, stop_paise, exited_at, exit_price_paise, exit_reason)
+		VALUES ($1, $2, 'long', 9, $3, $3, 100050, 'first', 98000, $4, 101000, 'stop loss'),
+			($1, $2, 'short', 5, $4, $4, 101000, 'second', 0, NULL, NULL, NULL)`,
+		run.ID, instrumentID, entered, entered.Add(time.Hour)); err != nil {
+		t.Fatalf("insert trades: %v", err)
+	}
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	RegisterRoutes(router.Group("/api/v1"), db.New(tx), newRegistry(t))
+	list := func(id int64) ([]tradeResponse, totalsResponse) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet,
+			fmt.Sprintf("/api/v1/strategy-runs/%d/trades", id), nil))
+		var got struct {
+			Trades []tradeResponse `json:"trades"`
+			Totals totalsResponse  `json:"totals"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK || got.Trades == nil {
+			t.Fatalf("trades of run %d: %d %s, want 200 with a list", id, w.Code, w.Body)
+		}
+		return got.Trades, got.Totals
+	}
+
+	trades, totals := list(run.ID)
+	if len(trades) != 2 {
+		t.Fatalf("%d trades, want 2", len(trades))
+	}
+	open, closed := trades[0], trades[1]
+	if open.Side != "short" || open.EntryReason != "second" || open.ExitedAt != nil ||
+		open.ExitPricePaise != nil || open.ExitReason != nil ||
+		open.ChargesPaise != nil || open.PnLPaise != nil || open.PnLPercent != nil {
+		t.Errorf("newest trade = %+v, want the open short", open)
+	}
+	if closed.Tradingsymbol != "ZZRUNTRADE" || closed.Segment != "NSE_EQ" || closed.Quantity != 9 ||
+		!closed.SignalAt.Equal(entered) || !closed.EnteredAt.Equal(entered) ||
+		closed.EntryPricePaise != 100050 || closed.StopPaise != 98000 ||
+		closed.ExitedAt == nil || !closed.ExitedAt.Equal(entered.Add(time.Hour)) ||
+		closed.ExitPricePaise == nil || *closed.ExitPricePaise != 101000 ||
+		closed.ExitReason == nil || *closed.ExitReason != "stop loss" {
+		t.Errorf("oldest trade = %+v, want the closed long", closed)
+	}
+
+	// 9 shares gained 950 paise each, before charges.
+	if closed.PnLPaise == nil || closed.ChargesPaise == nil || closed.PnLPercent == nil {
+		t.Fatalf("closed trade = %+v, want charges and a P&L", closed)
+	}
+	pnl, charges := *closed.PnLPaise, *closed.ChargesPaise
+	if charges <= 0 || pnl != 9*950-charges {
+		t.Errorf("P&L %d and charges %d, want them to add up to %d", pnl, charges, 9*950)
+	}
+	if want := (totalsResponse{ClosedTrades: 1, OpenTrades: 1, PnLPaise: pnl, ChargesPaise: charges}); totals != want {
+		t.Errorf("totals = %+v, want %+v", totals, want)
+	}
+
+	if none, _ := list(999999999999); len(none) != 0 {
+		t.Errorf("a missing run has trades: %+v", none)
 	}
 }

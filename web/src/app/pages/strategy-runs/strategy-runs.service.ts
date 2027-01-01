@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
@@ -34,6 +34,46 @@ export interface StrategyRun extends NewStrategyRun {
   last_heartbeat_at: string | null;
 }
 
+/**
+ * One trade of a strategy run, from GET /api/v1/strategy-runs/:id/trades. The
+ * exit fields, the charges and the P&L are null while it is open.
+ */
+export interface StrategyRunTrade {
+  id: number;
+  segment: string;
+  tradingsymbol: string;
+  side: 'long' | 'short';
+  /** Whole shares. */
+  quantity: number;
+  signal_at: string;
+  entered_at: string;
+  entry_price_paise: number;
+  entry_reason: string;
+  /** 0 means no stop. */
+  stop_paise: number;
+  exited_at: string | null;
+  exit_price_paise: number | null;
+  exit_reason: string | null;
+  /** Brokerage, taxes and fees. */
+  charges_paise: number | null;
+  /** Of all its shares, after charges. */
+  pnl_paise: number | null;
+  /** pnl_paise as a part of the entry value. */
+  pnl_percent: number | null;
+}
+
+/** A run's trades, newest first, and how the closed ones did, after charges. */
+export interface StrategyRunTrades {
+  trades: StrategyRunTrade[];
+  totals: {
+    closed_trades: number;
+    /** In none of the other numbers. */
+    open_trades: number;
+    pnl_paise: number;
+    charges_paise: number;
+  };
+}
+
 /** Talks to /api/v1/strategy-runs. */
 @Injectable({ providedIn: 'root' })
 export class StrategyRunsService {
@@ -47,9 +87,16 @@ export class StrategyRunsService {
       .pipe(map((r) => r.strategy_runs));
   }
 
-  /** One strategy run; id as it stands in the URL. */
-  get(id: string): Observable<StrategyRun> {
-    return this.http.get<StrategyRun>(`${this.base}/${encodeURIComponent(id)}`);
+  /** One strategy run; id as it stands in the URL. A poll passes background() as context. */
+  get(id: string, context?: HttpContext): Observable<StrategyRun> {
+    return this.http.get<StrategyRun>(`${this.base}/${encodeURIComponent(id)}`, { context });
+  }
+
+  /** Every trade of a run and their totals. Polled, so a background() call. */
+  trades(id: string): Observable<StrategyRunTrades> {
+    return this.http.get<StrategyRunTrades>(`${this.base}/${encodeURIComponent(id)}/trades`, {
+      context: background(),
+    });
   }
 
   create(r: NewStrategyRun): Observable<StrategyRun> {

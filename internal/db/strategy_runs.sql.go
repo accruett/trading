@@ -280,6 +280,67 @@ func (q *Queries) ListCurrentStrategyRunTrades(ctx context.Context, arg ListCurr
 	return items, nil
 }
 
+const listStrategyRunTrades = `-- name: ListStrategyRunTrades :many
+SELECT t.id, i.segment, i.tradingsymbol, t.side, t.quantity, t.signal_at, t.entered_at,
+  t.entry_price_paise, t.entry_reason, t.stop_paise, t.exited_at, t.exit_price_paise, t.exit_reason
+FROM strategy_run_trades t
+JOIN instruments i ON i.id = t.instrument_id
+WHERE t.strategy_run_id = $1
+ORDER BY t.id DESC
+`
+
+type ListStrategyRunTradesRow struct {
+	ID              int64
+	Segment         string
+	Tradingsymbol   string
+	Side            string
+	Quantity        int64
+	SignalAt        time.Time
+	EnteredAt       time.Time
+	EntryPricePaise int64
+	EntryReason     string
+	StopPaise       int64
+	ExitedAt        *time.Time
+	ExitPricePaise  *int64
+	ExitReason      *string
+}
+
+// Every trade of a run, newest first, with each instrument's segment and
+// symbol, for the UI.
+func (q *Queries) ListStrategyRunTrades(ctx context.Context, strategyRunID int64) ([]ListStrategyRunTradesRow, error) {
+	rows, err := q.db.Query(ctx, listStrategyRunTrades, strategyRunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStrategyRunTradesRow{}
+	for rows.Next() {
+		var i ListStrategyRunTradesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Segment,
+			&i.Tradingsymbol,
+			&i.Side,
+			&i.Quantity,
+			&i.SignalAt,
+			&i.EnteredAt,
+			&i.EntryPricePaise,
+			&i.EntryReason,
+			&i.StopPaise,
+			&i.ExitedAt,
+			&i.ExitPricePaise,
+			&i.ExitReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStrategyRuns = `-- name: ListStrategyRuns :many
 SELECT id, strategy, mode, params, instrument_ids, amount_per_trade_paise, slippage_bps, stopped_at, last_heartbeat_at, created_at, max_trades_per_day, max_total_amount_paise FROM strategy_runs ORDER BY id DESC
 `

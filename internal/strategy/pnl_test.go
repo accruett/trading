@@ -1,0 +1,56 @@
+package strategy
+
+import (
+	"testing"
+	"time"
+
+	"github.com/accruett/trading/internal/config"
+)
+
+// TestChargesPaise: a trade bought and sold at the same price.
+func TestChargesPaise(t *testing.T) {
+	tests := []struct {
+		name     string
+		value    int64 // of the buy, and of the sell
+		intraday bool
+		want     int64
+	}{
+		{"intraday, brokerage at its cap", 10_000_000, true, 8268},
+		{"intraday, brokerage below its cap", 1_000_000, true, 1063},
+		{"delivery", 10_000_000, false, 23782},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := chargesPaise(tt.value, tt.value, tt.intraday); got != tt.want {
+				t.Errorf("chargesPaise() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestPnLPaise: the P&L is after charges, which depend on the side and on
+// whether the trade was held overnight.
+func TestPnLPaise(t *testing.T) {
+	entered := time.Date(2026, 12, 4, 10, 0, 0, 0, config.IST)
+	sameDay, nextSession := entered.Add(5*time.Hour), entered.AddDate(0, 0, 3)
+	tests := []struct {
+		name         string
+		side         Side
+		exitedAt     time.Time
+		exit         int64 // from an entry at 100000, 100 shares
+		charges, pnl int64
+	}{
+		{"long intraday", Long, sameDay, 100000, 8268, -8268},
+		{"long overnight", Long, nextSession, 100000, 23782, -23782},
+		{"short gains when the price falls", Short, sameDay, 99000, 8261, 91739},
+		{"short bought back a day late", Short, nextSession, 100000, 8268, -8268},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pnl, charges := PnLPaise(tt.side, 100, 100000, tt.exit, entered, tt.exitedAt)
+			if charges != tt.charges || pnl != tt.pnl {
+				t.Errorf("charges %d, P&L %d, want %d and %d", charges, pnl, tt.charges, tt.pnl)
+			}
+		})
+	}
+}

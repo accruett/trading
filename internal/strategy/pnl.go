@@ -1,6 +1,11 @@
-package backtest
+package strategy
 
-import "math"
+import (
+	"math"
+	"time"
+
+	"github.com/accruett/trading/internal/market/calendar"
+)
 
 // The broker's charges for NSE stocks, taxes included, as fractions of the
 // traded value unless named otherwise. Its published rates on 2026-12-23.
@@ -20,6 +25,20 @@ const (
 	deliveryStampRate = 0.00015 // buy only
 	depositoryPaise   = 1534    // per sell, GST included
 )
+
+// PnLPaise is what a closed trade of quantity shares made after charges, and
+// those charges. A long held overnight pays delivery charges, any other trade
+// intraday ones: a short is always intraday, even one that a paper run could
+// only buy back the next day, as the broker would have closed it in time.
+func PnLPaise(side Side, quantity, entryPaise, exitPaise int64, enteredAt, exitedAt time.Time) (pnl, charges int64) {
+	buy, sell := quantity*entryPaise, quantity*exitPaise
+	if side == Short { // sells first, buys back later
+		buy, sell = sell, buy
+	}
+	intraday := side == Short || calendar.DayStart(enteredAt).Equal(calendar.DayStart(exitedAt))
+	charges = chargesPaise(buy, sell, intraday)
+	return sell - buy - charges, charges
+}
 
 // chargesPaise is what the broker, the exchange and the government take
 // together from a closed trade that bought for buyPaise and sold for sellPaise.

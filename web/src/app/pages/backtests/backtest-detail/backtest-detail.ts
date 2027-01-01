@@ -12,6 +12,8 @@ import {
   formatCount,
   formatDateTimeIST,
   formatPaise,
+  formatSignedPaise,
+  toneOf,
 } from '../../../ui/format';
 import { Loading } from '../../../ui/loading';
 import { PageHeader } from '../../../ui/page-header';
@@ -170,16 +172,6 @@ export class BacktestDetail {
   }
 }
 
-/** Paise as rupees, with a plus sign for a profit. */
-function signedPaise(paise: number): string {
-  return `${paise > 0 ? '+' : ''}${formatPaise(paise)}`;
-}
-
-/** The colour class of a profit or loss; none for zero. */
-function toneOf(paise: number): string {
-  return paise === 0 ? '' : paise > 0 ? 'up' : 'down';
-}
-
 /** What a trade sorts by. One still open counts as the last to exit, and the lowest elsewhere. */
 function tradeSortKey(t: BacktestTrade, column: string): string | number {
   switch (column) {
@@ -221,7 +213,7 @@ function toRow(t: BacktestTrade) {
     pnl:
       pnl === null || percent === null
         ? ''
-        : `${signedPaise(pnl)} (${pnl > 0 ? '+' : ''}${percent.toFixed(2)}%)`,
+        : `${formatSignedPaise(pnl)} (${pnl > 0 ? '+' : ''}${percent.toFixed(2)}%)`,
     tone: pnl === null ? '' : toneOf(pnl),
     reasons: t.exit_reason === null ? t.entry_reason : `${t.entry_reason} → ${t.exit_reason}`,
   };

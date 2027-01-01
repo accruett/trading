@@ -23,7 +23,7 @@ routes (RFC error codes, any origin allowed).
 | `GET /api/v1/market/candles` | session | `market/candle` |
 | `GET /api/v1/market/universe`, `PUT` / `DELETE /api/v1/market/universe/:instrument_id`, `PUT .../:instrument_id/history`, `GET /api/v1/market/instruments/search` | session | `market/universe` |
 | `GET /api/v1/strategies`, `GET` / `POST /api/v1/backtests`, `GET` / `PUT` / `DELETE /api/v1/backtests/:id`, `POST .../:id/run`, `GET .../:id/trades` | session | `strategy/backtest` |
-| `GET` / `POST /api/v1/strategy-runs`, `GET /api/v1/strategy-runs/:id`, `POST .../:id/stop` | session | `strategy/runs` |
+| `GET` / `POST /api/v1/strategy-runs`, `GET /api/v1/strategy-runs/:id`, `POST .../:id/stop`, `GET .../:id/trades` | session | `strategy/runs` |
 | `GET /api/v1/broker-accounts`, `PUT` / `DELETE /api/v1/broker-accounts/:broker`, `PUT .../:broker/market-data` | session | `broker/account` |
 | `GET /api/v1/broker-sessions`, `DELETE .../:broker`, `GET .../:broker/login`, `GET .../:broker/callback` | session | `broker/session` |
 | `GET /.well-known/oauth-protected-resource/api/v1/mcp`, `GET /.well-known/oauth-authorization-server`, `POST /oauth/register`, `POST /oauth/token` | public | `user/oauth` |
@@ -48,6 +48,7 @@ is a panel on every page (Ctrl+K), not a route.
 | `/market/instruments` | `pages/instruments` |
 | `/trading/runs` | `pages/strategy-runs` |
 | `/trading/runs/new` (`?from=<id>` duplicates one) | `pages/strategy-runs/strategy-run-form` |
+| `/trading/runs/:id` | `pages/strategy-runs/strategy-run-detail` |
 | `/research/backtests` | `pages/backtests` |
 | `/research/backtests/new` (`?from=<id>` duplicates one) | `pages/backtests/backtest-form` |
 | `/research/backtests/:id` | `pages/backtests/backtest-detail` |

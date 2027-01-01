@@ -23,6 +23,14 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'trading/runs/:id', // after new, which it would match too
+        title: 'Strategy run · Accruett',
+        loadComponent: () =>
+          import('./pages/strategy-runs/strategy-run-detail/strategy-run-detail').then(
+            (m) => m.StrategyRunDetail,
+          ),
+      },
+      {
         path: 'research/backtests/new',
         title: 'New backtest · Accruett',
         loadComponent: () =>

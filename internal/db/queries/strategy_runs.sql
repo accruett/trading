@@ -52,3 +52,13 @@ SELECT * FROM strategy_run_trades
 WHERE strategy_run_id = @strategy_run_id
   AND (exited_at IS NULL OR exited_at >= @closed_since::timestamptz)
 ORDER BY id;
+
+-- name: ListStrategyRunTrades :many
+-- Every trade of a run, newest first, with each instrument's segment and
+-- symbol, for the UI.
+SELECT t.id, i.segment, i.tradingsymbol, t.side, t.quantity, t.signal_at, t.entered_at,
+  t.entry_price_paise, t.entry_reason, t.stop_paise, t.exited_at, t.exit_price_paise, t.exit_reason
+FROM strategy_run_trades t
+JOIN instruments i ON i.id = t.instrument_id
+WHERE t.strategy_run_id = $1
+ORDER BY t.id DESC;

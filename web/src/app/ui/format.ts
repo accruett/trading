@@ -53,6 +53,16 @@ export function formatPaise(paise: number): string {
   return rupees.format(paise / 100);
 }
 
+/** Like formatPaise, with a plus sign for a profit. */
+export function formatSignedPaise(paise: number): string {
+  return `${paise > 0 ? '+' : ''}${formatPaise(paise)}`;
+}
+
+/** The colour class of a profit or loss; none for zero. */
+export function toneOf(paise: number): string {
+  return paise === 0 ? '' : paise > 0 ? 'up' : 'down';
+}
+
 /** 1284330 → "12,84,330". */
 export function formatCount(n: number): string {
   return counts.format(n);

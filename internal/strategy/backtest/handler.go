@@ -366,13 +366,7 @@ func newTradeResponse(r db.ListBacktestTradesRow) tradeResponse {
 		Quantity:        r.Quantity,
 	}
 	if r.ExitPricePaise != nil && r.ExitedAt != nil {
-		buy, sell := r.Quantity*r.EntryPricePaise, r.Quantity*(*r.ExitPricePaise)
-		if strategy.Side(r.Side) == strategy.Short { // sells first, buys back later
-			buy, sell = sell, buy
-		}
-		intraday := calendar.DayStart(r.EnteredAt).Equal(calendar.DayStart(*r.ExitedAt))
-		charges := chargesPaise(buy, sell, intraday)
-		pnl := sell - buy - charges
+		pnl, charges := strategy.PnLPaise(strategy.Side(r.Side), r.Quantity, r.EntryPricePaise, *r.ExitPricePaise, r.EnteredAt, *r.ExitedAt)
 		percent := float64(pnl) / float64(r.Quantity*r.EntryPricePaise) * 100
 		out.ChargesPaise, out.PnLPaise, out.PnLPercent = &charges, &pnl, &percent
 	}

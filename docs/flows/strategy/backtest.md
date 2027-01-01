@@ -32,8 +32,8 @@ sequenceDiagram
 
 1. `cmd/trader`: `registerRoutes()` → `catalog.NewRegistry()`, `backtest.RegisterRoutes`.
 2. `backtest` handler `listStrategies`, `list`, `create`, `update`, `get`, `remove`, `run`,
-   `listTrades`, which adds each closed trade's charges (`chargesPaise`: brokerage,
-   taxes and fees, as intraday when it closed the day it opened, else as delivery) and its P&L after them,
+   `listTrades`, which adds each closed trade's charges (`strategy.PnLPaise`: brokerage,
+   taxes and fees, as delivery for a long held overnight, else as intraday) and its P&L after them,
    and the run's stats (`newStats`): total P&L and charges, win rate, average win and loss, and maximum drawdown, the
    biggest fall of the running P&L from its highest point;
    `readSettings` checks what `create` and `update` save; `parseSettings` holds the checks that need no database. `run` loads the row,
