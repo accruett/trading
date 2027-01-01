@@ -3,6 +3,7 @@ package runs
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	"github.com/accruett/trading/internal/db"
@@ -22,9 +23,9 @@ type ActiveRun struct {
 	stale bool
 }
 
-// LoadActive returns every active run, oldest first, its strategy reading
-// candles from cache. One run that cannot be built fails them all.
-func LoadActive(ctx context.Context, queries *db.Queries, registry *strategy.Registry, cache *candle.Cache) ([]ActiveRun, error) {
+// LoadActive returns the active runs, oldest first, their strategies reading
+// candles from cache. A run that cannot be built is logged and left out.
+func LoadActive(ctx context.Context, queries *db.Queries, registry *strategy.Registry, cache *candle.Cache, log *slog.Logger) ([]ActiveRun, error) {
 	rows, err := queries.ListActiveStrategyRuns(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list active strategy runs: %w", err)
@@ -34,7 +35,8 @@ func LoadActive(ctx context.Context, queries *db.Queries, registry *strategy.Reg
 	for _, row := range rows {
 		s, err := registry.BuildStrategy(row.Strategy, row.Params, row.InstrumentIds, cache)
 		if err != nil {
-			return nil, fmt.Errorf("strategy run %d: %w", row.ID, err)
+			log.Error("strategy run cannot be built", "run_id", row.ID, "strategy", row.Strategy, "err", err)
+			continue
 		}
 		active = append(active, ActiveRun{Row: row, Strategy: s})
 	}

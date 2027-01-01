@@ -14,12 +14,8 @@ import (
 
 // scheduleJobs registers every engine background job on sched. The caller
 // starts sched afterwards and defers its Stop.
-func scheduleJobs(ctx context.Context, sched *scheduler.Scheduler, queries *db.Queries, registry *strategy.Registry, candles *candle.Cache, tfCandleCounts map[candle.TimeFrame]int, instrumentIDs []int64, runManager *runs.Manager, log *slog.Logger) error {
-	if err := candle.ScheduleCacheRefresh(sched, candles, queries, tfCandleCounts, instrumentIDs, log); err != nil {
-		return err
-	}
-
-	if err := runs.Schedule(sched, queries, registry, candles, runManager); err != nil {
+func scheduleJobs(ctx context.Context, sched *scheduler.Scheduler, queries *db.Queries, registry *strategy.Registry, candles *candle.Cache, runManager *runs.Manager, log *slog.Logger) error {
+	if err := runs.Schedule(sched, queries, registry, candles, runManager, log.With("component", "strategy-runs")); err != nil {
 		return err
 	}
 

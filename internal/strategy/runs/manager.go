@@ -49,6 +49,14 @@ func (m *Manager) Start(r ActiveRun) {
 	})
 }
 
+// isRunning reports whether the run has a goroutine.
+func (m *Manager) isRunning(id int64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.running[id]
+}
+
 // remove forgets a run whose goroutine has ended, so Start can start it again.
 func (m *Manager) remove(id int64) {
 	m.mu.Lock()

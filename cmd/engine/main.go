@@ -84,15 +84,15 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 	stopLogs := logPublisher.Attach(nc)
 	defer stopLogs()
 
-	// 3. Strategies: build every active run on one shared candle cache. Engine
-	// refuses to start if one cannot be built; stop that run in the UI.
+	// 3. Strategies: build every active run on one shared candle cache. One
+	// that cannot be built is logged and left out; stop that run in the UI.
 	candlesCache := candle.NewCache()
 	strategyRegistry, err := catalog.NewRegistry()
 	if err != nil {
 		return err
 	}
 	log.Info("strategies registered", "names", strategyRegistry.Names())
-	activeRuns, err := runs.LoadActive(ctx, queries, strategyRegistry, candlesCache)
+	activeRuns, err := runs.LoadActive(ctx, queries, strategyRegistry, candlesCache, log)
 	if err != nil {
 		return err
 	}
@@ -101,10 +101,9 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 			"mode", r.Row.Mode, "instruments", len(r.Row.InstrumentIds))
 	}
 
-	// 4. Candles: first the stored ones the runs need, as the cache ignores
-	// candles older than its newest. Then the latest from marketd's SNAPSHOT
-	// stream and every update; fails if the stream does not exist (marketd
-	// never ran).
+	// 4. Candles: first the stored ones the runs need, then the latest from
+	// marketd's SNAPSHOT stream and every update; fails if the stream does not
+	// exist (marketd never ran).
 	tfCandleCounts, instrumentIDs := runs.CandlesNeeded(activeRuns)
 	if err := candlesCache.WarmUp(ctx, queries, tfCandleCounts, instrumentIDs, time.Now()); err != nil {
 		return err
@@ -141,7 +140,7 @@ func serve(ctx context.Context, cfg config.Engine, log *slog.Logger, logPublishe
 		return err
 	}
 	defer sched.Stop()
-	if err := scheduleJobs(ctx, sched, queries, strategyRegistry, candlesCache, tfCandleCounts, instrumentIDs, runManager, log); err != nil {
+	if err := scheduleJobs(ctx, sched, queries, strategyRegistry, candlesCache, runManager, log); err != nil {
 		return err
 	}
 	sched.Start()

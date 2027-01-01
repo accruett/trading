@@ -33,8 +33,14 @@ The status is not stored; the API works it out on every read:
 | `not_responding` | it is older: engine is down, or the run hangs |
 
 The `strategy-runs` job looks for active runs without a goroutine every 15 seconds
-and starts them: new runs, and runs whose goroutine panicked. A panic is logged
-and ends only its own run.
+and starts them: new runs, and runs whose goroutine panicked. Before it starts one it
+adds the stored candles its strategy needs to engine's
+[cache](../market/candles.md#engine-cache); if they cannot be read, it logs an error, goes
+on with the other runs and tries again the next time. A panic is logged and ends only its own run.
+
+A run whose strategy cannot be built (it is not in this build, or the params no longer
+fit) is logged as an error and left out, when engine starts and each time the job runs,
+until it is stopped. The other runs go on.
 
 ## Paper trades
 
@@ -96,13 +102,13 @@ timed out only after the first load.
    of `create` that need no database; it builds the strategy once and drops it, so
    the strategy's own checks refuse bad params.
 3. `cmd/engine`: `serve()` → `runs.LoadActive` builds the strategy of every active
-   run on engine's candle cache and logs each run. If one cannot be built (its
-   strategy is not in this build, or its params no longer fit), engine refuses to
-   start and names the run; stop that run in the UI and start engine again.
+   run on engine's candle cache and logs each run.
    `runs.CandlesNeeded` then says how many stored candles all of them need together,
    which fill the [cache](../market/candles.md#engine-cache) before live candles do.
 4. `serve()` → `runs.Manager.Start` for each loaded run; `scheduleJobs()` →
-   `runs.Schedule` starts the later ones, which it loads with `LoadActive` too.
+   `runs.Schedule` starts the later ones, which it loads with `LoadActive` too, and
+   registers `candle-cache-refresh`. The two jobs never run at the same time, so a refresh
+   cannot drop the candles just loaded for a new run.
    `Manager.run` loads the run's trades (`ListCurrentStrategyRunTrades`) and is its loop:
    `beat` is its heartbeat, `callStrategy` runs `checkStops`
    and `squareOff`, then calls `Out` and `In`, every second during market hours. `exit`,
@@ -131,15 +137,12 @@ Reads `instruments` and `universe_instruments`.
 - A backtest has no such limits, so a run that reaches one differs from its backtest.
 - An entry refused for another reason than a limit, or a refused exit, is logged again on every
   call that returns its signal, so up to every second.
-- A run created while engine is up starts without stored candles in the cache, and the
-  morning refresh drops the live ones its strategy gathered, as it reloads only for the runs
-  active when engine started. So it may never give a signal until engine is restarted.
 - The last call is just before the close, so a strategy that acts when a candle closes does
   not act on the session's last one: `macross` never enters on 1d candles.
 - A run whose strategy panics on every call shows as running, as each new start writes a
   heartbeat first; only the log shows the panics.
-- One active run whose strategy cannot be built keeps the `strategy-runs` job from starting
-  any other, until it is stopped.
+- A run whose strategy cannot be built shows as starting or not responding; only the log
+  says why. Its open trades get no stop checks, exits or square-off until it can be built again.
 - A run that hangs shows as not responding, but only an engine restart ends it.
 - The form leaves out stocks the broker no longer lists, as they get no live prices, but
   the API accepts them, and a stock can be delisted while a run is active.

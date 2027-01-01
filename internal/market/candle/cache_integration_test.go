@@ -4,18 +4,14 @@ package candle_test
 
 import (
 	"context"
-	"log/slog"
 	"os"
 	"slices"
-	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/accruett/trading/internal/config"
 	"github.com/accruett/trading/internal/db"
 	"github.com/accruett/trading/internal/market/candle"
-	"github.com/accruett/trading/internal/scheduler"
 )
 
 // TestCacheWarmUp: each instrument gets its own newest candles from before
@@ -107,37 +103,27 @@ func TestCacheWarmUp(t *testing.T) {
 	if last[0] != want {
 		t.Errorf("newest 15m candle = %+v, want %+v", last[0], want)
 	}
-}
 
-// logBuffer collects log lines written from the scheduler's goroutine.
-type logBuffer struct {
-	mu   sync.Mutex
-	text strings.Builder
-}
-
-func (b *logBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.text.Write(p)
-}
-
-// waitFor returns once the log has text, or fails the test after 5 s.
-func (b *logBuffer) waitFor(t *testing.T, text string) {
-	t.Helper()
-	var logged string
-	for range 500 {
-		b.mu.Lock()
-		logged = b.text.String()
-		b.mu.Unlock()
-		if strings.Contains(logged, text) {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+	// A cache that live candles fill already gets only the older ones, once.
+	live := candle.NewCache()
+	for _, c := range []candle.Candle{
+		{InstrumentID: ids[0], StartAt: at(time.November, 30, 15, 15), ClosePaise: 7},
+		{InstrumentID: ids[0], StartAt: at(time.December, 1, 9, 15), ClosePaise: 8},
+	} {
+		live.Set(candle.Message{TimeFrame: candle.TF15m, Candle: c})
 	}
-	t.Fatalf("no %q in the log:\n%s", text, logged)
+	for range 2 {
+		if err := live.WarmUp(ctx, db.New(pool), map[candle.TimeFrame]int{candle.TF15m: 4}, ids[:1], at(time.December, 2, 0, 0)); err != nil {
+			t.Fatalf("WarmUp: %v", err)
+		}
+	}
+	cache = live
+	if got, want := closes(candle.TF15m, ids[0]), []int64{ids[0]*100 + 1, ids[0]*100 + 2, 7, 8}; !slices.Equal(got, want) {
+		t.Errorf("15m closes after warming up a live cache = %v, want %v", got, want)
+	}
 }
 
-// TestCacheRefresh: the refresh job leaves exactly the stored candles in the
+// TestCacheRefresh: a refresh leaves exactly the stored candles in the
 // cache, and keeps the ones it has when Postgres cannot be read.
 func TestCacheRefresh(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -191,27 +177,10 @@ func TestCacheRefresh(t *testing.T) {
 		}
 	}
 
-	// refresh runs the job once with q and waits until it logs want.
-	refresh := func(q *db.Queries, want string) {
-		t.Helper()
-		var logged logBuffer
-		log := slog.New(slog.NewTextHandler(&logged, nil))
-		sched, err := scheduler.New(log)
-		if err != nil {
-			t.Fatalf("scheduler: %v", err)
-		}
-		defer sched.Stop()
-		if err := candle.ScheduleCacheRefresh(sched, cache, q, map[candle.TimeFrame]int{candle.TF1d: 5}, []int64{id}, log); err != nil {
-			t.Fatalf("ScheduleCacheRefresh: %v", err)
-		}
-		sched.Start()
-		if err := sched.RunNow("candle-cache-refresh"); err != nil {
-			t.Fatalf("RunNow: %v", err)
-		}
-		logged.waitFor(t, want)
+	counts := map[candle.TimeFrame]int{candle.TF1d: 5}
+	if err := cache.Refresh(ctx, db.New(pool), counts, []int64{id}, time.Now()); err != nil {
+		t.Fatalf("Refresh: %v", err)
 	}
-
-	refresh(db.New(pool), "candle cache")
 	check("after a refresh")
 
 	closed, err := db.Connect(ctx, config.DB{URL: dbURL, MaxConns: 1}, "integration-test")
@@ -219,6 +188,8 @@ func TestCacheRefresh(t *testing.T) {
 		t.Fatalf("Connect: %v", err)
 	}
 	closed.Close() // every query on it fails
-	refresh(db.New(closed), "job failed")
+	if err := cache.Refresh(ctx, db.New(closed), counts, []int64{id}, time.Now()); err == nil {
+		t.Error("Refresh gave no error without Postgres")
+	}
 	check("after a failed refresh")
 }

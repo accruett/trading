@@ -3,9 +3,11 @@
 package runs
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -16,7 +18,7 @@ import (
 )
 
 // TestLoadActive: active runs come back built and oldest first, stopped ones
-// are left out, and one that cannot be built fails the load. It works in a
+// are left out, and one that cannot be built is logged and left out. It works in a
 // transaction that is rolled back, so the runs already in the database are
 // neither used nor changed.
 func TestLoadActive(t *testing.T) {
@@ -66,9 +68,11 @@ func TestLoadActive(t *testing.T) {
 	first, stopped, last := create("macross"), create("macross"), create("macross")
 	stop(stopped)
 
+	var logged bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logged, nil))
 	checkLoaded := func() {
 		t.Helper()
-		got, err := LoadActive(ctx, queries, newRegistry(t), candle.NewCache())
+		got, err := LoadActive(ctx, queries, newRegistry(t), candle.NewCache(), log)
 		if err != nil {
 			t.Fatalf("LoadActive() error = %v", err)
 		}
@@ -82,13 +86,13 @@ func TestLoadActive(t *testing.T) {
 		}
 	}
 	checkLoaded()
+	if logged.Len() > 0 {
+		t.Errorf("logged %q, want nothing", &logged)
+	}
 
 	unknown := create("missing")
-	_, err = LoadActive(ctx, queries, newRegistry(t), candle.NewCache())
-	if want := fmt.Sprintf("strategy run %d: ", unknown); err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("LoadActive() error = %v, want one naming run %d", err, unknown)
-	}
-	// Stopping it is the way out.
-	stop(unknown)
 	checkLoaded()
+	if want := fmt.Sprintf("run_id=%d ", unknown); !strings.Contains(logged.String(), want) {
+		t.Errorf("logged %q, want an error with %s", &logged, want)
+	}
 }

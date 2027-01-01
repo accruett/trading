@@ -3,6 +3,7 @@ package candle
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -73,17 +74,9 @@ func (cs *Cache) AddMinute(s calendar.Session, tf TimeFrame, m Candle) {
 	cs.Set(Message{TimeFrame: tf, Candle: c})
 }
 
-// / replace swaps in the candles of fresh, which must not be used afterwards.
-func (cs *Cache) replace(fresh *Cache) {
-	cs.mu.Lock()
-	defer cs.mu.Unlock()
-
-	cs.candles = fresh.candles
-}
-
-// WarmUp fills the cache with the newest stored candles that start before
-// before: for each timeframe in counts, as many per instrument as it says.
-// Call it before anything else fills the cache, as Set ignores older candles.
+// WarmUp adds stored candles that start before before: for each timeframe in
+// counts, the newest ones per instrument, as many as it says. Candles already
+// in the cache stay as they are; only older ones are added, in front of them.
 func (cs *Cache) WarmUp(ctx context.Context, q *db.Queries, counts map[TimeFrame]int, instrumentIDs []int64, before time.Time) error {
 	for tf, count := range counts {
 		rows, err := q.ListCandlesBefore(ctx, db.ListCandlesBeforeParams{
@@ -96,11 +89,45 @@ func (cs *Cache) WarmUp(ctx context.Context, q *db.Queries, counts map[TimeFrame
 			return fmt.Errorf("list %s candles for warm-up: %w", tf, err)
 		}
 
-		// The rows come oldest first, the order Set needs.
+		// The rows come oldest first, the order the cache keeps.
+		stored := make(map[int64][]Candle)
 		for _, r := range rows {
-			cs.Set(Message{TimeFrame: tf, Candle: FromRow(r)})
+			stored[r.InstrumentID] = append(stored[r.InstrumentID], FromRow(r))
+		}
+		for id, candles := range stored {
+			cs.addOlder(tf, id, candles)
 		}
 	}
 
+	return nil
+}
+
+// addOlder puts the candles of stored that start before the instrument's
+// oldest cached one in front of it; all of them if it has none.
+func (cs *Cache) addOlder(tf TimeFrame, instrumentID int64, stored []Candle) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+
+	list := cs.candles[tf][instrumentID]
+	if len(list) > 0 {
+		stored = slices.DeleteFunc(stored, func(c Candle) bool {
+			return !c.StartAt.Before(list[0].StartAt)
+		})
+	}
+
+	cs.candles[tf][instrumentID] = append(stored, list...)
+}
+
+// Refresh replaces every candle in the cache with stored ones, chosen as in
+// WarmUp. If they cannot be read, the cache keeps the candles it has.
+func (cs *Cache) Refresh(ctx context.Context, q *db.Queries, counts map[TimeFrame]int, instrumentIDs []int64, before time.Time) error {
+	fresh := NewCache()
+	if err := fresh.WarmUp(ctx, q, counts, instrumentIDs, before); err != nil {
+		return err
+	}
+
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	cs.candles = fresh.candles
 	return nil
 }
